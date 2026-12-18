@@ -39,9 +39,11 @@ jobs:
           npm ci --ignore-scripts
           npm run build
           test -s generated/document.component.wasm
+          node build-abi.mjs
       - working-directory: examples/document
         run: deno test --config=reference/deno.json --allow-read=generated --allow-env=JCO_DEBUG document.integration.test.ts
       - run: cargo test --workspace --all-features --test component_integration -- --ignored
+      - run: cargo test --manifest-path verification/abi/Cargo.toml --target-dir target
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 30
