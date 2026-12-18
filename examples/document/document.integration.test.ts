@@ -1,3 +1,4 @@
+import { describe, it } from "@std/testing/bdd";
 import { pipe, plugin } from "@convee";
 import { persistentWasm, wasm, WasmError } from "@convee/wasm";
 import { bindings } from "./bindings.ts";
@@ -6,26 +7,27 @@ function check(condition: boolean) {
   if (!condition) throw new Error("Unexpected component result");
 }
 
-Deno.test("Rust step exports retain TypeScript pipeline boundaries", async () => {
-  const fresh = wasm({ bindings });
-  await fresh.preload();
-  const trace: string[] = [];
-  const normalize = fresh.step("normalize").use(
-    plugin().onOutput((text: string) => {
-      trace.push(text);
-      return text + " extra";
-    }),
-  );
-  const words = pipe([normalize, fresh.step("countWords")]);
-  const input = "  Olá\t世界 🌍  ";
-  check(await words(input) === 4);
-  check(trace.length === 1 && trace[0] === "olá\t世界 🌍");
-  check(await fresh.step("summary")(input) === 3);
-  const inc = fresh.step("increment");
-  check(await inc() === 1 && await inc() === 1);
+describe("Rust component from Convee TypeScript", () => {
+  it("retains the individual pipeline boundaries", async () => {
+    const fresh = wasm({ bindings });
+    await fresh.preload();
+    const trace: string[] = [];
+    const normalize = fresh.step("normalize").use(
+      plugin().onOutput((text: string) => {
+        trace.push(text);
+        return text + " extra";
+      }),
+    );
+    const words = pipe([normalize, fresh.step("countWords")]);
+    const input = "  Olá\t世界 🌍  ";
+    check(await words(input) === 4);
+    check(trace.length === 1 && trace[0] === "olá\t世界 🌍");
+    check(await fresh.step("summary")(input) === 3);
+    const inc = fresh.step("increment");
+    check(await inc() === 1 && await inc() === 1);
 });
 
-Deno.test("WIT results preserve a reusable instance and traps retire it", async () => {
+it("WIT results preserve a reusable instance and traps retire it", async () => {
   await using owner = persistentWasm({ bindings, reopenOnUse: true });
   await owner.ready();
   const inc = owner.step("increment");
@@ -55,4 +57,5 @@ Deno.test("WIT results preserve a reusable instance and traps retire it", async 
   check(await inc() === 1);
   await owner.close();
   check(await inc() === 1);
+});
 });
