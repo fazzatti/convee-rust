@@ -16,7 +16,10 @@ pub use pipe::{pipe,Pipe};
 pub use plugin::{Plugin, plugin};
 pub use step::{Async, Data, Immediate, Merge, Mode, Plan, Process, State, Step, Unit, async_step, step, try_step};
 
+#[cfg(feature="macros")]
+pub use convee_macros::{step, pipe};
+
 /// Common constructors, traits and macro names.
 pub mod prelude {
-    pub use crate::{Capture, Cause, Context, ConveeError, Either, Outcome, Phase, RunContext, Step, async_step, pipe, plugin, step, try_step};
+    pub use crate::{Capture, Cause, Context, ConveeError, Either, Outcome, Phase, RunContext, Step, async_step, chain, pipe, plugin, step, try_step};
 }

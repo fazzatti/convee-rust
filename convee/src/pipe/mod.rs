@@ -151,7 +151,7 @@ impl<C:Chain> Step<Pipe<C>> {
 
 /// Compose a nonempty list of steps or nested pipelines.
 #[macro_export]
-macro_rules! pipe {
+macro_rules! chain {
     ($first:expr $(, $next:expr)* $(,)?) => {
         $crate::pipe($first)$(.then($next))*
     };
