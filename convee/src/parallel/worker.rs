@@ -53,8 +53,7 @@ impl<E> WorkerError<E> {
     pub fn code(&self) -> &'static str {
         match self {
             Self::Task(_) => "WRK_TASK",
-            Self::Startup(_) => "WRK_STARTUP",
-            Self::StartupTimeout => "WRK_STARTUP_TIMEOUT",
+            Self::Startup(_) | Self::StartupTimeout => "WRK_STARTUP",
             Self::Timeout => "WRK_TIMEOUT",
             Self::Crash => "WRK_CRASH",
             Self::Unavailable => "WRK_UNAVAILABLE",
@@ -157,7 +156,8 @@ where
 {
     build(
         Arc::new(move || {
-            let mut run = init().map_err(|e| Arc::<str>::from(format!("{e:?}")))?;
+            let mut run =
+                init().map_err(|e| Arc::<str>::from(crate::error::bounded(format_args!("{e:?}"))))?;
             Ok(Box::new(move |i, ctx, _| {
                 run(i, &ctx).map_err(|e| ConveeError::application(e, ctx.frame))
             }))
@@ -169,7 +169,7 @@ where
 impl<I: Data, O: Data, E: Domain, X: Data + Default, D: Unit<Input = I, Output = O, Mode = Async>>
     Worker<I, O, E, X, D>
 {
-    /// Set the number of independent slots available to this group.
+    /// Set the number of independent slots available to this group (1 through 1,024).
     pub fn count(mut self, n: usize) -> Self {
         self.config.count = n;
         self

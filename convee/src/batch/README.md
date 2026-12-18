@@ -74,7 +74,7 @@ Use `try_split` or `try_join` for application-level `Result<_, BatchError>`. `sp
 
 ## Capacity and cancellation
 
-`max_pending` defaults to 1,024 admitted leaves, queued and active combined. Validation and capacity checks apply to the whole batch before the first job hook. The scheduler takes the earliest eligible job and holds its slot through job cleanup. Job slots are released independently as their own lifecycles finish.
+`max_pending` defaults to 1,024 admitted leaves, queued and active combined. Each job belongs to one specific split. Reusing the same descriptor inside its split creates separate occurrences. Returning a descriptor from a prior split fails with `CNC_CONFIG` or `WRK_CONFIG`. Validation and capacity checks apply to the whole batch before the first job hook. The scheduler takes the earliest eligible job and holds its slot through job cleanup. Job slots are released independently as their own lifecycles finish.
 
 A positive `timeout` covers split, queue wait, jobs and join, starting after the outer input hooks. `Context::with_timeout` overrides it. There is no default batch deadline. `handle.signal()` provides the invocation's cancellation signal. Queued work is skipped on cancellation. Started work must cooperate and is drained before the outer failure and finalizers. If a split or join callback is already running and returns its own error, the caller receives that error. A successful callback or a task outcome yields to cancellation. Long-running synchronous code can delay the deadline.
 

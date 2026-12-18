@@ -48,6 +48,7 @@ jobs:
       - working-directory: examples/document
         run: deno test --config=reference.json --allow-read=generated --allow-env=JCO_DEBUG document.integration.test.ts
       - run: deno run --config=examples/document/reference.json verification/abi/traces.ts > examples/document/generated/traces.txt
+      - run: deno run --config=examples/document/reference.json --allow-read=examples/document/reference/src,examples/document/reference/test/workers --allow-env=JCO_DEBUG verification/abi/batches.ts > examples/document/generated/batches.txt
       - run: cargo test --locked --manifest-path verification/abi/Cargo.toml --target-dir target
       - run: cargo clippy --locked --manifest-path examples/document/Cargo.toml --all-targets -- -D warnings
       - run: cargo clippy --locked --manifest-path verification/abi/Cargo.toml --target-dir target --all-targets -- -D warnings
@@ -67,6 +68,26 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install ${{ matrix.toolchain }} --profile minimal
       - run: cargo +${{ matrix.toolchain }} test --locked --workspace --features parallel,wasm,tokio,smol,serde
+  format:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
+        with:
+          deno-version: "2.9.6"
+      - run: |
+          git ls-files -z '*.ts' '*.mjs' | xargs -0 deno fmt
+          git ls-files -z '*.rs' | xargs -0 rustfmt --edition 2024 --config skip_children=true
+          python3 - <<'PY'
+          import pathlib, subprocess
+          for path in subprocess.check_output(['git','diff','--name-only'],text=True).splitlines():
+              print('FORMATTED',path)
+              print(pathlib.Path(path).read_text(),end='')
+              print('END_FORMATTED')
+          PY
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 30

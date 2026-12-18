@@ -254,7 +254,11 @@ impl<I: Data, O: Data, E: Domain, X: Data + Default> Inner<I, O, E, X> {
         slot: &mut Slot<I, O, E, X>,
         rt: Arc<dyn Runtime>,
     ) -> BoxFuture<'static, Result<(), WorkerError<E>>> {
-        let deadline = crate::runtime::timer(&rt, self.config.startup);
+        // Check timer availability before starting code that could block
+        // waiting for this executor. A rejected timer must leave no thread.
+        let Ok(timer) = crate::runtime::timer(&rt, self.config.startup) else {
+            return future::ready(Err(WorkerError::Runtime)).boxed();
+        };
         let (tx, rx) = mpsc::channel::<Request<I, O, E, X>>();
         let (ready, started) = oneshot::channel();
         let init = self.factory.clone();
@@ -285,7 +289,6 @@ impl<I: Data, O: Data, E: Domain, X: Data + Default> Inner<I, O, E, X> {
         });
         async move {
             launched.map_err(|e| WorkerError::Startup(e.to_string().into()))?;
-            let timer = deadline.map_err(|_| WorkerError::Runtime)?;
             match future::select(started, timer).await {
                 Either::Left((Ok(Ok(())), _)) => Ok(()),
                 Either::Left((Ok(Err(e)), _)) => Err(WorkerError::Startup(e)),

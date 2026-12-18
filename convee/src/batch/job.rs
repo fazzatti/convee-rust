@@ -122,7 +122,7 @@ impl<T: Target> Shape for Job<T> {
         match occurrence(v.split, self.split, v.leaves.len(), v.limit) {
             Admission::Stale => {
                 return Err(BatchError::new(
-                    v.engine.code("CNC_JOB", "WRK_JOB"),
+                    v.engine.code("CNC_CONFIG", "WRK_CONFIG"),
                     "job belongs to a different split",
                 ));
             }

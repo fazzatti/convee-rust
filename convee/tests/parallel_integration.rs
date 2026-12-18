@@ -301,7 +301,7 @@ async fn startup_timeout_and_panics_are_terminal() {
         .split(|w, v: i32| w.job(v))
         .join(|v| v)
         .persistent(Policy::default());
-    assert_eq!(owner.ready().await.unwrap_err().code, "WRK_STARTUP_TIMEOUT");
+    assert_eq!(owner.ready().await.unwrap_err().code, "WRK_STARTUP");
     type Handler = fn(i32, &Context) -> Result<i32, ()>;
     let panic = worker_with(|| -> Result<Handler, ()> { panic!("bad factory") });
     let owner = parallel(panic)
@@ -439,7 +439,7 @@ fn worker_error_classification_has_stable_codes() {
     for (failure, code) in [
         (WorkerError::Task(Box::new(error)), "WRK_TASK"),
         (WorkerError::Startup("bad".into()), "WRK_STARTUP"),
-        (WorkerError::StartupTimeout, "WRK_STARTUP_TIMEOUT"),
+        (WorkerError::StartupTimeout, "WRK_STARTUP"),
         (WorkerError::Crash, "WRK_CRASH"),
         (WorkerError::Timeout, "WRK_TIMEOUT"),
         (WorkerError::Unavailable, "WRK_UNAVAILABLE"),

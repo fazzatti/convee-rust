@@ -276,7 +276,14 @@ async fn panicking_adapters_do_not_leave_half_ready_slots() {
         g.ready(Arc::new(TestRuntime)).await.unwrap_err().code,
         "WRK_STARTUP"
     );
-    let g = group();
+    let g = Threads::new(
+        Config {
+            threads: Arc::new(Panics),
+            ..group().0.config.clone()
+        },
+        group().0.factory.clone(),
+    );
+    // A factory call here would surface as WRK_STARTUP.
     assert_eq!(
         g.ready(Arc::new(Panics)).await.unwrap_err().code,
         "RT_EXECUTOR"

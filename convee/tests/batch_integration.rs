@@ -105,7 +105,7 @@ async fn complete_admission_and_split_ownership() {
     assert_eq!(stale(5).await.unwrap(), 5);
     assert_eq!(
         stale(6).await.unwrap_err().domain().unwrap().code,
-        "CNC_JOB"
+        "CNC_CONFIG"
     );
     assert_eq!(calls.load(Ordering::SeqCst), 1);
     let invalid = concurrent(body.clone())
