@@ -52,3 +52,20 @@ fn declared_guest_failures_are_the_only_reusable_failures(){
         assert_eq!(result,outcome);
     }
 }
+
+#[kani::proof]
+fn setup_retries_require_a_clean_replacement_inside_budget(){
+    let (started,used,limit,rollback)=kani::any();
+    let reason=setup_failure(started,used,limit,rollback);
+    assert_eq!(reason==SetupFailure::Rollback,rollback);
+    assert_eq!(reason==SetupFailure::Initial,!started&&!rollback);
+    assert_eq!(reason==SetupFailure::Exhausted,started&&!rollback&&used>=limit);
+    assert_eq!(reason==SetupFailure::Retry,started&&restart(used,limit,rollback).is_some());
+    if reason==SetupFailure::Retry{
+        let next=restart(used,limit,false).unwrap();
+        assert!(next<=limit&&next>used);
+        if next==limit{
+            assert_eq!(setup_failure(true,next,limit,false),SetupFailure::Exhausted);
+        }
+    }
+}

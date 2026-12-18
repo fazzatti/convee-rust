@@ -1,4 +1,5 @@
 #![doc = include_str!("README.md")]
+use crate::core::{SetupFailure,setup_failure};
 use crate::{
     Async,Data,Domain,Plan,Process,State,Step,Unit,context::{unique,lock},
     ownership::{OwnerError,Policy,Pool,Resource,Status},
@@ -201,22 +202,24 @@ impl<B:Bindings> Generation<B>{
             }
             match boundary(||self.code.binding.instantiate(code)){
                 Ok(guest)=>{state.current=Some(guest);state.started=true;}
-                Err(e) if e.code=="WASM_CLEANUP"=>{
+                Err(error)=>{
+                    let failure=setup_failure(state.started,state.used,self.limit,error.code=="WASM_CLEANUP");
+                    let error=match failure{
+                        SetupFailure::Retry=>continue,
+                        SetupFailure::Rollback=>{
+                            state.cleanup=Some(error.clone());
+                            error
+                        }
+                        SetupFailure::Initial=>error,
+                        SetupFailure::Exhausted=>{
+                            let mut failure=Fault::new("WASM_UNAVAILABLE","replacement startup failed");
+                            failure.causes.push(error);
+                            failure
+                        }
+                    };
                     state.unavailable=true;
-                    state.cleanup=Some(e.clone());
-                    return Err(e)
+                    return Err(error)
                 }
-                Err(e) if !state.started=>{
-                    state.unavailable=true;
-                    return Err(e)
-                }
-                Err(e) if state.used>=self.limit=>{
-                    state.unavailable=true;
-                    let mut failure=Fault::new("WASM_UNAVAILABLE","replacement startup failed");
-                    failure.causes.push(e);
-                    return Err(failure)
-                }
-                Err(_)=>continue,
             }
         }
         Ok(())

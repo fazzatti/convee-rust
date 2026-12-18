@@ -143,6 +143,22 @@ pub(crate) fn restart(used:usize,limit:usize,cleanup_failed:bool)->Option<usize>
 }
 
 #[cfg(any(kani,feature="wasm"))]
+#[derive(Debug,Clone,Copy,PartialEq,Eq)]
+pub(crate) enum SetupFailure{
+    Rollback,Initial,Exhausted,Retry,
+}
+
+/// Initialization failures may only retry a replacement. Failed rollback
+/// poisons the entire generation at any point in its life.
+#[cfg(any(kani,feature="wasm"))]
+pub(crate) fn setup_failure(started:bool,used:usize,limit:usize,rollback_failed:bool)->SetupFailure{
+    if rollback_failed{SetupFailure::Rollback}
+    else if !started{SetupFailure::Initial}
+    else if used>=limit{SetupFailure::Exhausted}
+    else{SetupFailure::Retry}
+}
+
+#[cfg(any(kani,feature="wasm"))]
 pub(crate) fn settle_guest<T,A,F>(
     result:Result<Result<T,A>,F>,
     retire:impl FnOnce()->Result<(),F>,

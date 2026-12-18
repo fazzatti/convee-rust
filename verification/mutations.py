@@ -13,15 +13,123 @@ import tempfile
 
 SUITE = Path(__file__).resolve().parent
 ROOT = SUITE.parent
+MUTATIONS = {
+    "ownership_and_recovery_safety": [
+        ("!terminal && matches!", "terminal && matches!"),
+        ("Phase::Open | Phase::Dormant", "Phase::Open"),
+        ("phase == Phase::Closing", "phase != Phase::Closing"),
+        ("active == 0 && !releasing", "active == 0 || !releasing"),
+        ("initialized && !failed_cleanup", "!initialized && !failed_cleanup"),
+        ("!failed_cleanup && used < limit", "failed_cleanup && used < limit"),
+        ("used < limit", "used <= limit"),
+    ],
+    "last_lease_only_and_no_reopen_on_failed_release": [
+        ("terminal || !reopen || failed", "!reopen || failed"),
+        ("terminal || !reopen || failed", "terminal || reopen || failed"),
+        ("terminal || !reopen || failed", "terminal || !reopen"),
+        ("active == 0 && !releasing", "active == 0 && releasing"),
+        ("active == 0 && !releasing", "active == 1 && !releasing"),
+    ],
+    "admission_matches_unbounded_sum": [
+        ("incoming <= bound - used", "incoming < bound - used"),
+        ("used <= bound", "used < bound"),
+        ("incoming <= bound - used", "incoming <= bound"),
+    ],
+    "dispatch_preserves_both_limits": [
+        ("active < global && local < limit", "active <= global && local < limit"),
+        ("active < global && local < limit", "active < global && local <= limit"),
+        ("active < global && local < limit", "active < global || local < limit"),
+    ],
+    "direct_child_routing": [
+        ("parent || (previous && !same)", "parent || (previous && same)"),
+        ("parent || (previous && !same)", "previous && !same"),
+        ("parent || (previous && !same)", "parent || previous"),
+    ],
+    "history_respects_policy": [
+        ("tag == 1 || tag == 2", "tag == 1"),
+        ("tag == 1 || tag == 2", "tag < 3"),
+        ("(tag == 2, tag == 1", "(tag >= 1, tag == 1"),
+    ],
+    "recovery_and_completion": [
+        ("failed && !hook_failed", "failed || hook_failed"),
+        ("failed && !hook_failed", "failed"),
+        ("failures != 0", "failures > 1"),
+    ],
+    "input_body_recovery_output_order": [
+        ("output(result).await", "Ok(result)"),
+    ],
+    "chain_edges_preserve_values_and_short_circuit": [
+        ("next(previous.await?).await", "let _ = previous.await?; std::future::pending().await"),
+    ],
+    "moving_from_queue_to_running_and_settling_conserves_occupancy": [
+        ("count.checked_sub(1)", "count.checked_sub(2)"),
+    ],
+    "all_finalizers_are_called_and_failures_keep_order": [
+        ("for hook in hooks{", "for hook in hooks.into_iter().skip(1){"),
+        ("failure(e)", "drop(e)"),
+        ("failure(e)", "failure(e);break;"),
+    ],
+    "aggregation_preserves_prior_failure": [
+        ("attach(result.err(),failures)", "attach(None,failures)"),
+        ("attach(result.err(),failures)", "attach(result.err(),Vec::new())"),
+        ("if cleanup_overrides(failures.len())", "if cleanup_overrides(failures.len()) && result.is_ok()"),
+    ],
+    "filtering_is_idempotent_and_never_restores_a_registration": [
+        ("accepted && !removed", "accepted || !removed"),
+        ("accepted && !removed", "!removed"),
+    ],
+    "only_fresh_occurrences_fit_in_the_plan": [
+        ("owner!=split", "owner==split"),
+        ("fits(position,1,limit)", "fits(position,0,limit)"),
+        ("fits(position,1,limit)", "fits(position,2,limit)"),
+    ],
+    "dispatch_is_fifo_among_eligible_jobs": [
+        ("items.into_iter().position(eligible)", "items.into_iter().skip(1).position(eligible)"),
+        ("items.into_iter().position(eligible)", "items.into_iter().take(1).position(eligible)"),
+    ],
+    "cancellation_never_frees_running_capacity_twice": [
+        ("count.checked_sub(1)", "count.checked_sub(0)"),
+    ],
+    "late_idle_events_cannot_retire_renewed_work": [
+        ("expected==current&&active==0", "expected==current||active==0"),
+        ("expected==current&&active==0", "active==0"),
+        ("expected==current&&active==0", "expected==current"),
+    ],
+    "repeated_faults_deplete_the_generation_budget": [
+        (".then(||used+1)", ".then(||used)"),
+        ("may_restart(used,limit,true,cleanup_failed)", "may_restart(used,limit,true,false)"),
+    ],
+    "declared_guest_failures_are_the_only_reusable_failures": [
+        ("Err(combine(fault,release))", "Err(combine(release,fault))"),
+        ("Err(combine(fault,release))", "Err(fault)"),
+        ("Ok(value)=>Ok(value)", "Ok(value)=>{let _=retire();Ok(value)}"),
+    ],
+    "reports_account_for_every_omitted_entry": [
+        ("total.min(100)", "total.min(101)"),
+        ("total.saturating_sub(100)", "total.saturating_sub(99)"),
+    ],
+    "setup_retries_require_a_clean_replacement_inside_budget": [
+        ("if rollback_failed", "if !rollback_failed"),
+        ("else if !started", "else if started"),
+        ("else if used>=limit", "else if used>limit"),
+    ],
+    "batch_resolution_preserves_callback_errors_and_stop_precedence": [
+        ("(Err(BatchFailure::Callback(error)),_)", "(Err(BatchFailure::Callback(error)),None)"),
+    ],
+    "nested_supervision_reuses_an_existing_task": [
+        ("requested && !already_supervised", "requested && already_supervised"),
+        ("requested && !already_supervised", "requested"),
+    ],
+    "stop_signals_before_draining_and_never_reports_a_late_success": [
+        ("cancel();", "drop(cancel);"),
+        ("resolve_batch(work.await,Some(reason))", "resolve_batch(work.await,None)"),
+        ("resolve_batch(work.await,Some(reason))", "Err(reason)"),
+    ],
+}
 DECISIONS = [
-    ("!terminal && matches!", "terminal && matches!", "ownership_and_recovery_safety"),
-    ("incoming <= bound - used", "incoming < bound - used", "admission_matches_unbounded_sum"),
-    ("active < global && local < limit", "active <= global && local < limit", "dispatch_preserves_both_limits"),
-    ("parent || (previous && !same)", "parent || (previous && same)", "direct_child_routing"),
-    ("tag == 1 || tag == 2", "tag == 1", "history_respects_policy"),
-    ("failed && !hook_failed", "failed || hook_failed", "recovery_and_completion"),
-    ("expected==current&&active==0", "expected==current||active==0", "late_idle_events_cannot_retire_renewed_work"),
-    ("Err(combine(fault,release))", "Err(combine(release,fault))", "declared_guest_failures_are_the_only_reusable_failures"),
+    (original, replacement, harness)
+    for harness, mutations in MUTATIONS.items()
+    for original, replacement in mutations
 ]
 
 
@@ -35,6 +143,7 @@ def run():
         src = root / "convee" / "src"
         shutil.copytree(ROOT / "convee" / "src" / "proofs", src / "proofs")
         source = (ROOT / "convee" / "src" / "core.rs").read_text()
+        failures = []
         for original, replacement, harness in DECISIONS:
             # Ignore rustfmt whitespace only when locating this exact expression.
             pattern = r"\s*".join(re.escape(c) for c in original if not c.isspace())
@@ -50,8 +159,12 @@ def run():
             )
             if proc.returncode == 0 or "VERIFICATION:- FAILED" not in proc.stdout or harness not in proc.stdout:
                 print(proc.stdout)
-                raise RuntimeError(f"no counterexample for {harness}")
-            print(f"Counterexample confirmed for {harness}", flush=True)
+                failures.append((original, replacement, harness))
+                continue
+            print(f"Counterexample confirmed for {harness} changing {original!r} to {replacement!r}", flush=True)
+        if failures:
+            raise RuntimeError(f"no counterexample for {failures}")
+        print(f"All {len(DECISIONS)} mutants produced counterexamples")
 
 
 if __name__ == "__main__":
