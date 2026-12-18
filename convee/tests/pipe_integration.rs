@@ -93,3 +93,35 @@ async fn filtered_and_promoted_pipes_retain_both_layers_around_a_child_edit() {
     assert!(edited.plugins().is_empty());
     assert!(!edited.is_sync());
 }
+
+#[tokio::test]
+async fn inspect_and_filter_specific_children_under_outer_layers() {
+    let first = step(|x: u8| x + 1).named("first");
+    let last = step(|x: u8| x * 2).named("last");
+    let plus = plugin().named("plus").on_output(|x: u8| x + 1);
+    let original = pipe(first.with_plugin(plus.clone()))
+        .then(last.with_plugin(plus.clone()))
+        .with_plugin(plus)
+        .without_plugin("absent")
+        .as_async();
+    let clean = original
+        .steps()
+        .last()
+        .previous()
+        .without_plugin("plus")
+        .steps()
+        .last()
+        .without_plugin("plus");
+    assert_eq!(original.children(), vec![first.id(), last.id()]);
+    assert_eq!(clean.children(), original.children());
+    assert_eq!(clean.validate(), Ok(()));
+    assert_eq!(original(1).await.unwrap(), 8);
+    assert_eq!(clean(1).await.unwrap(), 5);
+    assert_eq!(clean.plugins().len(), 1);
+    let replaced = clean
+        .steps()
+        .last()
+        .edit(|_| step(|n: u8| n).named("first"));
+    assert_eq!(replaced.validate().unwrap_err().0, first.id());
+    assert_eq!(replaced(1).await.unwrap_err().code(), "PIP_DUPLICATE");
+}

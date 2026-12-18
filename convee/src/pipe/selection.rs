@@ -1,12 +1,57 @@
 //! Rebuild edited child paths inside out. Outer plugins are re-checked
 //! against the new error type, even when the inner edit changes that type.
-use super::{Chain, First, Pipe, Then};
+use super::{Chain, DuplicateId, First, Pipe, Then};
 use crate::{
     Merge, Step, Unit,
     plugin::{Attach, Decorated, Filterable, Filtered},
     step::AsAsync,
 };
 use std::sync::Arc;
+
+/// Inspect direct child identities without building or executing a plan.
+#[doc(hidden)]
+pub trait Inspect: Unit {
+    fn direct(&self) -> Vec<(Arc<str>, String)>;
+
+    fn check_ids(&self) -> Result<(), DuplicateId> {
+        let parent = self.id();
+        let mut seen = std::collections::BTreeMap::new();
+        for (id, key) in self.direct() {
+            let previous = seen.insert(id.clone(), key.clone());
+            if crate::core::ambiguous(
+                parent == id,
+                previous.is_some(),
+                previous.as_ref() == Some(&key),
+            ) {
+                return Err(DuplicateId(id));
+            }
+        }
+        Ok(())
+    }
+}
+
+impl<C: Chain> Inspect for Pipe<C> {
+    fn direct(&self) -> Vec<(Arc<str>, String)> {
+        let mut ids = vec![];
+        self.chain.children(&mut ids);
+        ids
+    }
+}
+impl<D: Inspect, P: Attach<D>> Inspect for Decorated<D, P> {
+    fn direct(&self) -> Vec<(Arc<str>, String)> {
+        self.0.direct()
+    }
+}
+impl<D: Inspect> Inspect for AsAsync<D> {
+    fn direct(&self) -> Vec<(Arc<str>, String)> {
+        self.0.direct()
+    }
+}
+impl<D: Inspect> Inspect for Filtered<D> {
+    fn direct(&self) -> Vec<(Arc<str>, String)> {
+        self.0.direct()
+    }
+}
 
 /// Provides typed access to the direct children of a pipeline.
 pub trait Selectable<R>: Unit {
@@ -151,13 +196,32 @@ where
         Then<A, Decorated<B, P>>: Chain,
         R: Rebuild<Pipe<Then<A, Decorated<B, P>>>>,
     {
+        self.edit(|child| child.with_plugin(p))
+    }
+    /// Remove all matching type-preserving registrations at this position.
+    pub fn without_plugin(self, id: impl Into<Arc<str>>) -> Step<R::Derived>
+    where
+        B: Filterable,
+        Then<A, Filtered<B>>: Chain,
+        R: Rebuild<Pipe<Then<A, Filtered<B>>>>,
+    {
+        self.edit(|child| child.without_plugin(id))
+    }
+    /// Apply a typed edit and return the rebuilt pipeline. The child must
+    /// retain its input and output. Error types are recomputed.
+    pub fn edit<T>(self, change: impl FnOnce(Step<B>) -> Step<T>) -> Step<R::Derived>
+    where
+        T: Unit<Input = B::Input, Output = B::Output>,
+        Then<A, T>: Chain,
+        R: Rebuild<Pipe<Then<A, T>>>,
+    {
         let Pipe {
             chain: Then(a, b),
             id,
             identity,
         } = self.0;
         self.1.rebuild(Step::new(Pipe {
-            chain: Then(a, Decorated(b, p)),
+            chain: Then(a, change(Step::new(b)).definition),
             id,
             identity,
         }))
@@ -174,13 +238,29 @@ impl<D: Unit, R> Cursor<First<D>, R> {
     where
         R: Rebuild<Pipe<First<Decorated<D, P>>>>,
     {
+        self.edit(|child| child.with_plugin(p))
+    }
+    /// Remove all matching type-preserving registrations at this position.
+    pub fn without_plugin(self, id: impl Into<Arc<str>>) -> Step<R::Derived>
+    where
+        D: Filterable,
+        R: Rebuild<Pipe<First<Filtered<D>>>>,
+    {
+        self.edit(|child| child.without_plugin(id))
+    }
+    /// Apply a typed edit while keeping the input and output of the first child.
+    pub fn edit<T>(self, change: impl FnOnce(Step<D>) -> Step<T>) -> Step<R::Derived>
+    where
+        T: Unit<Input = D::Input, Output = D::Output>,
+        R: Rebuild<Pipe<First<T>>>,
+    {
         let Pipe {
             chain: First(d),
             id,
             identity,
         } = self.0;
         self.1.rebuild(Step::new(Pipe {
-            chain: First(Decorated(d, p)),
+            chain: First(change(Step::new(d)).definition),
             id,
             identity,
         }))

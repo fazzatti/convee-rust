@@ -150,22 +150,6 @@ impl<C: Chain> Pipe<C> {
             identity: crate::context::unique(),
         }
     }
-    fn validate(&self) -> Result<(), DuplicateId> {
-        let mut ids = vec![];
-        self.chain.children(&mut ids);
-        let mut seen = std::collections::BTreeMap::new();
-        for (id, key) in ids {
-            let previous = seen.insert(id.clone(), key.clone());
-            if crate::core::ambiguous(
-                self.id == id,
-                previous.is_some(),
-                previous.as_ref() == Some(&key),
-            ) {
-                return Err(DuplicateId(id));
-            }
-        }
-        Ok(())
-    }
 }
 
 impl<C: Chain> Unit for Pipe<C> {
@@ -192,7 +176,7 @@ impl<C: Execute<S>, S: State> Process<S> for Pipe<C> {
         let chain = self.chain.clone();
         let mut p = Plan::new(self.id(), move |i, c| chain.sequence(c, i));
         p.supervised = self.supervises();
-        p.invalid = self.validate().err().map(|e| e.0);
+        p.invalid = self.check_ids().err().map(|e| e.0);
         p
     }
 }
@@ -222,17 +206,27 @@ impl<C: Chain> Step<Pipe<C>> {
             ..self.definition
         })
     }
+}
 
-    /// Check for identity conflicts without executing the pipeline.
+impl<D: Inspect> Step<D> {
+    /// Check that the pipeline and its direct children have unambiguous IDs.
+    ///
+    /// # Errors
+    ///
+    /// Returns the first conflicting name. Repeated occurrences of the same
+    /// definition are allowed. No step or plugin is executed.
     pub fn validate(&self) -> Result<(), DuplicateId> {
-        self.definition.validate()
+        self.definition.check_ids()
     }
 
-    /// Inspect direct child names in execution order.
+    /// Inspect direct child names in execution order, including repetitions.
+    /// A nested pipeline occupies one position.
     pub fn children(&self) -> Vec<Arc<str>> {
-        let mut ids = vec![];
-        self.definition.chain.children(&mut ids);
-        ids.into_iter().map(|(id, _)| id).collect()
+        self.definition
+            .direct()
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect()
     }
 }
 

@@ -34,6 +34,6 @@ Annotate a free function with `#[plugin(input)]`, `#[plugin(output)]`, `#[plugin
 
 ## `#[pipe]`
 
-Use a plain, parameterless `fn` with inferred types containing a single `pipe(first).then(next)` expression of named definitions. Generated child selectors retain the rest of the pipeline after each edit. Repeat occurrences get numbered selectors. For closures or values assembled at runtime, compose with `pipe` or `chain!` directly.
+Use a plain, parameterless `fn` with inferred types containing a single `pipe(first).then(next)` expression of named definitions. Generated child selectors retain the rest of the pipeline after each edit. Repeat occurrences get numbered selectors. Use `.edit(|child| ...)` at a selector to change the selected definition and rebuild its parent. Use `.without_plugin(id)` there to omit type-preserving registrations. For closures or values assembled at runtime, compose with `pipe` or `chain!` directly.
 
 The examples in this guide are checked against the packaged SDK. The proc macro crate itself has no runtime dependency on it.

@@ -372,3 +372,35 @@ fn a_named_step_can_be_edited_after_wrapping_its_parent() {
         .with_plugin(plugin().recover(|_: i16| 5));
     assert_eq!(edited(2).unwrap(), 7);
 }
+
+#[test]
+fn named_child_edits_preserve_nested_boundaries_and_repeat_positions() {
+    let label = plugin().named("extra").on_output(|s: String| s + " word");
+    let derived = nested
+        .steps()
+        .twice()
+        .edit(|inner| inner.steps().trim_2().with_plugin(label))
+        .with_plugin(plugin().on_output(|n: usize| n * 10));
+    assert_eq!(derived.children(), vec![twice.id(), count.id()]);
+    assert_eq!(twice.children(), vec![trim.id(), trim.id()]);
+    assert_eq!(twice.validate(), Ok(()));
+    assert_eq!(derived.validate(), Ok(()));
+    assert_eq!(derived(" one ".into()).unwrap(), 20);
+    let cleaned = derived
+        .steps()
+        .twice()
+        .edit(|inner| inner.steps().trim_2().without_plugin("extra"));
+    assert_eq!(cleaned("one".into()).unwrap(), 10);
+    assert_eq!(nested("one".into()).unwrap(), 1);
+
+    let recovered = prices
+        .steps()
+        .fallible()
+        .with_plugin(plugin().recover(|_: u16| 9));
+    let restored = recovered
+        .steps()
+        .fallible()
+        .edit(|child| child.without_last_plugin());
+    assert_eq!(restored(0).unwrap_err().domain(), Some(&Either::Left(1)));
+    assert_eq!(recovered(0).unwrap(), 9);
+}

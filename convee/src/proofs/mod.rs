@@ -48,7 +48,10 @@ fn hook_history_respects_capture_and_isolates_sibling_failures() {
         assert_eq!(saved, None);
         assert_eq!(another, None);
     }
-    assert_eq!(projected_error(current, None, keep), current.filter(|_| keep));
+    assert_eq!(
+        projected_error(current, None, keep),
+        current.filter(|_| keep)
+    );
 }
 
 #[kani::proof]

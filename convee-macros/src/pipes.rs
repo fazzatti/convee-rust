@@ -100,9 +100,15 @@ pub(crate) fn expand(attr: Tokens, item: ItemFn) -> syn::Result<Tokens> {
         let child = &types[pos];
         selected[pos] = quote!(::convee::plugin::Decorated<#child,__Plugin>);
         let derived = chain(&selected);
+        let mut filtered = types.clone();
+        filtered[pos] = quote!(::convee::plugin::Filtered<#child>);
+        let removed = chain(&filtered);
+        let mut edited = types.clone();
+        edited[pos] = quote!(__Updated);
+        let changed = chain(&edited);
         let mut values: Vec<Tokens> = slots.iter().map(|i| quote!(self.0.#i)).collect();
         let index = &slots[pos];
-        values[pos] = quote!(self.0.#index.with_plugin(__plugin));
+        values[pos] = quote!(__change(self.0.#index));
         methods.push(quote! {
             #[doc=concat!("Select child ",stringify!(#accessor)," for a local plugin.")]
             pub fn #accessor(self)->#target<__Outer,#(#vars),*> { #target(self.0,self.1) }
@@ -118,6 +124,24 @@ pub(crate) fn expand(attr: Tokens, item: ItemFn) -> syn::Result<Tokens> {
                 where __Plugin: ::convee::plugin::Attach<#child>,
                     #derived: ::convee::pipe::Chain,
                     __Outer: ::convee::pipe::Rebuild<#marker<#(#selected),*>>
+                {
+                    self.edit(|__child|__child.with_plugin(__plugin))
+                }
+                /// Remove matching registrations here, preserving the child error type.
+                pub fn without_plugin(self,__id:impl Into<::std::sync::Arc<str>>)
+                    -> ::convee::Step<<__Outer as ::convee::pipe::Rebuild<#marker<#(#filtered),*>>>::Derived>
+                where #child: ::convee::plugin::Filterable,
+                    #removed: ::convee::pipe::Chain,
+                    __Outer: ::convee::pipe::Rebuild<#marker<#(#filtered),*>>
+                {
+                    self.edit(|__child|__child.without_plugin(__id))
+                }
+                /// Derive the selected step and rebuild every enclosing layer.
+                pub fn edit<__Updated>(self,__change:impl FnOnce(::convee::Step<#child>)->::convee::Step<__Updated>)
+                    -> ::convee::Step<<__Outer as ::convee::pipe::Rebuild<#marker<#(#edited),*>>>::Derived>
+                where __Updated: ::convee::Unit<Input=#child::Input,Output=#child::Output>,
+                    #changed: ::convee::pipe::Chain,
+                    __Outer: ::convee::pipe::Rebuild<#marker<#(#edited),*>>
                 {
                     ::convee::pipe::Rebuild::rebuild(self.1,::convee::Step::new(#marker(#(#values),*)))
                 }
@@ -144,6 +168,11 @@ pub(crate) fn expand(attr: Tokens, item: ItemFn) -> syn::Result<Tokens> {
             fn id(&self)->::std::sync::Arc<str>{stringify!(#name).into()}
             fn supervises(&self)->bool{false #(||::convee::Unit::supervises(self.#slots.definition()))*}
             fn identity(&self)->String{::std::any::type_name::<#name>().to_owned()}
+        }
+        impl #generics ::convee::pipe::Inspect for #fields where #seq: ::convee::pipe::Chain{
+            fn direct(&self)->::std::vec::Vec<(::std::sync::Arc<str>,::std::string::String)>{
+                ::std::vec![#((self.#slots.id(),::convee::Unit::identity(self.#slots.definition()))),*]
+            }
         }
         impl #generics ::convee::step::Base for #fields where #seq: ::convee::pipe::Chain {}
         impl<__S: ::convee::State,#(#vars: ::convee::Unit),*> ::convee::Process<__S> for #fields

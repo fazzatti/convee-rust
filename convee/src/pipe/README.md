@@ -54,6 +54,22 @@ mod text {
 }
 ```
 
+Use `.without_plugin(id)` at a selected position to remove type-preserving hooks only there. Use `.edit(...)` for a typed change such as undoing a recovery or editing a nested pipe. The closure receives the selected step and must return one with the same input and output types. The compiler checks the new error type against the surrounding chain.
+
+```rust
+use convee::prelude::*;
+
+let add = step(|n: u32| n + 1).named("add");
+let twice = pipe(add.clone()).then(add.clone());
+let policy = plugin().named("double").on_output(|n: u32| n * 2);
+let guarded = twice.steps().last().with_plugin(policy);
+let plain = guarded.steps().last().without_plugin("double");
+assert_eq!(guarded(1).unwrap(), 6);
+assert_eq!(plain(1).unwrap(), 3);
+assert_eq!(plain.children(), vec![add.id(), add.id()]);
+assert!(plain.validate().is_ok());
+```
+
 A derived child must still fit the enclosing plugins. If the changed error type is incompatible, attach a matching outer recovery to the new chain.
 
 ## Identity
