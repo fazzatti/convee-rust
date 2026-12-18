@@ -21,6 +21,9 @@ use std::{
 pub mod component;
 
 /// A fault during compilation, instantiation, ABI conversion or execution.
+///
+/// `code` classifies the failure. A combined fault retains the original problem followed by
+/// the failed disposal. Inspect `causes` to distinguish the two.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Fault {
     /// Stable classification for resource and guest execution failures.
@@ -33,6 +36,9 @@ pub struct Fault {
 }
 impl Fault {
     /// Make a diagnostic at an adapter boundary.
+    ///
+    /// Supply a static code and message. The returned fault keeps up to 1,024 characters of
+    /// the message and starts with no nested causes.
     pub fn new(code: &'static str, message: impl AsRef<str>) -> Self {
         Self {
             code,
@@ -47,6 +53,9 @@ impl Fault {
     }
     /// Report a failed rollback during initialization. This prevents the
     /// persistent owner from ever reusing a potentially leaked resource.
+    ///
+    /// The returned fault has code `WASM_CLEANUP` and preserves the primary and release
+    /// faults in that order.
     pub fn cleanup(primary: Self, release: Self) -> Self {
         let mut failure = Self::new("WASM_CLEANUP", "execution and guest cleanup both failed");
         failure.causes = vec![primary, release];
@@ -78,6 +87,9 @@ impl From<OwnerError> for Fault {
 
 /// Domain failures keep a session healthy. All other failures at the guest
 /// boundary retire its state before any caller recovery hook.
+///
+/// Match the `Application` payload to recover a guest-defined failure. Inspect the `Fault`
+/// classification for setup, binding, execution or resource problems.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WasmError<E = Infallible> {
     /// The guest returned the error arm of its declared result.
@@ -109,6 +121,9 @@ impl<E: Domain> std::error::Error for WasmError<E> {
 
 impl<E> WasmError<E> {
     /// Stable code independent of the Rust error payload.
+    ///
+    /// Returns `WASM_APPLICATION` for a declared guest error. For an engine failure it
+    /// returns the fault's own classification.
     pub fn code(&self) -> &'static str {
         match self {
             Self::Application(_) => "WASM_APPLICATION",
@@ -124,12 +139,31 @@ impl<E> From<Fault> for WasmError<E> {
 
 /// A synchronous, owned guest session. Implementations own the ABI and imports.
 /// Release is called once when the session retires or its generation closes.
+///
+/// Each invocation borrows the session exclusively during guest access. Return declared
+/// guest failures as `WasmError::Application`. A fault or unwinding panic retires the
+/// active instance.
 pub trait Session: Send + 'static {
     /// Refresh any per-step execution limits. Returning an error retires the session.
+    ///
+    /// A session with no metering can use the default implementation.
+    ///
+    /// # Errors
+    ///
+    /// Return a fault when the next call cannot be safely started. No user export runs for
+    /// that attempt.
     fn begin_call(&mut self) -> Result<(), Fault> {
         Ok(())
     }
     /// Free imported resources. Normal Rust fields are dropped afterwards.
+    ///
+    /// The receiver is consumed. Implementations should relinquish handles even if
+    /// releasing another resource fails.
+    ///
+    /// # Errors
+    ///
+    /// Return a fault for disposal failures. Convee prevents the generation from reusing a
+    /// partially released session.
     fn dispose(self) -> Result<(), Fault>
     where
         Self: Sized;
@@ -137,15 +171,24 @@ pub trait Session: Send + 'static {
 
 /// Component or custom engine binding. Preload prepares code only. Each call
 /// to instantiate must construct independently owned mutable guest state.
+///
+/// Pass an implementation to `wasm`. A prepared module may be shared between threads. A
+/// particular guest is owned by one session and borrowed exclusively during each call.
 pub trait Bindings: State {
     /// Shareable, prepared executable code.
     type Prepared: State;
     /// Session state, exclusively borrowed by one guest call at a time.
     type Guest: Session;
     /// Load, verify and prepare the code. A failed attempt can be retried.
+    ///
+    /// Return a shareable module or a fault explaining the load or compilation failure. The
+    /// module caches a success. Simultaneous waiters observe the same preparation attempt.
     fn prepare(&self) -> Result<Self::Prepared, Fault>;
     /// Create one session, cleaning up partial allocations on failure.
     /// Use Fault::cleanup when the rollback itself fails.
+    ///
+    /// Return a ready guest with independent state. A failed initial startup disables its
+    /// generation. Failed replacement attempts count against the restart budget.
     fn instantiate(&self, prepared: &Self::Prepared) -> Result<Self::Guest, Fault>;
 }
 
@@ -334,6 +377,9 @@ impl<B: Bindings> Generation<B> {
 }
 
 /// A cheap-to-clone factory. Resources sharing a factory also share prepared code.
+///
+/// Changing admission or replacement limits affects subsequently created resources. Each
+/// call to `fresh()` or `persistent()` creates its own admission budget.
 pub struct Module<B: Bindings> {
     code: Arc<Code<B>>,
     limit: usize,
@@ -376,29 +422,60 @@ pub fn wasm<B: Bindings>(bindings: B) -> Module<B> {
 
 impl<B: Bindings> Module<B> {
     /// Bound all calls still in their input, guest, recovery, output or finalizer phases.
+    ///
+    /// The default is 1,024 calls per resource. A full resource rejects the call with
+    /// `WASM_CAPACITY`. A zero limit is a configuration error.
     pub fn max_pending(mut self, limit: usize) -> Self {
         self.limit = limit;
         self
     }
     /// Set a per-generation replacement budget. Defaults to two.
+    ///
+    /// A replacement follows a retired instance. Startup attempts count even if they fail.
+    /// Pass zero to disable replacement. No export is replayed.
     pub fn max_restarts(mut self, count: usize) -> Self {
         self.restarts = count;
         self
     }
     /// Prepare code immediately and return this descriptor without starting a guest.
+    ///
+    /// Consumes the descriptor and returns it with cached code. Instance state is still
+    /// allocated lazily.
+    ///
+    /// # Errors
+    ///
+    /// Propagates the preparation fault. Keep another module clone if a failed preparation
+    /// should be retried.
     pub async fn eager(self) -> Result<Self, Fault> {
         self.preload().await?;
         Ok(self)
     }
     /// Await code preparation. Concurrent callers share the same in-flight request.
+    ///
+    /// No instance is allocated and no export runs. A successful preparation is reused by
+    /// all descriptors sharing this module.
+    ///
+    /// # Errors
+    ///
+    /// A failed preparation returns its fault. The next request can try again. Recursive
+    /// loading on the same thread returns `WASM_REENTRANT`.
     pub async fn preload(&self) -> Result<(), Fault> {
         self.code.load().await.map(drop)
     }
-    /// Bind exports to independent, invocation-owned sessions with one shared admission budget.
+    /// Bind exports to independent, invocation-owned sessions with one shared admission
+    /// budget.
+    ///
+    /// Each invocation creates independent state and releases it after caller cleanup on a
+    /// successful guest call. Exports reuse the module's prepared code. No manual close is
+    /// needed.
     pub fn fresh(&self) -> Exports<B> {
         self.build(None)
     }
     /// Bind exports to one reusable, exclusive guest session.
+    ///
+    /// The supplied policy controls reopening and idle retirement. Hold the returned owner
+    /// for as long as any derived step should accept calls. Prepare the session early with
+    /// `ready()`.
     pub fn persistent(&self, policy: Policy) -> Persistent<B> {
         Persistent {
             exports: self.build(Some(policy)),
@@ -433,6 +510,9 @@ impl<B: Bindings> Module<B> {
 }
 
 /// Bind one or more exports to ordinary async Convee steps.
+///
+/// Exports created by this resource share admission limits. With persistent ownership they
+/// also share one exclusive mutable session.
 pub struct Exports<B: Bindings> {
     owner: u64,
     code: Arc<Code<B>>,
@@ -443,6 +523,9 @@ type Call<B, I, O, E> =
     Arc<dyn Fn(&mut <B as Bindings>::Guest, I) -> Result<O, WasmError<E>> + Send + Sync>;
 
 /// The callable definition of one bound component export.
+///
+/// Calling the step enters normal hook processing before and after guest access. A declared
+/// application error and an engine fault remain separate `WasmError` variants.
 pub struct Export<B: Bindings, I, O, E> {
     name: Arc<str>,
     id: u64,
@@ -496,6 +579,13 @@ impl<B: Bindings, I: Data, O: Data, E: Domain, S: State> Process<S> for Export<B
 
 impl<B: Bindings> Exports<B> {
     /// Preload without allocating guest state.
+    ///
+    /// The prepared code is shared across this module's resources. The call does not warm
+    /// an instance or execute a user export.
+    ///
+    /// # Errors
+    ///
+    /// A closed owner, synchronous reentry or a failed preparation returns a `Fault`.
     pub async fn preload(&self) -> Result<(), Fault> {
         Active::check(self.owner)?;
         self.pool.check()?;
@@ -504,6 +594,10 @@ impl<B: Bindings> Exports<B> {
 
     /// Bind a typed function or adapter closure. Input and result types are
     /// inferred from the function. Execution remains lazy until the step runs.
+    ///
+    /// The callback borrows the guest exclusively and takes an owned input. Return an
+    /// output, a declared application failure or a fault. Faults retire the session before
+    /// caller recovery. The name identifies this step in run history.
     pub fn step<I: Data, O: Data, E: Domain>(
         &self,
         name: impl Into<Arc<str>>,
@@ -520,6 +614,9 @@ impl<B: Bindings> Exports<B> {
 
 /// An explicit owner. Leases include caller hooks and cleanup, while only
 /// guest execution is serialized. Dropping this handle permanently closes it.
+///
+/// Unlike a module handle, this value can hold mutable guest state between invocations.
+/// Await `close()` or `dispose()` to observe release errors.
 pub struct Persistent<B: Bindings> {
     exports: Exports<B>,
 }
@@ -532,14 +629,34 @@ impl<B: Bindings> std::ops::Deref for Persistent<B> {
 
 impl<B: Bindings> Persistent<B> {
     /// Current admission count and generation.
+    ///
+    /// The returned snapshot includes warmups, invocation hooks and active calls. A higher
+    /// generation number indicates that guest state was replaced after retirement and
+    /// reopening.
     pub fn status(&self) -> Status {
         self.pool.status()
     }
     /// Prepare code and initialize a session without executing a user export.
+    ///
+    /// Creates the first session or reuses a healthy instance. Use `ready_with()` when
+    /// automatic executor discovery cannot provide an idle timer.
+    ///
+    /// # Errors
+    ///
+    /// Returns a fault for refused admission, preparation, instantiation or release. A
+    /// failed initial instantiation disables the current generation.
     pub async fn ready(&self) -> Result<(), Fault> {
         self.ready_with(&crate::Context::new(())).await
     }
     /// Warm using an explicit runtime for idle retirement.
+    ///
+    /// This method uses the caller's runtime services. It leaves guest export inputs and
+    /// application state untouched.
+    ///
+    /// # Errors
+    ///
+    /// Reentry, missing timer services, exhausted capacity and preparation or
+    /// initialization failures surface as faults.
     pub async fn ready_with<S: State>(&self, ctx: &crate::Context<S>) -> Result<(), Fault> {
         Active::check(self.owner)?;
         let ticket = self.pool.enter(ctx.runtime().ok())?;
@@ -551,12 +668,28 @@ impl<B: Bindings> Persistent<B> {
         })
     }
     /// Drain calls and release the current session according to the reopen policy.
+    ///
+    /// A successful close with reopening enabled leaves the owner dormant. The next
+    /// admission uses fresh guest state and the existing prepared module.
+    ///
+    /// # Errors
+    ///
+    /// Synchronous reentry or failed disposal returns a fault. A cleanup failure makes the
+    /// owner terminal.
     pub async fn close(&self) -> Result<(), Fault> {
         Active::check(self.owner)?;
         Active::check(self.code.id)?;
         self.pool.close(false).await.map_err(Fault::from)
     }
     /// Drain and permanently reject further work, including retained steps.
+    ///
+    /// The policy cannot reopen a disposed owner. Work already admitted drains before
+    /// retirement.
+    ///
+    /// # Errors
+    ///
+    /// Returns a fault for reentry or failed resource cleanup. A cleanup failure remains
+    /// observable on later shutdown attempts.
     pub async fn dispose(&self) -> Result<(), Fault> {
         Active::check(self.owner)?;
         Active::check(self.code.id)?;

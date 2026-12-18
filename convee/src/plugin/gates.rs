@@ -5,10 +5,16 @@ use crate::{Domain, Either};
 use std::convert::Infallible;
 
 /// Project body and hook failures into a single public error type.
+///
+/// The infallible case preserves the body error unchanged. Each fallible transformation
+/// adds one `Either` layer while keeping recovery scoped to the body.
 pub trait Gates: Domain + Sized {
     /// Alternatives visible to a caller when the body can still fail with E.
     type Combined<E: Domain>: Domain;
     /// Lift a successful body-error conversion or a rejected gate into the union.
+    ///
+    /// `Ok(E)` supplies the body error. `Err(Self)` supplies the active gate alternative.
+    /// The returned type exposes both possibilities to the caller.
     fn combine<E: Domain>(source: Result<E, Self>) -> Self::Combined<E>;
 }
 

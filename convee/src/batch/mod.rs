@@ -148,10 +148,16 @@ macro_rules! groups {
 arities!(groups);
 
 /// Await all admitted jobs and aggregate failures in split order.
+///
+/// This is the default resolution policy. Join receives the success values only when every
+/// job succeeds. Otherwise the step returns a `BatchError`.
 #[derive(Clone, Copy)]
 pub struct All;
 
 /// Pass individual settled outcomes to join.
+///
+/// Join receives a `Settled` value at each position. Admission failures, cancellation and
+/// deadlines still fail the whole batch.
 #[derive(Clone, Copy)]
 pub struct Collect;
 
@@ -175,6 +181,9 @@ impl<B: Shape> Resolution<B> for Collect {
 }
 
 /// Determines which invocations share admission and execution slots.
+///
+/// An invocation budget resets for every call. A shared budget coordinates overlapping
+/// invocations of the same definition, including its clones.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CapacityScope {
     /// Independent budgets per call.
@@ -197,6 +206,9 @@ pub(crate) struct Config {
 }
 
 /// Typed batch configuration. Call split, then join, to obtain an ordinary step.
+///
+/// Choose execution limits and an error policy before supplying the split. Configuring the
+/// builder runs no tasks and allocates no worker threads.
 pub struct Builder<G, K, M = All> {
     pub(crate) groups: G,
     pub(crate) config: Config,
@@ -208,6 +220,9 @@ type Splitter<H, I, B> =
 type Joiner<J, O> = Arc<dyn Fn(J) -> BoxFuture<'static, Result<O, BatchError>> + Send + Sync>;
 
 /// The split is typed. Join can now infer the exact shape and error mode of its input.
+///
+/// The builder owns the split callback. Finish the definition with `join`, `try_join` or
+/// `join_async`. Each returns a callable asynchronous step.
 pub struct Partition<G: Groups<K>, K, M, I, B> {
     builder: Builder<G, K, M>,
     split: Splitter<G::Handles, I, B>,
@@ -233,27 +248,46 @@ impl<G: Groups<K>, K, M> Builder<G, K, M> {
         }
     }
     /// Give the outer step a stable name.
+    ///
+    /// This name identifies the full invocation in diagnostics and run history. Each task
+    /// or worker group retains its own name.
     pub fn named(mut self, name: impl Into<Arc<str>>) -> Self {
         self.config.name = name.into();
         self
     }
     /// Limit the total running and queued job count. Defaults to 1024.
+    ///
+    /// Each descriptor occurrence consumes one place until its job cleanup completes. A
+    /// batch that cannot fit fails atomically with `CNC_CAPACITY` or `WRK_CAPACITY`. A zero
+    /// limit is a configuration error.
     pub fn max_pending(mut self, count: usize) -> Self {
         self.config.pending = count;
         self
     }
     /// Override the default whole-batch deadline. Running work is drained cooperatively.
+    ///
+    /// A positive duration covers split, queue wait, execution and join. The caller can
+    /// override it with `Context::with_timeout`. Zero is invalid. The timer starts after
+    /// outer input handlers and requires a configured runtime.
     pub fn timeout(mut self, timeout: Duration) -> Self {
         self.config.timeout = Some(timeout);
         self
     }
     /// Request or disable automatic supervision. Dropping an unsupervised future
     /// can interrupt asynchronous cleanup. Prefer the default for resource owners.
+    ///
+    /// With the default `true`, the outermost supervising step owns a draining task.
+    /// Disabling supervision removes this request for the batch. Enclosing supervised
+    /// pipelines still drain their children.
     pub fn supervision(mut self, enabled: bool) -> Self {
         self.config.supervised = enabled;
         self
     }
     /// Give join every typed outcome, including task failures.
+    ///
+    /// The returned builder changes the joined leaf type to `Settled<T, E>`. Successful and
+    /// rejected jobs keep their split positions. Batch admission and coordination failures
+    /// still skip join.
     pub fn collect(self) -> Builder<G, K, Collect> {
         Builder {
             groups: self.groups,
@@ -262,6 +296,10 @@ impl<G: Groups<K>, K, M> Builder<G, K, M> {
         }
     }
     /// Describe the complete, inert job tree for one input.
+    ///
+    /// The callback receives typed group handles and the effective input. Return a job or a
+    /// nested combination of jobs, arrays, vectors and tuples. No job runs until the entire
+    /// shape passes validation and admission.
     pub fn split<I: Data, B: Shape>(
         self,
         f: impl Fn(G::Handles, I) -> B + State,
@@ -269,6 +307,10 @@ impl<G: Groups<K>, K, M> Builder<G, K, M> {
         self.try_split(move |h, i| Ok(f(h, i)))
     }
     /// Return a configuration or application failure instead of submitting partial work.
+    ///
+    /// The callback takes typed handles and the invocation input. Return `Ok(tree)` to
+    /// proceed or `Err(BatchError)` to skip all jobs and join. Existing outer cleanup still
+    /// runs.
     pub fn try_split<I: Data, B: Shape>(
         self,
         f: impl Fn(G::Handles, I) -> Result<B, BatchError> + State,
@@ -276,6 +318,10 @@ impl<G: Groups<K>, K, M> Builder<G, K, M> {
         self.split_async(move |h, i| future::ready(f(h, i)))
     }
     /// Await the split function before admitting any jobs.
+    ///
+    /// The callback receives group handles and the owned input. Its future resolves to a
+    /// job tree or `BatchError`. Cancellation drains an in-progress split, and a rejected
+    /// split keeps its own error.
     pub fn split_async<I: Data, B: Shape, F>(
         self,
         f: impl Fn(G::Handles, I) -> F + State,
@@ -364,6 +410,9 @@ impl Generation {
 }
 
 /// A split-and-join definition. Its direct return type is always asynchronous.
+///
+/// One invocation consumes one input, runs a validated job tree and returns one joined
+/// output. The caller can attach plugins around this entire operation.
 pub struct Operation<G: Groups<K>, K, M: Resolution<B>, I, B: Shape, O> {
     definition: Arc<Definition<G, K, M, I, B, O>>,
     pub(crate) pool: Arc<Pool<Generation>>,
@@ -376,6 +425,10 @@ struct Definition<G: Groups<K>, K, M: Resolution<B>, I, B: Shape, O> {
 
 impl<G: Groups<K>, K: 'static, M: Resolution<B>, I: Data, B: Shape> Partition<G, K, M, I, B> {
     /// Assemble successful results in the original nested shape.
+    ///
+    /// The callback consumes the resolved shape and returns the step output. In the default
+    /// mode a job error skips this callback. With `collect()`, the callback receives each
+    /// outcome and chooses how to combine them.
     pub fn join<O: Data>(
         self,
         f: impl Fn(M::Joined) -> O + State,
@@ -383,6 +436,10 @@ impl<G: Groups<K>, K: 'static, M: Resolution<B>, I: Data, B: Shape> Partition<G,
         self.try_join(move |v| Ok(f(v)))
     }
     /// Assemble results or report a failure to the outer error hooks.
+    ///
+    /// The callback consumes ordered results and returns `Result<O, BatchError>`. A
+    /// rejected join enters the batch's outer recovery phase. Completed jobs are never
+    /// retried.
     pub fn try_join<O: Data>(
         self,
         f: impl Fn(M::Joined) -> Result<O, BatchError> + State,
@@ -390,6 +447,10 @@ impl<G: Groups<K>, K: 'static, M: Resolution<B>, I: Data, B: Shape> Partition<G,
         self.join_async(move |v| future::ready(f(v)))
     }
     /// Await result aggregation once all job finalizers have finished.
+    ///
+    /// The callback receives the resolved shape and returns a future producing `Result<O,
+    /// BatchError>`. A deadline requests cancellation and drains an already-running join. A
+    /// rejected join retains its own failure.
     pub fn join_async<O: Data, F>(
         self,
         f: impl Fn(M::Joined) -> F + State,

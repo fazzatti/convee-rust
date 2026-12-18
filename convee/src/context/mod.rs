@@ -22,6 +22,9 @@ pub(crate) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 /// What to keep after each lifecycle completes.
+///
+/// `Outputs` is the default. Select `All` to retain effective inputs and diagnostics, or
+/// `None` to keep only frame metadata. A live callback still sees its current values.
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Capture {
     /// Only retain metadata.
@@ -36,6 +39,9 @@ pub enum Capture {
 type Value = Arc<dyn Any + Send + Sync>;
 
 /// Latest snapshot for one step or plugin. Clones share retained data.
+///
+/// A snapshot may represent a step, a hook or a completed recovery. Check the configured
+/// capture policy before relying on an input, output or diagnostic.
 #[derive(Clone)]
 pub struct Snapshot {
     /// Scope that created this snapshot.
@@ -60,11 +66,17 @@ impl Snapshot {
     }
 
     /// Return the captured input when present and of type T.
+    ///
+    /// The reference borrows this snapshot. A different type or an input excluded by the
+    /// capture policy returns `None`.
     pub fn input<T: 'static>(&self) -> Option<&T> {
         self.input.as_ref()?.downcast_ref()
     }
 
     /// Return the captured output when present and of type T.
+    ///
+    /// The reference borrows this snapshot. Returns `None` for a type mismatch, a missing
+    /// output or a value removed by the capture policy.
     pub fn output<T: 'static>(&self) -> Option<&T> {
         self.output.as_ref()?.downcast_ref()
     }
@@ -104,6 +116,9 @@ pub struct Context<S = ()> {
 }
 
 /// A context constructed by the caller. Child steps receive scoped views.
+///
+/// `RunContext<S>` is the same type as `Context<S>`. Cloning it shares the root state,
+/// history and cancellation signal.
 pub type RunContext<S = ()> = Context<S>;
 
 impl<S> Clone for Context<S> {
@@ -124,11 +139,17 @@ impl<S> Clone for Context<S> {
 
 impl<S> Context<S> {
     /// Start a fresh run with typed output capture.
+    ///
+    /// The returned context owns `state`, an independent run ID and empty history. Reusing
+    /// the same context shares state and completed entries across calls.
     pub fn new(state: S) -> Self {
         Self::with_capture(state, Capture::Outputs)
     }
 
     /// Start a fresh run with a selected retention policy.
+    ///
+    /// The policy controls which completed values remain available. Live body and hook
+    /// frames can still inspect their effective values while executing.
     pub fn with_capture(state: S, capture: Capture) -> Self {
         let id = unique();
         let frame = Frame {
@@ -165,6 +186,9 @@ impl<S> Context<S> {
 
     /// Create an isolated child run. State, history and capture are independent.
     /// Only the root ID, adapter and parent cancellation are linked.
+    ///
+    /// Pass the child's state and retention policy. The returned run has a distinct ID.
+    /// Cancelling it leaves the parent and sibling runs alone.
     pub fn fork<T>(&self, state: T, capture: Capture) -> Context<T> {
         let mut child = Context::with_capture(state, capture);
         Arc::get_mut(&mut child.root).expect("new child").root = self.root_run_id();
@@ -174,26 +198,41 @@ impl<S> Context<S> {
     }
 
     /// Application state shared by all children of this run.
+    ///
+    /// Returns a shared reference to the state supplied at construction. A mutable resource
+    /// must provide its own synchronization when calls overlap.
     pub fn state(&self) -> &S {
         &self.root.state
     }
 
     /// Identifier shared by ordinary nested steps.
+    ///
+    /// This value identifies the run that owns the history. Use the frame's `invocation_id`
+    /// to distinguish repeated calls to the same definition.
     pub fn run_id(&self) -> u64 {
         self.root.run
     }
 
     /// Identity of the originating run.
+    ///
+    /// Forked runs keep this ID even when they create isolated histories. A newly created
+    /// root starts with matching run and root IDs.
     pub fn root_run_id(&self) -> u64 {
         self.root.root
     }
 
     /// How completed snapshots retain data.
+    ///
+    /// Returns the policy for this run. Fork a new context to retain a different set of
+    /// values without changing existing history.
     pub fn capture(&self) -> Capture {
         self.root.capture
     }
 
     /// Per-step state, shared across invocations of this ID in this run.
+    ///
+    /// The first lookup creates an empty store. Later lookups for the same name share its
+    /// entries. Different steps with the same ID access the same store.
     pub fn step_state(&self, id: impl Into<Arc<str>>) -> Store {
         let id = id.into();
         lock(&self.root.history)
@@ -204,6 +243,9 @@ impl<S> Context<S> {
     }
 
     /// Per-plugin state, shared across steps with this registration ID.
+    ///
+    /// Returns the shared store and creates it if absent. Use `invocation()` when a lease
+    /// or temporary value belongs to just one call.
     pub fn plugin_state(&self, id: impl Into<Arc<str>>) -> Store {
         let id = id.into();
         lock(&self.root.history)
@@ -214,6 +256,9 @@ impl<S> Context<S> {
     }
 
     /// State for the current plugin or, in a body, the current step.
+    ///
+    /// The returned handle shares its entries across invocations under the same ID. Use it
+    /// for per-definition state such as counters.
     pub fn local(&self) -> Store {
         match &self.frame.plugin {
             Some(id) => self.plugin_state(id.clone()),
@@ -223,17 +268,26 @@ impl<S> Context<S> {
 
     /// One private store for this invocation's input, body, recovery, output and
     /// cleanup. Concurrent calls never share it. It is cleared on scope exit.
+    ///
+    /// The returned store is shared by all hooks around one body. Read temporary resources
+    /// during finalization before the scope is cleared.
     pub fn invocation(&self) -> &Store {
         &self.scoped
     }
 
     /// Live frame of an executing body or hook. Returns None for a root view
     /// or after this callback or invocation has completed.
+    ///
+    /// Use the snapshot for observation while the callback runs. A retained context returns
+    /// `None` after its scope ends, including on an abandoned future.
     pub fn try_current(&self) -> Option<Snapshot> {
         self.active.load(Ordering::Acquire).then(|| self.current())
     }
 
     /// Current metadata. Outside execution, data obeys the run capture policy.
+    ///
+    /// Returns a snapshot for this view. Use `get()` for a completed step's history, since
+    /// live payloads are cleared when the invocation ends.
     pub fn current(&self) -> Snapshot {
         let mut snap = lock(&self.live).clone();
         snap.frame = self.frame.clone();
@@ -244,48 +298,80 @@ impl<S> Context<S> {
     }
 
     /// Most recently completed step across the shared run.
+    ///
+    /// Returns `None` before any step completes. A concurrent sibling or nested step can
+    /// finish most recently, independently of pipeline order.
     pub fn previous(&self) -> Option<Snapshot> {
         lock(&self.root.history).last.clone()
     }
 
     /// Latest completed invocation of a named step.
+    ///
+    /// Pass the exact step ID. Returns `None` before its first completion. A later
+    /// completion with that ID replaces the retained entry.
     pub fn get(&self, id: &str) -> Option<Snapshot> {
         lock(&self.root.history).steps.get(id).cloned()
     }
 
     /// Latest snapshot for each step, sorted by identity.
+    ///
+    /// The returned vector is empty before the first completion. For completion order use
+    /// `previous()` to inspect the most recent entry.
     pub fn all(&self) -> Vec<Snapshot> {
         lock(&self.root.history).steps.values().cloned().collect()
     }
 
     /// Latest finished hook of a specific plugin.
+    ///
+    /// Returns `None` when no hook with this ID has completed. A later phase of the same
+    /// registration can replace an earlier snapshot.
     pub fn plugin(&self, id: &str) -> Option<Snapshot> {
         lock(&self.root.history).plugins.get(id).cloned()
     }
 
     /// Latest snapshot for each plugin, sorted by identity.
+    ///
+    /// The returned vector follows ID order. Use a hook's own frame to inspect live data
+    /// from an invocation that is still in progress.
     pub fn plugins(&self) -> Vec<Snapshot> {
         lock(&self.root.history).plugins.values().cloned().collect()
     }
 
     /// Select a retained output by typed definition.
+    ///
+    /// Returns an `Arc` to the latest output under the step's ID. A missing entry, a
+    /// different output type or a value excluded by capture returns `None`.
     pub fn output_of<D: Unit>(&self, step: &Step<D>) -> Option<Arc<D::Output>> {
         self.get(&step.id())?.output?.downcast().ok()
     }
 
     /// Bind an explicit executor. This takes precedence over runtime detection.
+    ///
+    /// Returns a context view that uses the supplied executor and timers. State and history
+    /// remain shared with earlier clones.
     pub fn with_runtime(mut self, runtime: impl crate::runtime::Runtime) -> Self {
         self.runtime = Some(Arc::new(runtime));
         self
     }
 
     /// Adopt an existing shared runtime adapter.
+    ///
+    /// Use this to supply an `Arc<dyn Runtime>` already owned by the application. The
+    /// returned view retains a handle to the adapter.
     pub fn with_shared_runtime(mut self, runtime: Arc<dyn crate::runtime::Runtime>) -> Self {
         self.runtime = Some(runtime);
         self
     }
 
     /// Resolve the explicit adapter or an active Tokio handle with the Tokio feature.
+    ///
+    /// Returns a shared executor handle. With multiple adapters enabled, explicitly
+    /// supplied services win.
+    ///
+    /// # Errors
+    ///
+    /// Returns `RuntimeError::Missing` when there is no explicit adapter and Tokio
+    /// detection cannot supply one.
     pub fn runtime(
         &self,
     ) -> Result<Arc<dyn crate::runtime::Runtime>, crate::runtime::RuntimeError> {
@@ -296,28 +382,47 @@ impl<S> Context<S> {
     }
 
     /// Use a caller-owned cancellation token for this view of the run.
+    ///
+    /// The returned context observes this token and its ancestors. Sending a request is
+    /// cooperative. Long-running callbacks must check or await it.
     pub fn with_cancellation(mut self, token: crate::runtime::Cancellation) -> Self {
         self.cancel = token;
         self
     }
 
     /// Override the timeout of the next batch invoked in this context.
+    ///
+    /// The duration replaces the configured batch deadline for calls made with this view.
+    /// Zero fails validation. An active deadline needs a runtime timer.
     pub fn with_timeout(mut self, duration: std::time::Duration) -> Self {
         self.timeout = Some(duration);
         self
     }
 
     /// Signal shared by this invocation and its children.
+    ///
+    /// Returns a borrowed token. Clone it to pass cancellation to a future that outlives
+    /// this reference.
     pub fn cancellation(&self) -> &crate::runtime::Cancellation {
         &self.cancel
     }
 
     /// Check for a cooperative cancellation request.
+    ///
+    /// Returns `Ok(())` while the signal and its ancestors are live.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Cancelled` after a local or inherited cancellation request. An ordinary
+    /// step decides whether to recover or propagate it.
     pub fn check_cancelled(&self) -> Result<(), crate::runtime::Cancelled> {
         self.cancel.check()
     }
 
     /// Attach the current step and plugin location to a hook failure.
+    ///
+    /// The diagnostic retains the original typed value and a bounded description.
+    /// Finalizers receive `PLG_FINALLY`. Other phases receive `PLG_HOOK`.
     pub fn failure<E: crate::Domain>(&self, error: E) -> crate::Diagnostic {
         let code = if self.frame.phase == Phase::Finally {
             "PLG_FINALLY"

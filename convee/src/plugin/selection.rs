@@ -11,12 +11,18 @@ use std::sync::Arc;
 impl<D: Unit, P: Attach<D>> Step<Decorated<D, P>> {
     /// Return the definition before the most recent registration. This can
     /// restore a different domain error type. The original remains usable.
+    ///
+    /// Use this when the last plugin changed the error type. Cloning the previous
+    /// definition preserves its IDs and any earlier registrations.
     pub fn without_last_plugin(&self) -> Step<D> {
         Step::new(self.definition.0.clone())
     }
 }
 
 /// This definition can drop registrations without changing its public error type.
+///
+/// The compiler checks every outer registration. A type-changing recovery must be removed
+/// by returning to an earlier typed definition.
 pub trait Filterable: Unit {}
 impl<D: Base> Filterable for D {}
 impl<D: Filterable, P: Attach<D, BodyError = D::BodyError, Gates = D::Gates>> Filterable
@@ -27,6 +33,9 @@ impl<D: Filterable> Filterable for AsAsync<D> {}
 impl<D: Filterable> Filterable for Filtered<D> {}
 
 /// An immutable local view with selected outer plugins omitted.
+///
+/// A filter keeps the original definition and the excluded registration ID. Registrations
+/// attached to the returned view afterwards remain eligible.
 #[derive(Clone)]
 pub struct Filtered<D>(pub(crate) D, pub(crate) Arc<str>);
 
@@ -34,6 +43,10 @@ impl<D: Filterable> Step<D> {
     /// Derive a view without any existing registration with this ID.
     /// Subsequent registrations are unaffected. When hooks change the
     /// domain error type, use `without_last_plugin` or keep the base step.
+    ///
+    /// The original definition stays usable. An unknown ID leaves the effective behavior
+    /// unchanged. This filter applies to the current layer. Use a child selector to remove
+    /// a policy from an inner step.
     pub fn without_plugin(&self, id: impl Into<Arc<str>>) -> Step<Filtered<D>> {
         Step::new(Filtered(self.definition.clone(), id.into()))
     }

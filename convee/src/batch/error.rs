@@ -4,6 +4,9 @@ use crate::{ConveeError, Domain};
 use std::{any::Any, fmt, sync::Arc};
 
 /// One typed failure in collect mode.
+///
+/// The group and zero-based path identify the split occurrence. The contained failure
+/// preserves both the original error and any cleanup diagnostics.
 #[derive(Debug)]
 pub struct Rejection<E> {
     /// Job group name.
@@ -14,10 +17,17 @@ pub struct Rejection<E> {
     pub error: ConveeError<E>,
 }
 
-/// A fulfilled or rejected leaf in collect mode. Only rejected values require shared ownership.
+/// A fulfilled or rejected leaf in collect mode. Only rejected values require shared
+/// ownership.
+///
+/// The `Ok` arm contains a task output. The `Err` arm shares a `Rejection` so that a
+/// collected result can be cloned without cloning its domain error.
 pub type Settled<T, E> = Result<T, Arc<Rejection<E>>>;
 
 /// Original task failure with type-independent coordinates.
+///
+/// All mode stores these entries in split order. Use `downcast` to recover the concrete
+/// error type associated with a group.
 #[derive(Clone, Debug)]
 pub struct Failure {
     /// Stable group name or generated group index.
@@ -31,6 +41,9 @@ pub struct Failure {
 
 impl Failure {
     /// Inspect the original failure of a task with error type E.
+    ///
+    /// Pass the child's complete domain error type. For a native job this may be a
+    /// `WorkerError<E>`. A mismatch returns `None`.
     pub fn downcast<E: Domain>(&self) -> Option<&ConveeError<E>> {
         self.source.downcast_ref::<Rejection<E>>().map(|r| &r.error)
     }
@@ -48,6 +61,9 @@ impl<E: Domain> From<Arc<Rejection<E>>> for Failure {
 }
 
 /// Failure of batch admission, coordination or execution.
+///
+/// In all mode, task failures are collected in `failures`. A split or join rejection can
+/// instead supply an application code and message.
 #[derive(Clone, Debug)]
 pub struct BatchError {
     /// Stable CNC_* or WRK_* code, or an application code from split/join.
@@ -60,6 +76,9 @@ pub struct BatchError {
 
 impl BatchError {
     /// Report a user-defined error from a fallible split or join.
+    ///
+    /// The returned error carries the supplied static code and message with no child
+    /// failures. Return it from `try_split`, `try_join` or an asynchronous callback.
     pub fn new(code: &'static str, message: impl Into<Arc<str>>) -> Self {
         Self {
             code,

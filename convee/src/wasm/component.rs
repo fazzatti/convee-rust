@@ -18,6 +18,9 @@ type Dispose<T> = Arc<dyn Fn(&mut T) -> Result<(), Fault> + Send + Sync>;
 
 /// A typed Wasmtime binding descriptor. Construct one module per collection
 /// of exports and reuse it to avoid preparing the same code repeatedly.
+///
+/// `T` is the per-instance host state. By default it is `()` with no application imports.
+/// Use `host` to configure explicit linkages and state.
 pub struct Component<T: 'static = ()> {
     engine: Engine,
     source: Source,
@@ -32,12 +35,19 @@ pub struct Component<T: 'static = ()> {
 
 impl Component {
     /// Keep the source in memory and defer compilation until preload or first use.
+    ///
+    /// Pass component bytes or component text accepted by Wasmtime. The descriptor holds a
+    /// shared buffer. Invalid code is reported as `WASM_LOAD` during preparation.
     pub fn bytes(bytes: impl Into<Arc<[u8]>>) -> Self {
         let bytes = bytes.into();
         Self::from_source(move |_| Ok(bytes.clone()))
     }
 
     /// Read a local component lazily. I/O failures carry WASM_LOAD.
+    ///
+    /// The descriptor stores the path until preparation. Configure `max_source_bytes` to
+    /// limit file reads before compilation. A successful preparation caches code even if
+    /// the file later changes.
     pub fn file(path: impl Into<PathBuf>) -> Self {
         let path = path.into();
         Self::from_source(move |limit| {
@@ -47,6 +57,9 @@ impl Component {
     }
 
     /// Supply a fallible byte source. Failed preparations may call this again.
+    ///
+    /// The callback returns owned component bytes or a `Fault`. Its allocations occur
+    /// before size validation. Use `file` for a bounded local file read.
     pub fn loader(load: impl Fn() -> Result<Vec<u8>, Fault> + State) -> Self {
         Self::from_source(move |_| load().map(Into::into))
     }
@@ -67,6 +80,10 @@ impl Component {
 
     /// Create fresh host state and register WIT imports for each instance.
     /// Initialization that fails before returning a value owns its own cleanup.
+    ///
+    /// The returned descriptor uses the new state type. Imports are linked before `init`
+    /// constructs state. Apply `configure_store` and `on_dispose` after this call, since
+    /// they depend on that type. A callback error stops instantiation.
     pub fn host<T: Send + 'static>(
         self,
         init: impl Fn() -> Result<T, Fault> + State,
@@ -102,6 +119,9 @@ fn read_source(source: &mut dyn Read, limit: usize) -> Result<Arc<[u8]>, Fault> 
 impl<T: 'static> Component<T> {
     /// Bound the file read and reject oversized assets before parsing.
     /// In-memory and custom loaders own any allocations before this check.
+    ///
+    /// Supply the inclusive byte limit for a single component. A source exceeding it fails
+    /// preparation with `WASM_LOAD` before hash verification or compilation.
     pub fn max_source_bytes(mut self, limit: usize) -> Self {
         self.max_bytes = limit;
         self
@@ -127,18 +147,29 @@ impl<T: 'static> Component<T> {
     }
 
     /// Reject an integrity mismatch before parsing any component code.
+    ///
+    /// Supply the exact 32-byte digest of the source as read. A mismatch returns
+    /// `WASM_INTEGRITY` during preparation. The caller is responsible for obtaining the
+    /// expected digest.
     pub fn sha256(mut self, digest: [u8; 32]) -> Self {
         self.digest = Some(digest);
         self
     }
 
     /// Supply a configured, synchronous Wasmtime engine.
+    ///
+    /// The returned descriptor uses the given engine for compilation and all its stores.
+    /// Enable fuel metering on this engine before setting a per-call fuel budget.
     pub fn engine(mut self, engine: Engine) -> Self {
         self.engine = engine;
         self
     }
 
     /// Release host resources, including after a partially initialized session.
+    ///
+    /// Set this after selecting the host state type. The callback borrows that state
+    /// mutably during retirement. Return a fault if releasing a handle fails. Failed
+    /// cleanup prevents reopening.
     pub fn on_dispose(mut self, dispose: impl Fn(&mut T) -> Result<(), Fault> + State) -> Self {
         self.dispose = Arc::new(dispose);
         self
@@ -146,6 +177,9 @@ impl<T: 'static> Component<T> {
 }
 
 /// Exclusive component session. Wasmtime lifts returned values into owned Rust data.
+///
+/// Obtain this value by borrowing it in a custom export binding. A persistent resource
+/// holds one guest until a fault or explicit retirement.
 pub struct Guest<T: 'static> {
     store: Store<T>,
     instance: Instance,
@@ -221,6 +255,14 @@ impl<T: Send + 'static> Bindings for Component<T> {
 impl<T: Send + 'static> Guest<T> {
     /// Invoke a top-level function by its WIT name. Wasmtime checks the exact
     /// tuple signature and performs canonical ABI post-return cleanup.
+    ///
+    /// `I` and `O` are component parameter and result tuples. Use `()` for an empty list
+    /// and `(T,)` for a single element. The returned values are owned.
+    ///
+    /// # Errors
+    ///
+    /// Missing names and mismatched types return `WASM_BINDING`. A failed call returns
+    /// `WASM_TRAP`. Propagate either fault so the host retires the session.
     pub fn call<I, O>(&mut self, name: &str, input: I) -> Result<O, Fault>
     where
         I: ComponentNamedList + Lower,
@@ -235,6 +277,10 @@ impl<T: Send + 'static> Guest<T> {
     }
 
     /// Access the Wasmtime handles to invoke generated component bindings.
+    ///
+    /// Use the mutable store and its matching instance during the current binding callback.
+    /// Convert generated call failures to a `Fault` so the host can retire the affected
+    /// guest.
     pub fn parts(&mut self) -> (&mut Store<T>, Instance) {
         (&mut self.store, self.instance)
     }
@@ -243,6 +289,9 @@ impl<T: Send + 'static> Guest<T> {
 impl<T: Send + 'static> Exports<Component<T>> {
     /// Bind an infallible WIT export with tuple parameters and tuple results.
     /// For one parameter and one result prefer unary, or use generated bindings.
+    ///
+    /// The name is resolved on invocation. `I` and `O` are the complete tuple types.
+    /// Binding failures and traps reach the resulting step as faults.
     pub fn function<I, O>(
         &self,
         name: impl Into<Arc<str>>,
@@ -256,6 +305,10 @@ impl<T: Send + 'static> Exports<Component<T>> {
     }
 
     /// Bind a WIT function with one argument and one output as a plain step.
+    ///
+    /// Specify the plain Rust input and output types. The adapter supplies and removes
+    /// their tuple wrappers. Missing names, mismatched signatures and traps surface as
+    /// `WasmError::Fault`.
     pub fn unary<I, O>(
         &self,
         name: impl Into<Arc<str>>,
@@ -272,6 +325,10 @@ impl<T: Send + 'static> Exports<Component<T>> {
     }
 
     /// Unwrap a WIT result as a typed application error. Traps remain distinct.
+    ///
+    /// Pass the export name and select its parameter tuple, success type and error type.
+    /// The step returns `O` on success or `WasmError::Application(E)` for a declared error.
+    /// A binding or engine failure retires the session.
     pub fn fallible<I, O, E>(
         &self,
         name: impl Into<Arc<str>>,

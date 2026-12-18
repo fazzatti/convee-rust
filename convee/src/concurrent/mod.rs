@@ -9,10 +9,16 @@ use futures::future::BoxFuture;
 use std::sync::Arc;
 
 /// Marks groups that run in the current process.
+///
+/// The tasks can access the enclosing run's state and history. Blocking one callback can
+/// delay siblings on the same executor.
 #[derive(Clone, Copy)]
 pub struct Local;
 
 /// Set optional per-task capacity and identity. A bare step is also a task.
+///
+/// The wrapper keeps the original step and binds group-specific settings. Passing a bare
+/// step is equivalent to using the defaults.
 #[derive(Clone)]
 pub struct Task<D: Unit> {
     step: Step<D>,
@@ -21,6 +27,9 @@ pub struct Task<D: Unit> {
 }
 
 /// Configure a function wrapped by step, an async step or a pipeline.
+///
+/// The returned group inherits the step ID and relies on the global concurrency bound until
+/// a local limit is supplied. A group can also wrap a pipeline.
 pub fn task<D: Unit>(step: Step<D>) -> Task<D> {
     Task {
         step,
@@ -30,11 +39,17 @@ pub fn task<D: Unit>(step: Step<D>) -> Task<D> {
 }
 impl<D: Unit> Task<D> {
     /// Limit how many occurrences of this group can run simultaneously.
+    ///
+    /// The group limit operates inside the batch's global limit. Running jobs retain their
+    /// slots through cleanup. Zero causes `CNC_CONFIG` when the batch runs.
     pub fn concurrency(mut self, limit: usize) -> Self {
         self.limit = limit;
         self
     }
     /// Override the group name reported on failures.
+    ///
+    /// Diagnostics use the supplied name. The original step keeps its own ID for plugin
+    /// state and history.
     pub fn named(mut self, name: impl Into<Arc<str>>) -> Self {
         self.name = Some(name.into());
         self
@@ -103,11 +118,18 @@ pub fn concurrent<G: Groups<Local>>(groups: G) -> Builder<G, Local> {
 }
 impl<G, M> Builder<G, Local, M> {
     /// Maximum simultaneous jobs across all groups. Defaults to eight.
+    ///
+    /// Each admitted job holds a slot through its finalizers. The limit is separate from
+    /// `max_pending`, which counts queued jobs as well. Zero is rejected when invoking the
+    /// step.
     pub fn concurrency(mut self, count: usize) -> Self {
         self.config.global = count;
         self
     }
     /// Share one budget across all calls, or keep invocation-local budgets.
+    ///
+    /// The default is `CapacityScope::Invocation`. With `Shared`, clones of the resulting
+    /// step participate in one scheduler. Unrelated definitions keep separate budgets.
     pub fn capacity_scope(mut self, scope: CapacityScope) -> Self {
         self.config.capacity = scope;
         self

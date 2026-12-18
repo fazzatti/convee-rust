@@ -7,10 +7,16 @@ pub(crate) use report::bounded;
 pub use report::{Report, ReportFailure, ReportFrame};
 
 /// A domain error can travel with its execution without a string conversion.
+///
+/// A domain error can be non-cloneable and only needs `Debug` for diagnostics. Inspect the
+/// original value through [`ConveeError::domain`].
 pub trait Domain: fmt::Debug + Send + Sync + 'static {}
 impl<T: fmt::Debug + Send + Sync + 'static> Domain for T {}
 
 /// The branch that produced a domain failure in a chain or combined operation.
+///
+/// A pipeline uses `Left` for the prefix and `Right` for the appended step. A gate uses
+/// `Left` for its rejection and `Right` for the previous error type.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Either<A, B> {
     /// An earlier stage failed.
@@ -20,6 +26,9 @@ pub enum Either<A, B> {
 }
 
 /// Stage at which a failure occurred.
+///
+/// A frame records the phase that produced a diagnostic. Use it to distinguish
+/// transformations, the body, recovery and cleanup.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub enum Phase {
@@ -36,6 +45,9 @@ pub enum Phase {
 }
 
 /// One nested location in an execution trace.
+///
+/// The invocation ID separates simultaneous calls with the same step ID. During a hook the
+/// plugin ID and phase identify the active registration.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Frame {
     /// Invocation tree identifier.
@@ -51,6 +63,9 @@ pub struct Frame {
 }
 
 /// A bounded diagnostic message and its originating frame.
+///
+/// The frame points to the originating operation. The original payload remains accessible
+/// by type even when the message has been truncated.
 #[derive(Clone, Debug)]
 pub struct Diagnostic {
     /// Stable SDK error code.
@@ -80,12 +95,18 @@ impl Diagnostic {
     }
 
     /// Inspect the original hook or framework error without parsing its message.
+    ///
+    /// Supply the concrete error type as `T`. The method borrows the stored payload or
+    /// returns `None` when the type differs.
     pub fn cause<T: Domain>(&self) -> Option<&T> {
         self.source.downcast_ref()
     }
 }
 
 /// Primary cause of an execution failure, independent from its cleanup failures.
+///
+/// The domain branch contains `E`. The runtime branch contains the framework diagnostic and
+/// its originating frame. Cleanup-only failures have no primary cause.
 #[derive(Clone, Debug)]
 pub enum Cause<E> {
     /// A typed domain error.
@@ -109,10 +130,16 @@ pub struct ConveeError<E> {
 }
 
 /// A completed call, including all of its finalizers.
+///
+/// An `Ok` carries the final output. An `Err` retains the primary cause if one exists, the
+/// ordered cleanup diagnostics and the trace.
 pub type Outcome<T, E> = Result<T, ConveeError<E>>;
 
 impl<E> ConveeError<E> {
     /// Return a typed application failure, including when cleanup also failed.
+    ///
+    /// Returns `None` for runtime and cleanup-only failures. The value borrows the original
+    /// error without cloning or reformatting it.
     pub fn domain(&self) -> Option<&E> {
         match self.cause.as_ref()? {
             Cause::Domain(value) => Some(value),
@@ -121,6 +148,9 @@ impl<E> ConveeError<E> {
     }
 
     /// Inspect the primary framework failure even when a finalizer also failed.
+    ///
+    /// Returns `None` for domain and cleanup-only failures. Individual finalizer
+    /// diagnostics remain accessible in `cleanup`.
     pub fn runtime_cause(&self) -> Option<&Diagnostic> {
         match &self.cause {
             Some(Cause::Runtime(d)) => Some(d),
@@ -129,6 +159,9 @@ impl<E> ConveeError<E> {
     }
 
     /// Stable top-level code. Cleanup takes precedence over the original failure.
+    ///
+    /// Returns `RT_000` if any cleanup failed. Otherwise returns the framework code or
+    /// `DOMAIN`. Inspect the typed value separately for a task or guest code.
     pub fn code(&self) -> &'static str {
         match (&self.cause, self.cleanup.is_empty()) {
             (_, false) => "RT_000",
@@ -138,6 +171,9 @@ impl<E> ConveeError<E> {
     }
 
     /// Convert a domain error while preserving trace and cleanup details.
+    ///
+    /// The supplied function runs only for a primary domain error. Runtime and cleanup-only
+    /// failures pass through without calling it.
     pub fn map<F>(self, f: impl FnOnce(E) -> F) -> ConveeError<F> {
         ConveeError {
             cause: self.cause.map(|cause| match cause {

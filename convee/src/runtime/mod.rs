@@ -18,6 +18,10 @@ use std::{
 
 /// Cooperative cancellation signal. Clones share requests. A child receives
 /// parent requests and can be cancelled independently.
+///
+/// Construct a root with `Cancellation::default()` and pass it to
+/// `Context::with_cancellation`. Consult `check()` in CPU loops or await `cancelled()`
+/// alongside asynchronous work.
 #[derive(Clone, Default)]
 pub struct Cancellation(Arc<Signal>);
 
@@ -29,6 +33,9 @@ struct Signal {
 }
 
 /// Returned by a cooperative cancellation checkpoint.
+///
+/// The value carries no application payload. A step can convert it into a domain error or
+/// use the request to stop its own loop.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Cancelled;
 
@@ -58,6 +65,9 @@ impl Cancellation {
     }
 
     /// Create a linked one-way scope for an independently stoppable operation.
+    ///
+    /// Returns a new child. Requests already made on this token or any ancestor are
+    /// immediately visible to the child.
     pub fn child(&self) -> Self {
         Self(Arc::new(Signal {
             parent: Some(self.clone()),
@@ -67,12 +77,21 @@ impl Cancellation {
     }
 
     /// Mark the invocation cancelled. Repeated requests are harmless.
+    ///
+    /// The token and its descendants wake pending listeners. The request leaves parents and
+    /// siblings unchanged.
     pub fn cancel(&self) {
         self.0.cancelled.store(true, Ordering::Release);
         self.0.event.notify(usize::MAX);
     }
 
     /// Return the current cancellation status.
+    ///
+    /// The operation is a nonblocking read of the signal and its ancestors.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Cancelled` if this token or any ancestor received a request.
     pub fn check(&self) -> Result<(), Cancelled> {
         if self.ancestry().any(|s| s.cancelled.load(Ordering::Acquire)) {
             Err(Cancelled)
@@ -83,6 +102,9 @@ impl Cancellation {
 
     /// Wait for a local or inherited request without missing an early signal.
     /// The parent chain is walked once, without nested polls or recursion.
+    ///
+    /// The returned future resolves to `()` on the first observed request. Dropping the
+    /// listener leaves the cancellation state unchanged.
     pub fn cancelled(&self) -> BoxFuture<'_, ()> {
         async move {
             let mut listeners = Vec::new();
@@ -100,9 +122,15 @@ impl Cancellation {
 }
 
 /// Owned, movable operation accepted by an executor.
+///
+/// A runtime adapter takes responsibility for polling it. The SDK transports the typed
+/// result separately from this unit-returning future.
 pub type Task = BoxFuture<'static, ()>;
 
 /// Failure to acquire runtime services or to complete a supervised task.
+///
+/// An invocation without a usable executor reports `RT_EXECUTOR`. Inspect the diagnostic
+/// payload to distinguish missing services, rejection and shutdown.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RuntimeError {
     /// The operation requires an adapter. Supply one through the context.
@@ -130,20 +158,33 @@ impl std::error::Error for RuntimeError {}
 /// as the runtime lives. Timers must wake without blocking their caller.
 pub trait Runtime: State {
     /// Take ownership of the operation or reject it before polling.
+    ///
+    /// A successful submission must keep polling even when the waiter drops. Return a
+    /// runtime error on rejection instead of silently discarding the operation.
     fn spawn(&self, task: Task) -> Result<(), RuntimeError>;
     /// Drive a worker-local operation on the calling dedicated thread.
     /// Adapters that require a thread-local runtime can enter it here.
+    ///
+    /// Implementations must poll to completion on the calling worker. Submitting the task
+    /// to a separate executor can move CPU work onto an unrelated thread. The adapter must
+    /// keep its reactor available while draining.
     #[cfg(feature = "parallel")]
     fn block_on(&self, task: Task) {
         futures::executor::block_on(task)
     }
 
     /// Return a future ready after the full duration.
+    ///
+    /// The returned task must wake its waiter without blocking the executor. Dropping the
+    /// future should release the timer's resources.
     fn sleep(&self, duration: Duration) -> Task;
 }
 
 /// Tokio adapter for an explicit runtime handle. Requires Tokio time support
 /// when using deadlines or idle timers.
+///
+/// Use `Tokio(handle)` to select a particular executor. Calls made inside an active Tokio
+/// runtime can discover that handle automatically.
 #[cfg(feature = "tokio")]
 #[derive(Clone)]
 pub struct Tokio(pub tokio::runtime::Handle);
@@ -166,6 +207,9 @@ impl Runtime for Tokio {
 }
 
 /// Smol ecosystem adapter using the global executor and async-io reactor.
+///
+/// Enable the `smol` feature and install this value with `Context::with_runtime`. Explicit
+/// installation takes priority over automatic Tokio detection.
 #[cfg(feature = "smol")]
 #[derive(Clone, Copy, Default)]
 pub struct Smol;
@@ -234,16 +278,30 @@ pub struct Running<T, E> {
 impl<T, E> Running<T, E> {
     /// Request cancellation without blocking. This never cancels the parent.
     /// Plain step bodies must check the signal if they want to stop early.
+    ///
+    /// The operation continues until it cooperates or completes. Await this handle to
+    /// inspect the actual final outcome.
     pub fn cancel(&self) {
         self.signal.cancel()
     }
 
     /// A linked signal that other operations can also observe.
+    ///
+    /// Clones affect this task and its descendants. The calling context's parent token is
+    /// independent.
     pub fn cancellation(&self) -> Cancellation {
         self.signal.clone()
     }
 
     /// Request cancellation and drain this invocation, including all finalizers.
+    ///
+    /// The returned outcome reflects what the application actually did. A noncooperative
+    /// body may finish successfully despite cancellation.
+    ///
+    /// # Errors
+    ///
+    /// Propagates task failures, runtime faults and cleanup diagnostics. A batch normally
+    /// reports an abort after its jobs drain.
     pub async fn cancel_and_wait(self) -> Outcome<T, E> {
         self.cancel();
         self.await

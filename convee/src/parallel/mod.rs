@@ -10,12 +10,27 @@ use std::sync::Arc;
 
 /// Custom thread construction for native workers. Implementations must return
 /// a join handle that runs the supplied body exactly once on another thread.
+///
+/// Use a factory to control thread names, stack sizes or startup policy. A failed launch
+/// becomes a worker startup error. Convee owns the returned handle and joins it at
+/// retirement.
 pub trait ThreadFactory: State {
     /// Start the given worker loop or report why no thread was created.
+    ///
+    /// Pass the supplied loop to the new thread and return its handle without waiting for
+    /// completion.
+    ///
+    /// # Errors
+    ///
+    /// Return the OS launch error when no thread was created. A panic during startup also
+    /// surfaces as a startup failure.
     fn start(&self, run: Box<dyn FnOnce() + Send>) -> std::io::Result<std::thread::JoinHandle<()>>;
 }
 
 /// Launch native workers with standard library threads.
+///
+/// The default implementation creates a named thread per requested slot. Provide a custom
+/// `ThreadFactory` to control stack size or thread naming.
 pub struct StandardThreads;
 impl ThreadFactory for StandardThreads {
     fn start(&self, run: Box<dyn FnOnce() + Send>) -> std::io::Result<std::thread::JoinHandle<()>> {
@@ -26,6 +41,9 @@ impl ThreadFactory for StandardThreads {
 }
 
 /// Marks jobs that must execute on a dedicated native thread.
+///
+/// Native groups send owned, typed payloads across a thread boundary. Each remote execution
+/// creates a fresh run context.
 #[derive(Clone, Copy)]
 pub struct Native;
 
@@ -55,6 +73,9 @@ pub use worker::{Worker, WorkerError, worker, worker_in, worker_with};
 
 /// Explicit owner of a reusable set of worker threads. Dropping the owner
 /// rejects new work even if another object still holds a step.
+///
+/// Use `step()` to obtain a callable view, `ready()` to warm it and `close()` to drain it.
+/// The supplied policy determines whether another call can create a fresh generation.
 pub struct Persistent<D: Unit> {
     unit: Step<D>,
     pool: Arc<Pool<Generation>>,
@@ -65,6 +86,9 @@ impl<G: Groups<Native>, M: Resolution<B>, I: Data, B: Shape, O: Data>
 {
     /// Promote the split and join to a persistent owner. Attach outer plugins
     /// to its step to include them in the draining boundary.
+    ///
+    /// The supplied policy controls automatic idle retirement and whether a successful
+    /// close permits a new generation. No threads start until the first call or warmup.
     pub fn persistent(mut self, policy: Policy) -> Persistent<Operation<G, Native, M, I, B, O>> {
         self.definition.persistent(policy);
         let pool = self.definition.pool.clone();
@@ -77,21 +101,44 @@ impl<G: Groups<Native>, M: Resolution<B>, I: Data, B: Shape, O: Data>
 
 impl<D: Unit> Persistent<D> {
     /// Clone the ordinary async step. Admission still belongs to this owner.
+    ///
+    /// The returned step can be independently decorated or embedded into a pipeline.
+    /// Dropping the owner prevents new admissions through all such views.
     pub fn step(&self) -> Step<D> {
         self.unit.clone()
     }
 
     /// Inspect the current generation and number of active lifecycles.
+    ///
+    /// Returns a snapshot. The active count covers complete invocations and warmups,
+    /// including finalization. It is independent of the number of running jobs.
     pub fn status(&self) -> Status {
         self.pool.status()
     }
 
     /// Warm every configured worker using the current executor.
+    ///
+    /// This starts the configured slots without submitting jobs. Repeated warmup reuses
+    /// healthy slots.
+    ///
+    /// # Errors
+    ///
+    /// Missing runtime services, invalid limits, closure, startup failures and cleanup
+    /// failures are returned as `BatchError`. Healthy groups can remain ready after another
+    /// group fails.
     pub async fn ready(&self) -> Result<(), BatchError> {
         self.ready_with(&Context::new(())).await
     }
 
     /// Warm all workers on the adapter selected by the supplied context.
+    ///
+    /// The context supplies runtime services and a possible batch timeout override. The
+    /// warmup never calls split or join.
+    ///
+    /// # Errors
+    ///
+    /// Configuration is checked before any group starts. A later thread or initializer
+    /// failure returns a `BatchError` and can disable its group.
     pub async fn ready_with<S: State>(&self, ctx: &Context<S>) -> Result<(), BatchError> {
         let rt = ctx
             .runtime()
@@ -118,17 +165,39 @@ impl<D: Unit> Persistent<D> {
     }
 
     /// Drain admitted invocations. Reuse requires an explicit reopen policy.
+    ///
+    /// New calls are rejected while the owner waits for active jobs and their finalizers. A
+    /// successful close leaves the owner closed or dormant under the configured policy.
+    ///
+    /// # Errors
+    ///
+    /// A failed resource release makes the owner terminal and returns
+    /// `OwnerError::Cleanup`.
     pub async fn close(&self) -> Result<(), OwnerError> {
         self.pool.close(false).await
     }
 
     /// Permanently drain and close this owner, including retained steps.
+    ///
+    /// The owner stops accepting work even under a reopening policy. Active invocations may
+    /// finish before their threads are joined.
+    ///
+    /// # Errors
+    ///
+    /// Returns a cleanup error if worker resources cannot be released safely.
     pub async fn dispose(&self) -> Result<(), OwnerError> {
         self.pool.close(true).await
     }
 
     /// Request cancellation on every worker and drain all calls. Native Rust
     /// threads must observe cancellation cooperatively.
+    ///
+    /// The request is permanent. A thread blocked in application code can delay this future
+    /// indefinitely.
+    ///
+    /// # Errors
+    ///
+    /// A failure while releasing the generation is reported as an `OwnerError`.
     pub async fn terminate(&self) -> Result<(), OwnerError> {
         self.pool.terminate(|g| {
             for ctl in g.groups.iter().filter_map(|g| g.control.as_ref()) {

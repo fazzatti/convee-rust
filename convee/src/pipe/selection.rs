@@ -46,22 +46,37 @@ impl<D: Inspect> Inspect for Filtered<D> {
 }
 
 /// Provides typed access to the direct children of a pipeline.
+///
+/// A manually assembled chain exposes positions. The `pipe` attribute generates named
+/// accessors that preserve the concrete type at each position.
 pub trait Selectable<R>: Unit {
     /// Named or positional accessors for this exact pipeline.
     type Selection;
     /// Remember the outer layers that will be replayed after the edit.
+    ///
+    /// The returned selector retains this reconstruction path. Each child accessor can use
+    /// it to return the edited outer pipeline.
     fn select(&self, rebuild: R) -> Self::Selection;
 }
 
 /// A path back to the outermost pipeline after replacing a selected step.
+///
+/// The edited child must still fit its neighbors. The associated `Derived` type includes
+/// compatible plugins, filters and any asynchronous promotion.
 pub trait Rebuild<D: Unit> {
     /// Full definition after restoring the outer layers.
     type Derived: Unit;
     /// Assemble the edited child and restore compatible wrappers.
+    ///
+    /// Takes the replacement step by value and returns the whole derived pipeline. If the
+    /// replacement breaks a connection or policy, the edit fails at compile time.
     fn rebuild(self, child: Step<D>) -> Step<Self::Derived>;
 }
 
 /// Complete an edit when there are no remaining outer layers.
+///
+/// The rebuilt value is the supplied child. This is the initial return path used by
+/// `steps()`.
 pub struct End;
 impl<D: Unit> Rebuild<D> for End {
     type Derived = D;
@@ -83,6 +98,10 @@ impl<D: Unit> Step<D> {
 }
 
 /// Restore a registered plugin on the edited definition.
+///
+/// The compiler checks the plugin against the new signature before producing the enclosing
+/// pipeline. A recovery hook tied to the previous error type can reject an incompatible
+/// edit.
 pub struct Layer<P, R>(P, R);
 impl<D: Unit, P: Attach<D>, R: Rebuild<Decorated<D, P>>> Rebuild<D> for Layer<P, R> {
     type Derived = R::Derived;
@@ -98,6 +117,9 @@ impl<D: Selectable<Layer<P, R>>, P: Attach<D>, R> Selectable<R> for Decorated<D,
 }
 
 /// Restore an explicit asynchronous call boundary.
+///
+/// Rebuilding applies `as_async()` to the edited child so any outer async registrations
+/// remain valid.
 pub struct Lift<R>(R);
 impl<D: Unit, R: Rebuild<AsAsync<D>>> Rebuild<D> for Lift<R> {
     type Derived = R::Derived;
@@ -113,6 +135,9 @@ impl<D: Selectable<Lift<R>>, R> Selectable<R> for AsAsync<D> {
 }
 
 /// Restore an immutable filter on outer registrations.
+///
+/// Rebuilding applies the stored exclusion to the edited pipeline. The edited registration
+/// chain must still support type-preserving removal.
 pub struct Omit<R>(Arc<str>, R);
 impl<D: Filterable, R: Rebuild<Filtered<D>>> Rebuild<D> for Omit<R> {
     type Derived = R::Derived;
@@ -128,6 +153,9 @@ impl<D: Selectable<Omit<R>>, R> Selectable<R> for Filtered<D> {
 }
 
 /// Select a direct child from the end of a manual pipeline.
+///
+/// Start at `last()` and use `previous()` to move toward the first stage. Selecting a
+/// position never executes the pipeline.
 pub struct Positions<C, R>(Pipe<C>, R);
 impl<C: Chain, R> Selectable<R> for Pipe<C> {
     type Selection = Positions<C, R>;
@@ -137,15 +165,24 @@ impl<C: Chain, R> Selectable<R> for Pipe<C> {
 }
 
 /// One position within a manual pipeline, including the return path.
+///
+/// Call `get()` for a standalone step or `edit()` to obtain the entire derived pipeline.
+/// Moving the cursor consumes the current position.
 pub struct Cursor<C, R>(Pipe<C>, R);
 impl<C: Chain, R> Positions<C, R> {
     /// Select the last direct child of a manually constructed pipeline.
+    ///
+    /// Returns a typed cursor for the final position. Chains are nonempty, so the cursor
+    /// always identifies a child.
     pub fn last(self) -> Cursor<C, R> {
         Cursor(self.0, self.1)
     }
 }
 
 /// Reattach the original suffix after editing a prefix.
+///
+/// The stored child must still accept the prefix output. Any change in the prefix error
+/// type is reflected in the resulting chain.
 pub struct Append<B, R>(B, R);
 impl<A: Chain, B: Unit<Input = A::Output>, R: Rebuild<Pipe<Then<A, B>>>> Rebuild<Pipe<A>>
     for Append<B, R>
@@ -163,6 +200,9 @@ where
     A::Mode: Merge<B::Mode>,
 {
     /// Move one direct child toward the start of the pipeline.
+    ///
+    /// The returned cursor retains the skipped suffix for reconstruction. The first
+    /// position has no `previous()` method.
     pub fn previous(self) -> Cursor<A, Append<B, R>> {
         let Pipe {
             chain: Then(a, b),
@@ -179,10 +219,16 @@ where
         )
     }
     /// Copy this child into an independent step.
+    ///
+    /// The returned step preserves that occurrence's identity and policies. It can be
+    /// invoked independently without running the enclosing pipeline.
     pub fn get(self) -> Step<B> {
         Step::new(self.0.chain.1)
     }
     /// Return a new whole pipeline with a plugin added to this position.
+    ///
+    /// The supplied registration must fit the selected child's input, output and error
+    /// types. Only this position changes, even if the same definition appears elsewhere.
     pub fn with_plugin<P: Attach<B>>(self, p: P) -> Step<R::Derived>
     where
         Then<A, Decorated<B, P>>: Chain,
@@ -191,6 +237,9 @@ where
         self.edit(|child| child.with_plugin(p))
     }
     /// Remove all matching type-preserving registrations at this position.
+    ///
+    /// Returns the full derived pipeline. An unmatched ID leaves behavior unchanged. Other
+    /// occurrences and outer registrations remain intact.
     pub fn without_plugin(self, id: impl Into<Arc<str>>) -> Step<R::Derived>
     where
         B: Filterable,
@@ -201,6 +250,10 @@ where
     }
     /// Apply a typed edit and return the rebuilt pipeline. The child must
     /// retain its input and output. Error types are recomputed.
+    ///
+    /// The callback takes the current step and returns a compatible replacement. Outer
+    /// layers are reapplied and checked against its new error and execution types. The
+    /// original pipeline is unchanged.
     pub fn edit<T>(self, change: impl FnOnce(Step<B>) -> Step<T>) -> Step<R::Derived>
     where
         T: Unit<Input = B::Input, Output = B::Output>,
@@ -222,10 +275,16 @@ where
 
 impl<D: Unit, R> Cursor<First<D>, R> {
     /// Copy the first child into an independent step.
+    ///
+    /// The returned step preserves that occurrence's identity and policies. It can be
+    /// invoked independently without running the enclosing pipeline.
     pub fn get(self) -> Step<D> {
         Step::new(self.0.chain.0)
     }
     /// Add a plugin to the first child and restore the remaining stages.
+    ///
+    /// The supplied registration must fit the selected child's input, output and error
+    /// types. Only this position changes, even if the same definition appears elsewhere.
     pub fn with_plugin<P: Attach<D>>(self, p: P) -> Step<R::Derived>
     where
         R: Rebuild<Pipe<First<Decorated<D, P>>>>,
@@ -233,6 +292,9 @@ impl<D: Unit, R> Cursor<First<D>, R> {
         self.edit(|child| child.with_plugin(p))
     }
     /// Remove all matching type-preserving registrations at this position.
+    ///
+    /// Returns the full derived pipeline. An unmatched ID leaves behavior unchanged. Other
+    /// occurrences and outer registrations remain intact.
     pub fn without_plugin(self, id: impl Into<Arc<str>>) -> Step<R::Derived>
     where
         D: Filterable,
@@ -241,6 +303,10 @@ impl<D: Unit, R> Cursor<First<D>, R> {
         self.edit(|child| child.without_plugin(id))
     }
     /// Apply a typed edit while keeping the input and output of the first child.
+    ///
+    /// The callback takes the current step and returns a compatible replacement. Outer
+    /// layers are reapplied and checked against its new error and execution types. The
+    /// original pipeline is unchanged.
     pub fn edit<T>(self, change: impl FnOnce(Step<D>) -> Step<T>) -> Step<R::Derived>
     where
         T: Unit<Input = D::Input, Output = D::Output>,

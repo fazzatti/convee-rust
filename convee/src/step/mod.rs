@@ -18,21 +18,37 @@ pub use contextual::{Contextual, async_step_with, step_with, try_step_with};
 pub use execution::Plan;
 
 /// Shared application data must be safe to pass between executor threads.
+///
+/// Use this bound for values stored in a run or shared by callbacks. Sharing does not
+/// require `Clone`. Use explicit interior mutability when a value must change during a run.
 pub trait State: Send + Sync + 'static {}
 impl<S: Send + Sync + 'static + ?Sized> State for S {}
 
 /// A value that can be retained in a run snapshot. Use Arc for large payloads.
+///
+/// A callback can move the value while the context holds a clone. Cloning an `Arc` shares
+/// the underlying allocation, so changes to shared interior state may also be visible in
+/// history.
 pub trait Data: State + Clone {}
 impl<T: State + Clone> Data for T {}
 
 /// A statically synchronous operation.
+///
+/// A call yields its completed `Outcome` on the calling thread. An immediate body can be
+/// promoted to an awaitable step with [`Step::as_async`].
 #[derive(Clone, Copy)]
 pub struct Immediate;
 /// An operation that may suspend.
+///
+/// Calling a step with this mode returns a future. Poll the future to begin execution or
+/// use [`Step::start`] to submit a separate task immediately.
 #[derive(Clone, Copy)]
 pub struct Async;
 
 /// Result and call signature selected by a definition.
+///
+/// `Immediate` returns a completed result. `Async` returns a future producing that same
+/// result. The signature controls both direct calls and explicit `run` methods.
 pub trait Mode: State + Copy {
     /// Actual type returned to callers.
     type Return<T: Send + 'static>: Send;
@@ -70,6 +86,9 @@ impl Mode for Async {
 }
 
 /// The union of two execution modes is async if either can suspend.
+///
+/// Appending an asynchronous child to an immediate chain promotes the whole call. Adding a
+/// synchronous child to an asynchronous chain keeps it awaitable.
 pub trait Merge<M: Mode>: Mode {
     /// Execution mode of the composition.
     type Output: Mode;
@@ -82,6 +101,10 @@ impl<M: Mode> Merge<M> for Async {
 }
 
 /// Static contract of a definition, independent of application state.
+///
+/// The associated types describe the value entering the unit, the value leaving it and
+/// every unrecovered domain failure. Implement [`Process`] for each supported context
+/// state.
 pub trait Unit: Clone + State {
     /// Payload, or tuple for multiple arguments.
     type Input: Data;
@@ -94,8 +117,14 @@ pub trait Unit: Clone + State {
     /// All domain failures visible at the call boundary.
     type Error: Domain;
     /// Synchronous or asynchronous execution.
+    ///
+    /// `Immediate` returns a completed result. `Async` returns a future producing that same
+    /// result. The signature controls both direct calls and explicit `run` methods.
     type Mode: Mode;
     /// Stable identity used for history and routing.
+    ///
+    /// Use this name for history lookups within a run. The returned handle shares the name
+    /// with the definition and survives dropping the step.
     fn id(&self) -> Arc<str>;
     #[doc(hidden)]
     fn identity(&self) -> String {
@@ -104,6 +133,10 @@ pub trait Unit: Clone + State {
     #[doc(hidden)]
     fn registrations(&self, _out: &mut Vec<PluginInfo>) {}
     /// Whether enclosing execution should supervise the whole lifecycle.
+    ///
+    /// A supervised child causes its enclosing pipeline to drain the entire lifecycle in
+    /// one task. Custom asynchronous definitions that require this behavior should also
+    /// return a supervised plan.
     fn supervises(&self) -> bool {
         false
     }
@@ -117,12 +150,22 @@ pub trait Base: Unit {}
 ///
 /// Implementations can require particular capabilities on S. All children in a
 /// pipeline must accept the same S.
+///
+/// Return a fresh plan for each call. The plan owns its handlers, captures the current
+/// definition and consumes its input once. Use an asynchronous mode for any plan that can
+/// suspend.
 pub trait Process<S: State>: Unit {
     /// Prepare one invocation including its selected plugin registrations.
+    ///
+    /// The result must match the declared unit signature. The driver executes a plan once
+    /// with the caller's input and context and applies installed lifecycle hooks.
     fn plan(&self) -> Plan<Self::Input, Self::Output, Self::BodyError, S, Self::Gates>;
 }
 
 /// Return type of a call to definition D.
+///
+/// The mode determines whether callers receive `Outcome` directly or await it. Both cases
+/// retain the definition's exact output and error types.
 pub type CallResult<D> =
     <<D as Unit>::Mode as Mode>::Return<Outcome<<D as Unit>::Output, <D as Unit>::Error>>;
 #[doc(hidden)]
@@ -153,6 +196,9 @@ impl<D: Unit> Clone for Step<D> {
 
 impl<D: Unit> Step<D> {
     /// Wrap a custom definition without executing it.
+    ///
+    /// The definition supplies the process signature and creates a plan per invocation. A
+    /// direct call is available when the process accepts empty application state.
     pub fn new(definition: D) -> Self {
         Self {
             definition,
@@ -169,27 +215,44 @@ impl<D: Unit> Step<D> {
         }
     }
 
-    /// Inspect the definition by reference. Derivations cannot invalidate an existing callable.
+    /// Inspect the definition by reference. Derivations cannot invalidate an existing
+    /// callable.
+    ///
+    /// Use the returned reference for generic inspection without preparing a plan. Clone it
+    /// when constructing a separate step with the same identity.
     pub fn definition(&self) -> &D {
         &self.definition
     }
 
     /// True if calling this step returns an immediate result.
+    ///
+    /// Returns `false` for explicitly promoted steps and pipelines containing asynchronous
+    /// work. Calling this method never polls the body.
     pub fn is_sync(&self) -> bool {
         std::any::TypeId::of::<D::Mode>() == std::any::TypeId::of::<Immediate>()
     }
 
     /// Allow asynchronous hooks on an immediate step without modifying that definition.
+    ///
+    /// The new definition keeps its identity, plugins and error types. Its body runs on the
+    /// polling thread. Use a native worker for blocking or CPU-intensive execution.
     pub fn as_async(&self) -> Step<AsAsync<D>> {
         Step::new(AsAsync(self.definition.clone()))
     }
 
     /// Stable definition identifier.
+    ///
+    /// Use this name for history lookups within a run. The returned handle shares the name
+    /// with the definition and survives dropping the step.
     pub fn id(&self) -> Arc<str> {
         self.definition.id()
     }
 
     /// List immutable plugin registrations in execution order.
+    ///
+    /// The returned list describes this step's outer handlers after filtering. On a
+    /// pipeline, inspect individual children through `steps()` to see their own
+    /// registrations.
     pub fn plugins(&self) -> Vec<PluginInfo> {
         let mut result = vec![];
         self.definition.registrations(&mut result);
@@ -230,6 +293,15 @@ impl<D: Unit> Step<D> {
 
     /// Start a supervised execution now. The returned handle owns a private
     /// cancellation signal and can be awaited to drain outstanding work.
+    ///
+    /// An independent executor task runs the body and cleanup with the supplied state and
+    /// input. Dropping the handle requests cooperative cancellation. The parent context
+    /// remains usable.
+    ///
+    /// # Errors
+    ///
+    /// Awaiting the handle yields an `Outcome`. Missing or rejected execution services
+    /// produce `RT_EXECUTOR`. A runtime shutdown can interrupt cleanup.
     pub fn start<S: State>(
         &self,
         ctx: &Context<S>,
@@ -244,6 +316,15 @@ impl<D: Unit> Step<D> {
 
     /// Run on the context's executor and drain finalizers if the caller drops its future.
     /// A missing or stopped runtime returns an RT_EXECUTOR failure.
+    ///
+    /// The first poll starts an independent task for this input. Calling through a context
+    /// borrowed from another callback preserves its state and cancellation link while
+    /// giving this future its own cleanup guarantee.
+    ///
+    /// # Errors
+    ///
+    /// Awaiting the future returns a typed body error, framework fault or cleanup failure
+    /// if execution cannot complete successfully.
     pub fn supervised<S: State>(
         &self,
         ctx: &Context<S>,
@@ -259,6 +340,14 @@ impl<D: Unit> Step<D> {
     }
 
     /// Execute with a fresh context when no application state is required.
+    ///
+    /// Consumes one input and returns the same value or future as direct call syntax. Use
+    /// [`Step::run_with`] to keep history or provide typed application state.
+    ///
+    /// # Errors
+    ///
+    /// All domain, runtime and cleanup failures appear in the resulting `Outcome`. A
+    /// supervised batch requires an available executor.
     pub fn run(&self, input: D::Input) -> CallResult<D>
     where
         D: Process<()>,
@@ -279,6 +368,9 @@ impl<D: Process<()>> Deref for Step<D> {
 }
 
 /// An explicit switch to awaitable execution for a synchronous definition.
+///
+/// The wrapped unit keeps its existing gates and recovery behavior. Adding async hooks can
+/// now suspend the call before or after its body.
 #[derive(Clone)]
 pub struct AsAsync<D>(pub(crate) D);
 
@@ -309,6 +401,9 @@ impl<D: Process<S>, S: State> Process<S> for AsAsync<D> {
 }
 
 /// Signature of a process created from a closure.
+///
+/// The input, success type, body error and execution mode determine which plugins and
+/// pipeline connections the compiler accepts.
 pub struct Function<I, O, E, M> {
     body: Arc<dyn Fn(I) -> BoxFuture<'static, Result<O, E>> + Send + Sync>,
     id: Arc<str>,
@@ -348,6 +443,9 @@ impl<I: Data, O: Data, E: Domain, M: Mode, S: State> Process<S> for Function<I, 
 }
 impl<I: Data, O: Data, E: Domain, M: Mode> Step<Function<I, O, E, M>> {
     /// Assign a stable identity before composing an anonymous function.
+    ///
+    /// The returned definition uses `name` for routing and history. Choose a name distinct
+    /// from other direct definitions and from the enclosing pipeline.
     pub fn named(self, name: impl Into<Arc<str>>) -> Self {
         Self::new(Function {
             id: name.into(),

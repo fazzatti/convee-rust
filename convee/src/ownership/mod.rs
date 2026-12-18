@@ -11,6 +11,9 @@ use std::{
 };
 
 /// Configuration shared by persistent workers and guest instances.
+///
+/// The default has no idle timer. A successful close is permanent unless reopening is
+/// enabled. Disposal always prevents further admissions.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Policy {
     /// Allow an ordinary successful close to be followed by a fresh generation.
@@ -20,11 +23,17 @@ pub struct Policy {
 }
 impl Policy {
     /// Enable reuse after an explicit or automatic successful close.
+    ///
+    /// Pass `true` for a dormant state that allocates a fresh generation on the next
+    /// accepted call. A disposal or cleanup failure remains terminal.
     pub fn reopen_on_use(mut self, enabled: bool) -> Self {
         self.reopen_on_use = enabled;
         self
     }
     /// Schedule idle retirement after the last full invocation completes.
+    ///
+    /// Supply a positive duration. Zero or a missing timer adapter fails admission. New
+    /// work cancels any pending idle retirement before starting its own lifecycle.
     pub fn idle_timeout(mut self, d: Duration) -> Self {
         self.idle_timeout = Some(d);
         self
@@ -32,6 +41,9 @@ impl Policy {
 }
 
 /// Read-only lifecycle state.
+///
+/// The phase and active count describe one instant. A new generation increments
+/// `generation`, even if the previous owner closed while idle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Status {
     /// Current phase.
@@ -43,6 +55,9 @@ pub struct Status {
 }
 
 /// Resource failure preceding work or during finalization.
+///
+/// A rejected admission runs no resource body. A failed release closes the owner
+/// permanently so a later generation cannot silently hide a cleanup failure.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum OwnerError {
     /// The owner is closing or permanently closed.

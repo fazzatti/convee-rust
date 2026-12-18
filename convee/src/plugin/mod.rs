@@ -11,6 +11,9 @@ pub use selection::{Filterable, Filtered};
 use std::{convert::Infallible, sync::Arc};
 
 /// Registration metadata without a mutable reference to the stored callbacks.
+///
+/// The ID identifies the registration in run history. `phases` lists the installed handlers
+/// in lifecycle order. The snapshot contains no callback or application data.
 #[derive(Clone, Debug)]
 pub struct PluginInfo {
     /// Stable name shared by copies of a plugin.
@@ -20,12 +23,19 @@ pub struct PluginInfo {
 }
 impl PluginInfo {
     /// Check whether the plugin participates in the given phase.
+    ///
+    /// Pass a lifecycle phase such as `Phase::Error`. Returns `false` for a missing hook
+    /// and for `Phase::Run`, which belongs to the body.
     pub fn supports(&self, phase: Phase) -> bool {
         self.phases.contains(&phase)
     }
 }
 
 /// A plugin which can be attached to D and may alter its error and execution mode.
+///
+/// The definition `D` supplies the input, output and current body error. The associated
+/// types describe the result of attaching this policy. Incompatible signatures fail at
+/// compile time.
 pub trait Attach<D: Unit>: Data {
     /// Error type after recovery.
     type BodyError: Domain;
@@ -34,6 +44,9 @@ pub trait Attach<D: Unit>: Data {
     /// Mode after attaching the plugin.
     type Mode: Mode;
     /// Describe the hooks provided by this plugin.
+    ///
+    /// Return a snapshot of the ID and installed phases. The result is independent of later
+    /// builder changes and can be inspected before attachment.
     fn info(&self) -> PluginInfo;
 }
 
@@ -47,6 +60,9 @@ pub trait Install<D: Unit, S: State>: Attach<D> {
 }
 
 /// The definition of a locally extended step.
+///
+/// The type keeps both the earlier definition and the new registration so
+/// [`crate::Step::without_last_plugin`] can recover the previous type.
 #[derive(Clone)]
 pub struct Decorated<D, P>(pub(crate) D, pub(crate) P);
 
@@ -123,6 +139,10 @@ pub struct Inspect<F>(pub F);
 pub struct Fallback<F>(pub F);
 
 /// Type-checked immutable lifecycle builder. Each hook can be declared once.
+///
+/// The four parameters describe input, output, recovery and cleanup. Start with
+/// [`plugin()`]. The builder takes ownership of each hook and returns a new builder. Its
+/// methods disappear as the corresponding slots are filled.
 #[derive(Clone)]
 pub struct Plugin<A = Empty, B = Empty, C = Empty, D = Empty> {
     id: Arc<str>,
@@ -133,6 +153,17 @@ pub struct Plugin<A = Empty, B = Empty, C = Empty, D = Empty> {
 }
 
 /// Create a plugin. At least one hook must be present at attachment.
+///
+/// The empty builder gets a new ID and has no effect until passed to
+/// [`crate::Step::with_plugin`]. Add a hook before attaching it. The compiler checks that
+/// the callback can accept the step's types and execution mode.
+///
+/// ```
+/// use convee::prelude::*;
+/// let trim = plugin().on_input(|x: String| x.trim().to_string());
+/// let length = step(|s: String| s.len()).with_plugin(trim);
+/// assert_eq!(length(" one ".into()).unwrap(), 3);
+/// ```
 pub fn plugin() -> Plugin {
     Plugin {
         id: format!("plugin-{}", crate::context::unique()).into(),
@@ -145,11 +176,17 @@ pub fn plugin() -> Plugin {
 
 impl<A, B, C, D> Plugin<A, B, C, D> {
     /// Give this registration a stable id.
+    ///
+    /// The returned builder keeps its handlers. Using the same ID on several steps shares
+    /// the plugin's per-ID store and latest history entry within a run.
     pub fn named(mut self, id: impl Into<Arc<str>>) -> Self {
         self.id = id.into();
         self
     }
     /// Read its id.
+    ///
+    /// A generated ID survives cloning. Give the registration a stable name before using it
+    /// for a history lookup or removal.
     pub fn id(&self) -> &str {
         &self.id
     }
@@ -157,6 +194,10 @@ impl<A, B, C, D> Plugin<A, B, C, D> {
 
 impl<B, C, D> Plugin<Empty, B, C, D> {
     /// Replace the effective input before the next input hook.
+    ///
+    /// Pass `Fn(I) -> I`. The handler takes ownership of the current input and returns the
+    /// value for the next registration or the body. A panic that unwinds skips the body and
+    /// proceeds to cleanup.
     pub fn on_input<F>(self, f: F) -> Plugin<Map<F>, B, C, D> {
         Plugin {
             input: Map(f),
@@ -168,6 +209,9 @@ impl<B, C, D> Plugin<Empty, B, C, D> {
     }
     /// Read state and transform the current input in the plugin's own frame.
     /// The next input handler receives the returned value. A panic stops this phase.
+    ///
+    /// The closure receives an owned input and a borrowed `Context<S>`. Use `invocation()`
+    /// to pass information to a later hook of this call only.
     pub fn on_input_with<S: State, T: Data, F: Fn(T, &Context<S>) -> T + Data>(
         self,
         f: F,
@@ -182,6 +226,10 @@ impl<B, C, D> Plugin<Empty, B, C, D> {
     }
 
     /// Transform the input or fail immediately, skipping body recovery.
+    ///
+    /// Pass `Fn(I) -> Result<I, H>`. An `Ok` supplies the new effective input. An `Err`
+    /// adds a typed gate failure `H`, skips the remaining transformations and still runs
+    /// all finalizers.
     pub fn try_input<F>(self, f: F) -> Plugin<Try<F>, B, C, D> {
         Plugin {
             input: Try(f),
@@ -192,6 +240,10 @@ impl<B, C, D> Plugin<Empty, B, C, D> {
         }
     }
     /// Transform the input asynchronously with an invocation context.
+    ///
+    /// The handler receives an owned input and `Context<S>` and resolves to `Result<I, H>`.
+    /// A rejection skips the body and enters cleanup. Use `as_async()` before attaching
+    /// this to an immediate step.
     pub fn async_input<
         T: Data,
         S: State,
@@ -214,6 +266,10 @@ impl<B, C, D> Plugin<Empty, B, C, D> {
 
 impl<A, C, D> Plugin<A, Empty, C, D> {
     /// Replace a successful or recovered output.
+    ///
+    /// Pass `Fn(O) -> O`. This runs after the body or a successful recovery, before later
+    /// output handlers. An unwinding panic bypasses recovery at this level and proceeds to
+    /// cleanup.
     pub fn on_output<F>(self, f: F) -> Plugin<A, Map<F>, C, D> {
         Plugin {
             input: self.input,
@@ -225,6 +281,9 @@ impl<A, C, D> Plugin<A, Empty, C, D> {
     }
     /// Transform a successful or recovered output using the run's state.
     /// A panic stops the remaining output handlers and still triggers cleanup.
+    ///
+    /// The closure receives an owned output and a borrowed `Context<S>`. Return the value
+    /// for the next output handler or the caller.
     pub fn on_output_with<S: State, T: Data, F: Fn(T, &Context<S>) -> T + Data>(
         self,
         f: F,
@@ -239,6 +298,10 @@ impl<A, C, D> Plugin<A, Empty, C, D> {
     }
 
     /// Transform an output or fail without re-entering recovery.
+    ///
+    /// Pass `Fn(O) -> Result<O, H>`. A rejection adds a typed gate failure `H`, stops later
+    /// output handlers and runs the finalizers. An enclosing pipeline can handle the
+    /// failure.
     pub fn try_output<F>(self, f: F) -> Plugin<A, Try<F>, C, D> {
         Plugin {
             input: self.input,
@@ -249,6 +312,10 @@ impl<A, C, D> Plugin<A, Empty, C, D> {
         }
     }
     /// Transform the output asynchronously with an invocation context.
+    ///
+    /// The handler takes an owned output and `Context<S>` and resolves to `Result<O, H>`.
+    /// Later handlers observe the replacement on success. A rejection skips any remaining
+    /// output hooks and preserves cleanup.
     pub fn async_output<
         T: Data,
         S: State,
@@ -270,7 +337,11 @@ impl<A, C, D> Plugin<A, Empty, C, D> {
 }
 
 impl<A, B, D> Plugin<A, B, Empty, D> {
-    /// Return Ok(output) to recover or Err(next) to pass a typed error on.
+    /// Recover a body failure or replace its domain error.
+    ///
+    /// Pass `Fn(E) -> Result<O, N>`. An `Ok` resumes at the first output hook. An `Err`
+    /// changes the error seen by the next recovery hook to `N`. Framework and outstanding
+    /// cleanup failures remain visible. Gate failures bypass this phase.
     pub fn on_error<F>(self, f: F) -> Plugin<A, B, Map<F>, D> {
         Plugin {
             input: self.input,
@@ -282,6 +353,9 @@ impl<A, B, D> Plugin<A, B, Empty, D> {
     }
     /// Handle a body error with its effective input and the plugin's live context.
     /// Return Ok to recover or Err to pass a typed replacement to later handlers.
+    ///
+    /// The closure borrows the effective input and context. It takes ownership of the
+    /// domain error. Earlier cleanup failures survive a successful typed recovery.
     pub fn on_error_with<
         S: State,
         I: Data,
@@ -303,6 +377,10 @@ impl<A, B, D> Plugin<A, B, Empty, D> {
     }
 
     /// Resolve every domain error to a value, eliminating it from the signature.
+    ///
+    /// Pass `Fn(E) -> O`. The recovered value enters the output hooks. The remaining body
+    /// error becomes `Infallible`, while gate errors, runtime faults and child cleanup
+    /// failures can still reach the caller.
     pub fn recover<F>(self, f: F) -> Plugin<A, B, Fallback<F>, D> {
         Plugin {
             input: self.input,
@@ -312,7 +390,11 @@ impl<A, B, D> Plugin<A, B, Empty, D> {
             id: self.id,
         }
     }
-    /// As on_error, with read-only access to the effective input.
+    /// Recover using the input that reached the body.
+    ///
+    /// Pass `Fn(E, &I) -> Result<O, N>`. The input reflects all earlier input hooks. Return
+    /// a replacement output or pass a typed failure to the next handler. Existing cleanup
+    /// failures remain attached.
     pub fn on_error_with_input<F>(self, f: F) -> Plugin<A, B, Inspect<F>, D> {
         Plugin {
             input: self.input,
@@ -323,6 +405,10 @@ impl<A, B, D> Plugin<A, B, Empty, D> {
         }
     }
     /// Handle the complete failure, including a child's framework or finalization failure.
+    ///
+    /// Pass `Fn(ConveeError<E>, &I) -> Outcome<O, N>`. Returning `Ok` explicitly accepts
+    /// the full failure, including any child cleanup errors. To preserve them, return `Err`
+    /// with the original details or use a domain-only handler.
     pub fn on_failure<F>(self, f: F) -> Plugin<A, B, Try<F>, D> {
         Plugin {
             input: self.input,
@@ -333,6 +419,10 @@ impl<A, B, D> Plugin<A, B, Empty, D> {
         }
     }
     /// Asynchronously handle a complete failure and effective input.
+    ///
+    /// The callback receives a `ConveeError<E>` and `Arc<I>`. Its future resolves to
+    /// `Outcome<O, N>`. A successful recovery acknowledges earlier cleanup failures. Return
+    /// a mapped error to preserve the child's diagnostics.
     pub fn async_error<F>(self, f: F) -> Plugin<A, B, Await<F>, D> {
         Plugin {
             input: self.input,
@@ -346,6 +436,10 @@ impl<A, B, D> Plugin<A, B, Empty, D> {
 
 impl<A, B, C> Plugin<A, B, C, Empty> {
     /// Run after every exit, including an earlier input failure.
+    ///
+    /// Pass `Fn() -> ()`. Cleanup runs once per completed invocation in attachment order.
+    /// If the callback unwinds, its diagnostic joins the cleanup list and the next
+    /// finalizer still runs.
     pub fn on_finally<F>(self, f: F) -> Plugin<A, B, C, Map<F>> {
         Plugin {
             input: self.input,
@@ -357,6 +451,9 @@ impl<A, B, C> Plugin<A, B, C, Empty> {
     }
     /// Read or release scoped state on every completed exit. A panic is added
     /// to the cleanup diagnostics and the remaining finalizers continue.
+    ///
+    /// The callback borrows the current `Context<S>`. Check for a missing resource if an
+    /// earlier input handler may have failed before acquiring it.
     pub fn on_finally_with<S: State, F: Fn(&Context<S>) + Data>(
         self,
         f: F,
@@ -370,6 +467,10 @@ impl<A, B, C> Plugin<A, B, C, Empty> {
         }
     }
     /// Run fallible cleanup. Failure is aggregated and remaining hooks still run.
+    ///
+    /// Pass `Fn(Context<S>) -> Result<(), H>`. An error contributes a `PLG_FINALLY`
+    /// diagnostic carrying `H`. The invocation returns `RT_000` and retains the original
+    /// cause, if any.
     pub fn try_finally<F>(self, f: F) -> Plugin<A, B, C, Try<F>> {
         Plugin {
             input: self.input,
@@ -380,6 +481,10 @@ impl<A, B, C> Plugin<A, B, C, Empty> {
         }
     }
     /// Await this finalizer before running the next one.
+    ///
+    /// Pass a function taking `Context<S>` whose future resolves to `Result<(), H>`.
+    /// Failure adds a cleanup diagnostic. Use supervision if cleanup must continue when the
+    /// caller drops its future.
     pub fn async_finally<F>(self, f: F) -> Plugin<A, B, C, Await<F>> {
         Plugin {
             input: self.input,
@@ -426,23 +531,38 @@ impl<D: Present> NonEmpty for Plugin<Empty, Empty, Empty, D> {}
 
 impl<A: Slot, B: Slot, C: Slot, D: Slot> Plugin<A, B, C, D> {
     /// Whether this definition has an input transformation.
+    ///
+    /// Returns `true` for any installed input hook, including a fallible or async gate.
+    /// This does not execute the callback.
     pub fn has_input(&self) -> bool {
         A::PRESENT
     }
     /// Whether this definition has an output transformation.
+    ///
+    /// Returns `true` if an output handler is installed. Whether it runs depends on the
+    /// body or recovery succeeding.
     pub fn has_output(&self) -> bool {
         B::PRESENT
     }
     /// Whether this definition can handle a failure.
+    ///
+    /// Returns `true` for either a typed recovery or a full failure handler. It makes no
+    /// prediction about the handler's outcome.
     pub fn has_error(&self) -> bool {
         C::PRESENT
     }
     /// Whether this definition runs cleanup.
+    ///
+    /// Returns `true` for every form of finalizer. The check is independent of the input,
+    /// output and recovery slots.
     pub fn has_finally(&self) -> bool {
         D::PRESENT
     }
 
     /// Inspect supported phases and identity.
+    ///
+    /// Return a snapshot of the ID and installed phases. The result is independent of later
+    /// builder changes and can be inspected before attachment.
     pub fn info(&self) -> PluginInfo {
         let pairs = [
             (self.has_input(), Phase::Input),
@@ -542,6 +662,9 @@ where
 mod install;
 
 /// Recover a typed body error or propagate its replacement to the next hook.
+///
+/// A callback returning `Ok(O)` resumes the output phase. Returning `Err(E)` makes `E` the
+/// body error for any later recovery hook.
 pub type Recovery<O, E> = Result<O, E>;
 
 #[doc(hidden)]

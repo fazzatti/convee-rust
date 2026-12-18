@@ -26,6 +26,9 @@ pub(crate) trait Launch<S: State>: Target {
 }
 
 /// A split-local builder. Its type determines the input, output and error of every job.
+///
+/// A handle creates inert descriptions for its group. A descriptor retained from an earlier
+/// invocation cannot be submitted by a later split.
 pub struct Handle<T: Target> {
     pub(super) group: usize,
     pub(super) split: u64,
@@ -35,6 +38,9 @@ pub struct Handle<T: Target> {
 
 impl<T: Target> Handle<T> {
     /// Describe one execution. This neither starts work nor reserves capacity.
+    ///
+    /// The descriptor owns the input. Each occurrence in the returned tree becomes one
+    /// scheduled job after admission. A stale descriptor rejects the whole batch.
     pub fn job(&self, input: T::Input) -> Job<T> {
         Job {
             group: self.group,
@@ -47,12 +53,18 @@ impl<T: Target> Handle<T> {
     }
 
     /// The invocation signal. Pass a clone to operations supporting cancellation.
+    ///
+    /// The token observes the invocation's parent and deadline. Cancelling this token
+    /// requests cancellation for the entire batch, including sibling groups.
     pub fn signal(&self) -> Cancellation {
         self.signal.clone()
     }
 }
 
 /// One occurrence in a job tree. Cloning it schedules another invocation when included.
+///
+/// The input and group determine the leaf's result type. A job is valid only in its
+/// originating split. Native jobs can also specify a context seed.
 pub struct Job<T: Target> {
     group: usize,
     split: u64,
@@ -97,6 +109,9 @@ pub struct Dispatch<S> {
 }
 
 /// The structural relationship between a split, successful values and collected outcomes.
+///
+/// Each leaf maps to an output or a typed settled outcome. Tuple positions and collection
+/// boundaries are retained regardless of completion order.
 pub trait Shape: Send + 'static {
     /// The shape presented to join in all mode.
     type Values: Send + 'static;

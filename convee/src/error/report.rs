@@ -38,6 +38,9 @@ pub(crate) fn bounded(args: fmt::Arguments<'_>) -> String {
 }
 
 /// Copy of a trace location, truncating long identifiers.
+///
+/// Use the run and invocation IDs to correlate records. Names are truncated to 1,024
+/// characters and need not be unique after truncation.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct ReportFrame {
@@ -66,6 +69,9 @@ impl From<&Frame> for ReportFrame {
 }
 
 /// One cleanup failure in a diagnostic report.
+///
+/// The projection contains a location, code and bounded message. Access the original typed
+/// cause through the source error before projecting.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct ReportFailure {

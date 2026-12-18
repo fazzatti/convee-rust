@@ -18,12 +18,18 @@ type Entries = HashMap<(TypeId, Arc<str>), Value>;
 
 impl Store {
     /// Look up a value of type T. Types with the same name are independent.
+    ///
+    /// The returned handle shares the stored allocation. An unknown name or missing type
+    /// returns `None`.
     pub fn get<T: State>(&self, key: &str) -> Option<Arc<T>> {
         let entry = lock(&self.0).get(&(TypeId::of::<T>(), key.into())).cloned();
         entry.map(typed)
     }
 
     /// Replace an entry and return its previous value if it existed.
+    ///
+    /// The new value is stored under its concrete type and the supplied name. Other types
+    /// under the same name remain untouched.
     pub fn set<T: State>(&self, key: impl Into<Arc<str>>, value: T) -> Option<Arc<T>> {
         let key = (TypeId::of::<T>(), key.into());
         let old = lock(&self.0).insert(key, Arc::new(value));
@@ -32,6 +38,9 @@ impl Store {
 
     /// Get a shared value or install a new one. A race can evaluate `make`
     /// more than once, but all callers receive the winning entry.
+    ///
+    /// The initializer runs outside the store lock. Every successful caller gets an
+    /// `Arc<T>` to the selected value.
     pub fn get_or_init<T: State>(&self, key: &str, make: impl FnOnce() -> T) -> Arc<T> {
         if let Some(value) = self.get(key) {
             return value;
@@ -46,22 +55,33 @@ impl Store {
     }
 
     /// Remove one entry of the given name and type.
+    ///
+    /// A missing name or type returns `None`. Existing handles remain valid after removal.
     pub fn remove<T: State>(&self, key: &str) -> Option<Arc<T>> {
         let old = lock(&self.0).remove(&(TypeId::of::<T>(), key.into()));
         old.map(typed)
     }
 
     /// Number of live entries in this store.
+    ///
+    /// Each name and type pair counts once. Other threads can update the store immediately
+    /// after this read.
     pub fn len(&self) -> usize {
         lock(&self.0).len()
     }
 
     /// True if all entries have been removed.
+    ///
+    /// The result describes this instant. Use `get_or_init` to share a value across
+    /// concurrent initializers.
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }
 
     /// Remove all entries. Existing Arc handles remain valid.
+    ///
+    /// The call drains the entries shared by all clones of this store. It releases the lock
+    /// before dropping the removed values.
     pub fn clear(&self) {
         let old = std::mem::take(&mut *lock(&self.0));
         drop(old)

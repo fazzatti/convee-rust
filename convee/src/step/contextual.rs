@@ -5,6 +5,9 @@ type Body<I, O, E, S> = dyn Fn(I, Context<S>) -> BoxFuture<'static, Result<O, E>
 
 /// A closure whose declared state type must match the calling context.
 /// Each invocation receives an independent scope within that shared run.
+///
+/// The caller supplies `Context<S>` through `run_with`. A context of a different type fails
+/// to compile even when the value passed to the body has the right type.
 pub struct Contextual<I, O, E, S, M> {
     body: Arc<Body<I, O, E, S>>,
     id: Arc<str>,
@@ -44,6 +47,9 @@ impl<I: Data, O: Data, E: Domain, S: State, M: Mode> Process<S> for Contextual<I
 }
 impl<I: Data, O: Data, E: Domain, S: State, M: Mode> Step<Contextual<I, O, E, S, M>> {
     /// Assign a stable ID for history and repeated invocations of this closure.
+    ///
+    /// The returned definition keeps the original context requirement and body. Clones made
+    /// before this call keep their old name.
     pub fn named(self, name: impl Into<Arc<str>>) -> Self {
         Self::new(Contextual {
             id: name.into(),
@@ -66,6 +72,9 @@ fn contextual<I: Data, O: Data, E: Domain, S: State, M: Mode>(
 /// Use a synchronous closure that accesses the current invocation. The
 /// caller supplies a matching Context through run_with. A panic is reported
 /// as a runtime error and still goes through finalization.
+///
+/// The closure takes `I` and `&Context<S>` and returns `O`. The resulting step has no
+/// domain error. A panic that unwinds through the callback becomes `RT_PANIC`.
 pub fn step_with<I: Data, O: Data, S: State>(
     f: impl Fn(I, &Context<S>) -> O + State,
 ) -> Step<Contextual<I, O, Infallible, S, Immediate>> {
@@ -74,6 +83,9 @@ pub fn step_with<I: Data, O: Data, S: State>(
 
 /// Pass a borrowed context to a fallible synchronous closure. The error
 /// branch enters recovery before it reaches the caller.
+///
+/// The callback receives an owned input and `&Context<S>` and returns `Result<O, E>`.
+/// Inspect `domain()` for an unrecovered `E` and `cleanup` for finalizer errors.
 pub fn try_step_with<I: Data, O: Data, E: Domain, S: State>(
     f: impl Fn(I, &Context<S>) -> Result<O, E> + State,
 ) -> Step<Contextual<I, O, E, S, Immediate>> {
@@ -83,6 +95,10 @@ pub fn try_step_with<I: Data, O: Data, E: Domain, S: State>(
 /// Move a scoped context into an asynchronous body. The closure can await
 /// cancellation and use invocation state without borrowing the parent future.
 /// A returned error enters this step's recovery lane.
+///
+/// A callback accepts `I` and `Context<S>` and returns a future resolving to `Result<O,
+/// E>`. The caller can await the step directly with empty state or supply a context through
+/// `run_with`.
 pub fn async_step_with<I: Data, O: Data, E: Domain, S: State, F>(
     f: impl Fn(I, Context<S>) -> F + State,
 ) -> Step<Contextual<I, O, E, S, Async>>

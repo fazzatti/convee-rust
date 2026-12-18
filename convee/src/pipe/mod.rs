@@ -15,6 +15,9 @@ pub struct First<D>(pub D);
 pub struct Then<A, B>(pub A, pub B);
 
 /// A complete pipeline is itself a single composable execution unit.
+///
+/// Its input is the first child's input. Its output is the final child's output. Each
+/// additional edge introduces an `Either` alternative for a child failure.
 #[derive(Clone)]
 pub struct Pipe<C> {
     #[doc(hidden)]
@@ -128,6 +131,9 @@ where
 }
 
 /// A parent and its direct children must be unambiguous.
+///
+/// The contained ID is the first direct name that conflicts with the parent or a different
+/// definition. Repeated use of one definition is valid.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DuplicateId(pub Arc<str>);
 
@@ -183,6 +189,11 @@ impl<C: Execute<S>, S: State> Process<S> for Pipe<C> {
 
 impl<C: Chain> Step<Pipe<C>> {
     /// Append a child. Incompatible types are rejected by the compiler.
+    ///
+    /// The returned chain accepts the original pipeline input and yields the appended
+    /// child's output. A failed prefix skips the appended child. The caller receives
+    /// `Either::Left` for prefix errors or `Either::Right` for the new child's domain
+    /// error.
     pub fn then<B: Unit<Input = C::Output>>(self, next: Step<B>) -> Step<Pipe<Then<C, B>>>
     where
         C::Mode: Merge<B::Mode>,
@@ -200,6 +211,9 @@ impl<C: Chain> Step<Pipe<C>> {
     }
 
     /// Provide a stable name for this pipeline.
+    ///
+    /// The new name identifies the outer invocation and leaves child names intact. A name
+    /// also used by a child fails validation before the pipeline's hooks can run.
     pub fn named(self, id: impl Into<Arc<str>>) -> Self {
         Self::new(Pipe {
             id: id.into(),
@@ -221,6 +235,9 @@ impl<D: Inspect> Step<D> {
 
     /// Inspect direct child names in execution order, including repetitions.
     /// A nested pipeline occupies one position.
+    ///
+    /// Use this list to associate positions with names. An ambiguous ID can appear here, so
+    /// call `validate()` to check for conflicts.
     pub fn children(&self) -> Vec<Arc<str>> {
         self.definition
             .direct()
@@ -231,6 +248,10 @@ impl<D: Inspect> Step<D> {
 }
 
 /// Compose a nonempty list of steps or nested pipelines.
+///
+/// Pass the stages in execution order. The macro expands to `pipe(first).then(next)` calls.
+/// A mismatched input fails compilation. Execution stops at the first child failure that
+/// escapes its recovery hooks.
 #[macro_export]
 macro_rules! chain {
     ($first:expr $(, $next:expr)* $(,)?) => {
