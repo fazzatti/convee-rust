@@ -133,3 +133,63 @@ async fn native_result_lifting_and_all_setup_failures_are_observable(){
         assert_eq!(owner.ready().await.unwrap_err().code,["IMPORTS","INIT","DISPOSE"][mode]);
     }
 }
+
+#[tokio::test]
+async fn oversized_and_corrupted_files_are_stopped_before_the_compiler(){
+    let oversized=wasm(Component::bytes(MATH.as_bytes()).max_source_bytes(MATH.len()-1));
+    assert_eq!(oversized.preload().await.unwrap_err().code,"WASM_LOAD");
+    wasm(Component::bytes(MATH.as_bytes()).max_source_bytes(MATH.len())).preload().await.unwrap();
+    let file=std::env::temp_dir().join(format!("convee-{}-source.wat",std::process::id()));
+    std::fs::write(&file,MATH).unwrap();
+    let small=wasm(Component::file(&file).max_source_bytes(1));
+    assert_eq!(small.preload().await.unwrap_err().message.as_ref(),"component exceeds maximum source size");
+    let asset=wasm(Component::file(&file).max_source_bytes(MATH.len()));
+    asset.preload().await.unwrap();
+    std::fs::remove_file(file).unwrap();
+    assert_eq!(asset.fresh().unary::<u32,u32>("double")(8).await.unwrap(),16);
+}
+
+#[tokio::test]
+async fn metering_replenishes_only_at_the_next_guest_call(){
+    use convee::wasm::component::wasmtime::Config;
+    let core=br#"
+    (component
+      (core module $m
+        (func (export "loop") (loop $repeat br $repeat))
+        (func (export "one") (result i32) i32.const 1))
+      (core instance $i (instantiate $m))
+      (func (export "loop") (canon lift (core func $i "loop")))
+      (func (export "one") (result u32) (canon lift (core func $i "one"))))
+    "#;
+    let bad=wasm(Component::bytes(core.as_slice()).fuel_per_call(50)).persistent(Policy::default());
+    assert_eq!(bad.ready().await.unwrap_err().code,"WASM_CONFIG");
+    let engine=Engine::new(Config::new().consume_fuel(true)).unwrap();
+    let module=wasm(Component::bytes(core.as_slice()).fuel_per_call(50).engine(engine));
+    let owner=module.persistent(Policy::default());
+    let one=owner.function::<(),(u32,)>("one");
+    let forever=owner.function::<(),()>("loop");
+    for _ in 0..100 {assert_eq!(one(()).await.unwrap(),(1,))}
+    assert_eq!(forever(()).await.unwrap_err().domain().unwrap().code(),"WASM_TRAP");
+    assert_eq!(one(()).await.unwrap(),(1,));
+    owner.dispose().await.unwrap();
+}
+
+#[tokio::test]
+async fn store_limits_apply_during_instantiation_and_cleanup_runs_on_rejection(){
+    use convee::wasm::component::wasmtime::StoreLimitsBuilder;
+    let calls=Arc::new(AtomicUsize::new(0));
+    for (limit,expected) in [(0,Some("WASM_STARTUP")),(1,Some("POLICY")),(65536,None)]{
+        let count=calls.clone();
+        let host=Component::bytes(CHECK.as_bytes())
+            .host(move||Ok(StoreLimitsBuilder::new().memory_size(limit).build()),|_|Ok(()))
+            .configure_store(move |store|{
+                store.limiter(|limits|limits);
+                if limit==1 {return Err(Fault::new("POLICY","rejected"))}
+                Ok(())
+            }).on_dispose(move|_|{count.fetch_add(1,Ordering::Relaxed);Ok(())});
+        let owner=wasm(host).persistent(Policy::default());
+        assert_eq!(owner.ready().await.err().map(|e|e.code),expected);
+        owner.dispose().await.unwrap();
+    }
+    assert_eq!(calls.load(Ordering::Relaxed),3);
+}

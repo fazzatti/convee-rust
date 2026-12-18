@@ -63,6 +63,8 @@ impl<E> From<Fault> for WasmError<E>{
 /// A synchronous, owned guest session. Implementations own the ABI and imports.
 /// Release is called once when the session retires or its generation closes.
 pub trait Session:Send+'static{
+    /// Refresh any per-step execution limits. Returning an error retires the session.
+    fn begin_call(&mut self)->Result<(),Fault>{Ok(())}
     /// Free imported resources. Normal Rust fields are dropped afterwards.
     fn dispose(self)->Result<(),Fault> where Self:Sized;
 }
@@ -199,7 +201,7 @@ impl<B:Bindings> Generation<B>{
             }
         }
         let guest=state.current.as_mut().expect("initialized session");
-        let result=boundary(||Ok(run(guest))).unwrap_or_else(|e|Err(e.into()));
+        let result=boundary(||{guest.begin_call()?;Ok(run(guest))}).unwrap_or_else(|e|Err(e.into()));
         if crate::core::retire_guest(result.is_err(),matches!(result,Err(WasmError::Application(_)))){
             state.retire()?;
         }

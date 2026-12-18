@@ -4,11 +4,12 @@
 use super::{Bindings,Exports,Export,Fault,Session,WasmError};
 use crate::{Data,Domain,State,Step};
 use sha2::{Digest,Sha256};
-use std::{convert::Infallible,path::PathBuf,sync::Arc};
+use std::{convert::Infallible,io::Read,path::PathBuf,sync::Arc};
 pub use wasmtime;
 use wasmtime::{Engine, Store,component::{Component as Prepared,ComponentNamedList,Instance,Lift,Linker,Lower}};
 
-type Source=Arc<dyn Fn()->Result<Vec<u8>,Fault>+Send+Sync>;
+type Source=Arc<dyn Fn(usize)->Result<Arc<[u8]>,Fault>+Send+Sync>;
+type Configure<T>=Arc<dyn Fn(&mut Store<T>)->Result<(),Fault>+Send+Sync>;
 type Imports<T>=Arc<dyn Fn(&mut Linker<T>)->Result<(),Fault>+Send+Sync>;
 type Dispose<T>=Arc<dyn Fn(&mut T)->Result<(),Fault>+Send+Sync>;
 
@@ -18,6 +19,9 @@ pub struct Component<T:'static=()>{
     engine:Engine,
     source:Source,
     digest:Option<[u8;32]>,
+    max_bytes:usize,
+    fuel:Option<u64>,
+    configure:Configure<T>,
     init:Arc<dyn Fn()->Result<T,Fault>+Send+Sync>,
     imports:Imports<T>,
     dispose:Dispose<T>,
@@ -27,19 +31,27 @@ impl Component{
     /// Keep the source in memory and defer compilation until preload or first use.
     pub fn bytes(bytes:impl Into<Arc<[u8]>>)->Self{
         let bytes=bytes.into();
-        Self::loader(move||Ok(bytes.to_vec()))
+        Self::from_source(move|_|Ok(bytes.clone()))
     }
 
     /// Read a local component lazily. I/O failures carry WASM_LOAD.
     pub fn file(path:impl Into<PathBuf>)->Self{
         let path=path.into();
-        Self::loader(move||std::fs::read(&path).map_err(|e|Fault::new("WASM_LOAD",e.to_string())))
+        Self::from_source(move|limit|{
+            let file=std::fs::File::open(&path).map_err(load_error)?;
+            read_source(file,limit)
+        })
     }
 
     /// Supply a fallible byte source. Failed preparations may call this again.
     pub fn loader(load:impl Fn()->Result<Vec<u8>,Fault>+State)->Self{
+        Self::from_source(move|_|load().map(Into::into))
+    }
+
+    fn from_source(load:impl Fn(usize)->Result<Arc<[u8]>,Fault>+State)->Self{
         Self{
             engine:Engine::default(),source:Arc::new(load),digest:None,
+            max_bytes:usize::MAX,fuel:None,configure:Arc::new(|_|Ok(())),
             init:Arc::new(||Ok(())),imports:Arc::new(|_|Ok(())),dispose:Arc::new(|_|Ok(())),
         }
     }
@@ -52,12 +64,37 @@ impl Component{
     )->Component<T>{
         Component{
             source:self.source,digest:self.digest,engine:self.engine,
+            max_bytes:self.max_bytes,fuel:self.fuel,configure:Arc::new(|_|Ok(())),
             init:Arc::new(init),imports:Arc::new(imports),dispose:Arc::new(|_|Ok(())),
         }
     }
 }
 
+fn load_error(e:std::io::Error)->Fault{Fault::new("WASM_LOAD",e.to_string())}
+
+fn read_source(source:impl Read,limit:usize)->Result<Arc<[u8]>,Fault>{
+    let mut bytes=Vec::new();
+    source.take((limit as u64).saturating_add(1)).read_to_end(&mut bytes).map_err(load_error)?;
+    Ok(bytes.into())
+}
+
 impl<T:'static> Component<T>{
+    /// Bound the file read and reject oversized assets before parsing.
+    /// In-memory and custom loaders own any allocations before this check.
+    pub fn max_source_bytes(mut self,limit:usize)->Self{self.max_bytes=limit;self}
+
+    /// Give initialization and each export step their own fuel budget.
+    /// Use an engine configured with Config::consume_fuel(true).
+    /// Exhaustion traps and retires the guest. Rust imports run outside this budget.
+    pub fn fuel_per_call(mut self,fuel:u64)->Self{self.fuel=Some(fuel);self}
+
+    /// Configure each new store before guest initialization. Use after host()
+    /// to install store limits or other application-specific resource policies.
+    /// A failure goes through the same disposal path as failed instantiation.
+    pub fn configure_store(mut self,setup:impl Fn(&mut Store<T>)->Result<(),Fault>+State)->Self{
+        self.configure=Arc::new(setup);self
+    }
+
     /// Reject an integrity mismatch before parsing any component code.
     pub fn sha256(mut self,digest:[u8;32])->Self{self.digest=Some(digest);self}
 
@@ -74,11 +111,20 @@ impl<T:'static> Component<T>{
 pub struct Guest<T:'static>{
     store:Store<T>,
     instance:Instance,
+    fuel:Option<u64>,
     dispose:Dispose<T>,
 }
 
 impl<T:Send+'static> Session for Guest<T>{
+    fn begin_call(&mut self)->Result<(),Fault>{set_budget(&mut self.store,self.fuel)}
     fn dispose(mut self)->Result<(),Fault>{(self.dispose)(self.store.data_mut())}
+}
+
+fn set_budget<T:'static>(store:&mut Store<T>,budget:Option<u64>)->Result<(),Fault>{
+    if let Some(fuel)=budget{
+        store.set_fuel(fuel).map_err(|e|Fault::new("WASM_CONFIG",e.to_string()))?;
+    }
+    Ok(())
 }
 
 impl<T:Send+'static> Bindings for Component<T>{
@@ -86,7 +132,10 @@ impl<T:Send+'static> Bindings for Component<T>{
     type Guest=Guest<T>;
 
     fn prepare(&self)->Result<Prepared,Fault>{
-        let bytes=(self.source)()?;
+        let bytes=(self.source)(self.max_bytes)?;
+        if bytes.len()>self.max_bytes{
+            return Err(Fault::new("WASM_LOAD","component exceeds maximum source size"))
+        }
         if self.digest.is_some_and(|expected|<[u8;32]>::from(Sha256::digest(&bytes))!=expected){
             return Err(Fault::new("WASM_INTEGRITY","component SHA-256 mismatch"))
         }
@@ -96,10 +145,14 @@ impl<T:Send+'static> Bindings for Component<T>{
         let mut linker=Linker::new(&self.engine);
         (self.imports)(&mut linker)?;
         let mut store=Store::new(&self.engine,(self.init)()?);
-        let instance=super::boundary(||linker.instantiate(&mut store,prepared)
-            .map_err(|e|Fault::new("WASM_STARTUP",e.to_string())));
+        let instance=super::boundary(||{
+            (self.configure)(&mut store)?;
+            set_budget(&mut store,self.fuel)?;
+            linker.instantiate(&mut store,prepared)
+                .map_err(|e|Fault::new("WASM_STARTUP",e.to_string()))
+        });
         match instance{
-            Ok(instance)=>Ok(Guest{store,instance,dispose:self.dispose.clone()}),
+            Ok(instance)=>Ok(Guest{store,instance,fuel:self.fuel,dispose:self.dispose.clone()}),
             Err(fault)=>{
                 (self.dispose)(store.data_mut())?;
                 Err(fault)
@@ -149,5 +202,22 @@ impl<T:Send+'static> Exports<Component<T>>{
             let (value,):(Result<O,E>,)=s.call(&name,i)?;
             value.map_err(WasmError::Application)
         })
+    }
+}
+
+#[cfg(test)]
+mod unit_tests {
+    use super::*;
+
+    #[test]
+    fn file_reads_are_bounded_even_when_size_is_unknown(){
+        let bytes=read_source(std::io::repeat(7),30).unwrap();
+        assert_eq!(bytes.as_ref(),[7;31]);
+        assert_eq!(read_source(&b"ok"[..],usize::MAX).unwrap().as_ref(),b"ok");
+        struct Broken;
+        impl Read for Broken{
+            fn read(&mut self,_:&mut [u8])->std::io::Result<usize>{Err(std::io::Error::other("I/O failure"))}
+        }
+        assert_eq!(read_source(Broken,10).unwrap_err().code,"WASM_LOAD");
     }
 }

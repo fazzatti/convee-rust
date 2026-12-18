@@ -12,7 +12,7 @@ esac
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 url="https://github.com/dafny-lang/dafny/releases/download/v$version/dafny-$version-$platform.zip"
-curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location --retry 3 --retry-connrefused "$url" -o "$scratch/dafny.zip"
+curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location --connect-timeout 15 --max-time 120 --retry 3 --retry-all-errors "$url" -o "$scratch/dafny.zip"
 (cd "$scratch" && printf '%s  dafny.zip\n' "$hash" | shasum -a 256 -c -)
 unzip -q "$scratch/dafny.zip" -d "$scratch"
 "$scratch/dafny/dafny" --version

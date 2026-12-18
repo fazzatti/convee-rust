@@ -11,6 +11,7 @@ struct Counts{
     disposals:Arc<AtomicUsize>,
     fail_load:Arc<AtomicBool>,
     during_load: Option<Arc<dyn Fn()+Send+Sync>>,
+    fail_begin:Arc<AtomicBool>,
     fail_start:Arc<AtomicBool>,
     fail_release:Arc<AtomicBool>,
 }
@@ -36,6 +37,10 @@ impl Bindings for Counts{
     }
 }
 impl Session for Instance{
+    fn begin_call(&mut self)->Result<(),Fault>{
+        if self.counts.fail_begin.swap(false,SeqCst){return Err(Fault::new("WASM_BUDGET","budget"))}
+        Ok(())
+    }
     fn dispose(self)->Result<(),Fault>{
         self.counts.disposals.fetch_add(1,SeqCst);
         if self.counts.fail_release.load(SeqCst){return Err(Fault::new("WASM_CLEANUP","dispose"))}
@@ -275,4 +280,18 @@ async fn a_failed_last_replacement_exhausts_the_budget(){
     assert_eq!(run(2).await.unwrap_err().domain().unwrap().code(),"WASM_UNAVAILABLE");
     assert_eq!(c.starts.load(SeqCst),2);
     owner.close().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_failed_call_budget_retires_before_entering_the_guest(){
+    let c=Counts::default();
+    let owner=wasm(c.clone()).persistent(Policy::default());
+    let inc=owner.step("inc",add);
+    assert_eq!(inc(4).await.unwrap(),4);
+    c.fail_begin.store(true,SeqCst);
+    assert_eq!(inc(3).await.unwrap_err().domain().unwrap().code(),"WASM_BUDGET");
+    assert_eq!(c.disposals.load(SeqCst),1);
+    assert_eq!(inc(3).await.unwrap(),3);
+    owner.dispose().await.unwrap();
+    assert_eq!(c.disposals.load(SeqCst),2);
 }
