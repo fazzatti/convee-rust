@@ -8,6 +8,7 @@ use std::{panic::AssertUnwindSafe, sync::Arc};
 pub(crate) type Hook<I, O, S> = Box<dyn FnOnce(I, Context<S>) -> BoxFuture<'static, O> + Send>;
 pub(crate) type Transform<T,S,G> = (Arc<str>,Hook<T,Result<T,G>,S>);
 pub(crate) type Finalizer<S> = (Arc<str>, Hook<(), Result<(), Diagnostic>, S>);
+type Release<S>=Hook<(),Result<(),Diagnostic>,S>;
 type Admission<S>=Box<dyn FnOnce(&Context<S>)+Send>;
 type RecoveryHook<I,O,E,N,S>=Hook<(ConveeError<E>, Arc<I>), Outcome<O, N>, S>;
 type Body<I, O, E, S> = Hook<I, Outcome<O, E>, S>;
@@ -19,7 +20,7 @@ pub struct Plan<I,O,E,S,G=std::convert::Infallible>{
     pub(crate) outputs: Vec<Transform<O,S,G>>,
     pub(crate) finally: Vec<Finalizer<S>>,
     enter: Option<Admission<S>>,
-    release: Option<Hook<(),Result<(),Diagnostic>,S>>,
+    release: Option<Release<S>>,
     pub(crate) supervised: bool,
     pub(crate) invalid: Option<Arc<str>>,
     pub(crate) body: Body<I, O, E, S>,

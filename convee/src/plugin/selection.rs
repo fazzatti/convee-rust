@@ -42,6 +42,7 @@ impl<D:Unit> Unit for Filtered<D>{
     type Mode=D::Mode;
     fn id(&self)->Arc<str>{self.0.id()}
     fn identity(&self)->String{self.0.identity()}
+    fn supervises(&self)->bool{self.0.supervises()}
     fn registrations(&self,out:&mut Vec<PluginInfo>){
         self.0.registrations(out);
         out.retain(|p|p.id!=self.1);

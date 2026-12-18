@@ -117,3 +117,63 @@ async fn explicit_smol_executor_overrides_tokio() {
         std::thread::current().id()
     );
 }
+
+#[cfg(feature="tokio")]
+#[tokio::test]
+async fn running_handles_start_before_await_and_can_be_cancelled_independently(){
+    let parent=Context::new(());
+    let ready=Arc::new(tokio::sync::Notify::new());
+    let started=ready.clone();
+    let flow=concurrent(async_step(move|signal:Cancellation|{
+        let started=started.clone();
+        async move{
+            started.notify_one();
+            signal.cancelled().await;
+            Ok::<_,()>(1)
+        }
+    })).split(|task,_:()|task.job(task.signal())).join(|v|v)
+        .with_plugin(plugin().named("settle").async_finally(|ctx:Context|async move{
+            tokio::task::yield_now().await;
+            ctx.local().set("drained",true);
+            Ok::<_,()>(())
+        }));
+    let handle=flow.start(&parent,());
+    tokio::time::timeout(Duration::from_secs(5),ready.notified()).await.unwrap();
+    let token=handle.cancellation();
+    let err=handle.cancel_and_wait().await.unwrap_err();
+    assert_eq!(err.domain().unwrap().code,"CNC_ABORTED");
+    assert!(token.check().is_err());
+    assert_eq!(parent.plugin_state("settle").get::<bool>("drained").as_deref(),Some(&true));
+    parent.check_cancelled().unwrap();
+    let value=step(|n:u8|n).start(&parent,5);
+    let ok=value.cancellation();
+    assert_eq!(value.await.unwrap(),5);
+    ok.check().unwrap();
+}
+
+#[cfg(feature="tokio")]
+#[tokio::test]
+async fn a_supervised_child_preserves_outer_pipeline_finally_when_waiter_is_dropped(){
+    let started=Arc::new(tokio::sync::Notify::new());
+    let enter=started.clone();
+    let done=Arc::new(tokio::sync::Notify::new());
+    let signal=done.clone();
+    let batch=concurrent(async_step(move|cancel:Cancellation|{
+        let enter=enter.clone();
+        async move{
+            enter.notify_one();
+            cancel.cancelled().await;
+            Ok::<_,()>(())
+        }
+    })).split(|g,_:()|g.job(g.signal())).join(|v|v);
+    let nested=pipe(batch.with_plugin(plugin().named("x").on_finally(||{})).without_plugin("x"));
+    let flow=pipe(step(|()|()).as_async()).then(nested)
+        .with_plugin(plugin().on_finally(move||signal.notify_one()));
+    let mut task=flow(());
+    tokio::select!{
+        _=started.notified()=>{},
+        _=&mut task=>panic!("batch unexpectedly returned"),
+    }
+    drop(task);
+    tokio::time::timeout(Duration::from_secs(5),done.notified()).await.unwrap();
+}

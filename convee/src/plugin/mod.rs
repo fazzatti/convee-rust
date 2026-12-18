@@ -63,6 +63,7 @@ impl<D: Unit, P: Attach<D>> Unit for Decorated<D, P> {
     fn identity(&self) -> String {
         self.0.identity()
     }
+    fn supervises(&self)->bool{self.0.supervises()}
     fn registrations(&self, out: &mut Vec<PluginInfo>) {
         self.0.registrations(out);
         out.push(self.1.info());

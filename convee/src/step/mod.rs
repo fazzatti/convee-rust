@@ -107,6 +107,8 @@ pub trait Unit: Clone + State {
     }
     #[doc(hidden)]
     fn registrations(&self, _out: &mut Vec<PluginInfo>) {}
+    /// Whether enclosing execution should supervise the whole lifecycle.
+    fn supervises(&self)->bool{false}
 }
 
 /// Definition that owns no outer plugin registrations. Used for typed removal.
@@ -201,6 +203,14 @@ impl<D: Unit> Step<D> {
         D::Mode::drive(self.definition.plan().execute(ctx.clone(), input))
     }
 
+    /// Start a supervised execution now. The returned handle owns a private
+    /// cancellation signal and can be awaited to drain outstanding work.
+    pub fn start<S:State>(&self,ctx:&Context<S>,input:D::Input)->crate::Running<D::Output,D::Error>
+    where D:Process<S>{
+        let plan=self.definition.plan();
+        crate::runtime::start(ctx.clone(),move|c|plan.execute(c,input))
+    }
+
     /// Run on the context's executor and drain finalizers if the caller drops its future.
     /// A missing or stopped runtime returns an RT_EXECUTOR failure.
     pub fn supervised<S: State>(
@@ -251,6 +261,7 @@ impl<D: Unit> Unit for AsAsync<D>{
     fn id(&self)->Arc<str>{self.0.id()}
     fn identity(&self)->String{self.0.identity()}
     fn registrations(&self, out:&mut Vec<PluginInfo>){self.0.registrations(out)}
+    fn supervises(&self)->bool{self.0.supervises()}
 }
 impl<D: Process<S>, S:State> Process<S> for AsAsync<D>{
     fn plan(&self)->Plan<Self::Input,Self::Output,Self::BodyError,S,Self::Gates>{

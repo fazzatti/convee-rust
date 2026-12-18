@@ -388,6 +388,7 @@ impl<G: Groups<K>, K: 'static, M: Resolution<B>, I: Data, B: Shape, O: Data> Uni
     fn id(&self) -> Arc<str> {
         self.definition.partition.builder.config.name.clone()
     }
+    fn supervises(&self)->bool{self.definition.partition.builder.config.supervised}
     fn identity(&self) -> String {
         self.definition
             .partition
@@ -415,7 +416,7 @@ where
                 def.invoke(input, ctx, generation).await
             },
         );
-        p.supervised = self.definition.partition.builder.config.supervised;
+        p.supervised=self.supervises();
         p
     }
 }

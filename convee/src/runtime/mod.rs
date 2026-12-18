@@ -168,26 +168,64 @@ impl Drop for CancelOnDrop {
     }
 }
 
-pub(crate) async fn supervise<S: State, T: Send + 'static, E: Domain>(
+/// A supervised invocation that has already been submitted to an executor.
+/// Await it to observe the final result after cleanup. Drop requests cooperative
+/// cancellation, while the runtime continues to drain pending lifecycle hooks.
+#[must_use = "await the run for its result or explicitly cancel and drain it"]
+pub struct Running<T,E> {
+    signal:Cancellation,
+    result:BoxFuture<'static,Outcome<T,E>>,
+}
+
+impl<T,E> Running<T,E> {
+    /// Request cancellation without blocking. This never cancels the parent.
+    /// Plain step bodies must check the signal if they want to stop early.
+    pub fn cancel(&self){self.signal.cancel()}
+
+    /// A linked signal that other operations can also observe.
+    pub fn cancellation(&self)->Cancellation{self.signal.clone()}
+
+    /// Request cancellation and drain this invocation, including all finalizers.
+    pub async fn cancel_and_wait(self)->Outcome<T,E>{
+        self.cancel();
+        self.await
+    }
+}
+
+impl<T,E> Future for Running<T,E>{
+    type Output=Outcome<T,E>;
+    fn poll(mut self:std::pin::Pin<&mut Self>,cx:&mut std::task::Context<'_>)->std::task::Poll<Self::Output>{
+        self.result.as_mut().poll(cx)
+    }
+}
+
+pub(crate) fn start<S:State,T:Send+'static,E:Domain>(
     mut ctx: Context<S>,
     operation: impl FnOnce(Context<S>) -> BoxFuture<'static, Outcome<T, E>> + Send + 'static,
+)->Running<T,E>{
+    let frame=ctx.frame.clone();
+    ctx.supervised=true;
+    ctx.cancel=ctx.cancel.child();
+    let signal=ctx.cancel.clone();
+    let mut guard=CancelOnDrop(Some(signal.clone()));
+    let (tx,rx)=oneshot::channel();
+    let spawned=ctx.runtime().and_then(|rt|rt.spawn(async move{
+        let value=operation(ctx).await;
+        let _=tx.send(value);
+    }.boxed()));
+    let result=async move{
+        let failure=|e|ConveeError::fault(Diagnostic::new("RT_EXECUTOR",e,frame.clone()));
+        spawned.map_err(failure)?;
+        let result=rx.await.map_err(|_|failure(RuntimeError::Shutdown))?;
+        guard.0=None;
+        result
+    }.boxed();
+    Running{signal,result}
+}
+
+pub(crate) async fn supervise<S: State, T: Send + 'static, E: Domain>(
+    ctx: Context<S>,
+    operation: impl FnOnce(Context<S>) -> BoxFuture<'static, Outcome<T, E>> + Send + 'static,
 ) -> Outcome<T, E> {
-    let frame = ctx.frame.clone();
-    let failure = |e| ConveeError::fault(Diagnostic::new("RT_EXECUTOR", e, frame.clone()));
-    let rt = ctx.runtime().map_err(failure)?;
-    ctx.supervised = true;
-    ctx.cancel = ctx.cancel.child();
-    let mut guard = CancelOnDrop(Some(ctx.cancel.clone()));
-    let (tx, rx) = oneshot::channel();
-    rt.spawn(
-        async move {
-            let value = operation(ctx).await;
-            let _ = tx.send(value);
-        }
-        .boxed(),
-    )
-    .map_err(failure)?;
-    let result = rx.await.map_err(|_| failure(RuntimeError::Shutdown))?;
-    guard.0 = None;
-    result
+    start(ctx,operation).await
 }

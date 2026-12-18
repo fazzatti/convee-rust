@@ -50,6 +50,10 @@ async fn lifecycle_transitions_on_one_signature(){
         if i==8{
             p.add_input("bad".into(),|_,_|async move{panic!("input")});
         }
+        p.add_finally("observable".into(),|ctx|async move{
+            ctx.local().set("closed",true);
+            Ok(())
+        });
         if i==9{
             p.add_finally("bad".into(),|c|async move{Err(c.failure("cleanup"))});
         }
@@ -60,7 +64,9 @@ async fn lifecycle_transitions_on_one_signature(){
         if i==11{
             p.add_finally("unexpected".into(),|_|async {panic!("finalizer failed")});
         }
-        let result=p.execute(ctx,i).await;
+        let result=p.execute(ctx.clone(),i).await;
+        assert_eq!(ctx.local().get::<bool>("closed"),None);
+        assert_eq!(ctx.plugin_state("observable").get::<bool>("closed").is_some(),i!=7);
         match i{
             0=>assert_eq!(result.unwrap(),0),
             1=>assert_eq!(result.unwrap(),9),

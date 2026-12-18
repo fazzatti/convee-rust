@@ -124,6 +124,7 @@ pub(crate) fn expand(attr: Tokens, item: ItemFn) -> syn::Result<Tokens> {
             type Error=<#seq as ::convee::pipe::Chain>::Error;
             type Mode=<#seq as ::convee::pipe::Chain>::Mode;
             fn id(&self)->::std::sync::Arc<str>{stringify!(#name).into()}
+            fn supervises(&self)->bool{false #(||::convee::Unit::supervises(self.#slots.definition()))*}
             fn identity(&self)->String{::std::any::type_name::<#name>().to_owned()}
         }
         impl #generics ::convee::step::Base for #fields where #seq: ::convee::pipe::Chain {}
