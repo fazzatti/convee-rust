@@ -261,3 +261,21 @@ async fn failure_to_schedule_idle_timer_closes_the_generation(){
     assert_eq!(owner.ready_with(&ctx).await.unwrap_err().code,"WRK_CLEANUP");
     assert_eq!(owner.status().phase,convee::ownership::Phase::Closed);
 }
+
+#[tokio::test]
+async fn failed_replacements_consume_budget_before_the_next_job(){
+    let starts=Arc::new(AtomicUsize::new(0));
+    let c=starts.clone();
+    let def=worker_with(move ||{
+        if c.fetch_add(1,Ordering::SeqCst)==1{return Err("temporary setup failure")}
+        Ok(|n:i32,_:&Context|{
+            assert_ne!(n,0);
+            Ok::<_,()>(n)
+        })
+    }).max_restarts(2);
+    let unit=parallel(def).collect().split(|w,_:()|[w.job(0),w.job(9)]).join(|v|v);
+    let [crash,next]=unit(()).await.unwrap();
+    assert_eq!(crash.unwrap_err().error.domain().unwrap().code(),"WRK_CRASH");
+    assert_eq!(next.unwrap(),9);
+    assert_eq!(starts.load(Ordering::SeqCst),3);
+}

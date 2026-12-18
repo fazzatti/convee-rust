@@ -51,3 +51,16 @@ async fn two_releases_drain_all_waiters_and_terminal_wins(){
     assert_eq!((close,dispose),(Ok(()),Ok(())));
     assert_eq!(p.status().phase,Phase::Closed);
 }
+
+#[cfg(feature="tokio")]
+#[tokio::test(start_paused=true)]
+async fn expired_deadline_does_not_retain_or_revive_the_owner(){
+    let p=Pool::new(||Dummy(false),1,Some(Policy::default().idle_timeout(Duration::from_secs(1))));
+    let lease=p.enter(crate::runtime::current()).unwrap();
+    let weak=Arc::downgrade(&p);
+    lease.finish().unwrap();
+    drop(p);
+    tokio::time::advance(Duration::from_secs(2)).await;
+    tokio::task::yield_now().await;
+    assert!(weak.upgrade().is_none());
+}

@@ -6,6 +6,24 @@ concurrency:
   group: sdk-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  format:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        directory: [convee/src, convee/tests, convee-macros/src]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          cargo fmt --all
+          python3 - <<'PY'
+          import pathlib
+          for path in sorted(pathlib.Path('${{ matrix.directory }}').rglob('*.rs')):
+              print('FORMATTED',path)
+              print(path.read_text(),end='')
+              print('END_FORMATTED')
+          PY
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -14,6 +32,7 @@ jobs:
         with:
           persist-credentials: false
       - run: rustc --version && cargo --version
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
       - run: cargo check -p convee --no-default-features
       - run: cargo test --workspace --all-features
   proofs:
@@ -36,6 +55,11 @@ jobs:
       - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df
         with:
           tool: cargo-llvm-cov@0.9.4
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          workspaces: ". -> target/llvm-cov-target"
+          key: coverage
+          cache-on-failure: true
       - run: rustup component add llvm-tools-preview
       - run: cargo llvm-cov --workspace --all-features --no-report
       - run: cargo llvm-cov report --show-missing-lines --fail-under-lines 100 --fail-uncovered-lines 0 --fail-uncovered-functions 0
@@ -55,6 +79,12 @@ jobs:
               lines = path.read_text().splitlines()
               for n,col in missed.items():
                   print(f'{n}:{col} {lines[n-1]}')
+          print('Missed function hits')
+          for f in data['functions']:
+              path=pathlib.Path(f['filenames'][0])
+              missing=[(a,b,c,d) for a,b,c,d,count,_,_,kind in f['regions'] if kind==0 and count==0]
+              if missing and 'tests' not in path.parts and not path.name.endswith('tests.rs') and path.is_relative_to(pathlib.Path.cwd()):
+                  print(path.name,f['regions'][0][0],missing)
           print('Zero-hit segments')
           for file in data['files']:
               path=pathlib.Path(file['filename'])
@@ -70,6 +100,6 @@ jobs:
                       key=(path,a,b,c,d)
                       regions[key]=regions.get(key,0)+count
           for (path,a,b,c,d),count in sorted(regions.items()):
-              if count==0 and path.is_relative_to(pathlib.Path.cwd()):
+              if count==0 and 'tests' not in path.parts and path.is_relative_to(pathlib.Path.cwd()):
                   print(path.relative_to(pathlib.Path.cwd()),a,b,c,d,path.read_text().splitlines()[a-1][b-1:b+70])
           PY
