@@ -78,6 +78,13 @@ pub enum RuntimeError {
 pub trait Runtime: State {
     /// Take ownership of the operation or reject it before polling.
     fn spawn(&self,task:Task)->Result<(),RuntimeError>;
+    /// Drive a worker-local operation on the calling dedicated thread.
+    /// Adapters that require a thread-local runtime can enter it here.
+    #[cfg(feature="parallel")]
+    fn block_on(&self,task:Task){
+        futures::executor::block_on(task)
+    }
+
     /// Return a future ready after the full duration.
     fn sleep(&self,duration:Duration)->Task;
 }
@@ -94,6 +101,9 @@ impl Runtime for Tokio {
         drop(self.0.spawn(task));
         Ok(())
     }
+    #[cfg(feature="parallel")]
+    fn block_on(&self,task:Task){self.0.block_on(task)}
+
     fn sleep(&self,duration:Duration)->Task{
         let _guard=self.0.enter();
         tokio::time::sleep(duration).boxed()

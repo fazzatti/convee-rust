@@ -1,0 +1,213 @@
+use super::{Native,threads::Threads};
+use crate::{
+    Async,Capture,Context,ConveeError,Data,Domain,Outcome,Plan,Process,State,Step,Unit,
+    batch::{GroupSpec,Groups,Handle,Job,Launch,Registry,Split,Target},
+    plugin::{Attach,Decorated},
+};
+use futures::future::BoxFuture;
+use std::{marker::PhantomData,sync::Arc,time::Duration};
+
+/// Errors crossing the native thread boundary preserve typed Rust failures.
+#[derive(Debug)]
+pub enum WorkerError<E> {
+    /// An ordinary child error. These do not retire worker state.
+    Task(ConveeError<E>),
+    /// Failure creating the worker or its local resources.
+    Startup(Arc<str>),
+    /// Worker setup exceeded its deadline.
+    StartupTimeout,
+    /// The remote operation exceeded its execution deadline and was drained.
+    Timeout,
+    /// A panic or lost thread makes reuse unsafe.
+    Crash,
+    /// Permanent closure, a failed initial startup or exhausted restart allowance.
+    Unavailable,
+    /// No adapter is available for native worker execution.
+    Runtime,
+}
+
+impl<E> WorkerError<E>{
+    /// Stable code for handling infrastructure errors.
+    pub fn code(&self)->&'static str{
+        match self{
+            Self::Task(_)=>"WRK_TASK",
+            Self::Startup(_)=>"WRK_STARTUP",
+            Self::StartupTimeout=>"WRK_STARTUP_TIMEOUT",
+            Self::Timeout=>"WRK_TIMEOUT",
+            Self::Crash=>"WRK_CRASH",
+            Self::Unavailable=>"WRK_UNAVAILABLE",
+            Self::Runtime=>"RT_EXECUTOR",
+        }
+    }
+}
+
+#[derive(Clone)]
+pub(super) struct Config{
+    pub name:Arc<str>,
+    pub count:usize,
+    pub timeout:Duration,
+    pub startup:Duration,
+    pub restarts:usize,
+}
+
+/// Local execution loop, constructed on the dedicated thread. A handler
+/// may retain non-Send state that never leaves its thread.
+pub(super) type Handler<I,O,E,X>=Box<dyn FnMut(I,Context<X>,Arc<dyn crate::Runtime>)->Outcome<O,E>>;
+pub(super) type Factory<I,O,E,X>=Arc<dyn Fn()->Result<Handler<I,O,E,X>,Arc<str>>+Send+Sync>;
+
+/// One worker group with a single typed task. Importing or cloning a definition starts no threads.
+pub struct Worker<I:Data,O:Data,E:Domain,X:Data+Default=(),D:Unit=Remote<I,O,E,X>>{
+    config:Config,
+    factory:Factory<I,O,E,X>,
+    wrap:Arc<dyn Fn(Step<Remote<I,O,E,X>>)->Step<D>+Send+Sync>,
+    pool:Option<Arc<Threads<I,O,E,X>>>,
+}
+
+impl<I:Data,O:Data,E:Domain,X:Data+Default,D:Unit> Clone for Worker<I,O,E,X,D>{
+    fn clone(&self)->Self{
+        Self{config:self.config.clone(),factory:self.factory.clone(),wrap:self.wrap.clone(),pool:self.pool.clone()}
+    }
+}
+
+fn build<I:Data,O:Data,E:Domain,X:Data+Default>(factory:Factory<I,O,E,X>,name:Arc<str>)->Worker<I,O,E,X>{
+    Worker{
+        factory,config:Config{name,count:1,timeout:Duration::from_secs(30),startup:Duration::from_secs(10),restarts:2},
+        wrap:Arc::new(std::convert::identity),pool:None,
+    }
+}
+
+/// Run a step or pipeline with a fresh empty context for each job.
+pub fn worker<D:Process<()>>(step:Step<D>)->Worker<D::Input,D::Output,D::Error>{
+    worker_in::<(),D>(step)
+}
+
+/// Run a step or pipeline with a typed worker-local context. Use
+/// `job.with_context(seed, capture)` to supply individual seeds.
+pub fn worker_in<X:Data+Default,D:Process<X>>(step:Step<D>)->Worker<D::Input,D::Output,D::Error,X>{
+    let name=step.id();
+    build(Arc::new(move||{
+        let body=step.clone();
+        Ok(Box::new(move |input,ctx,rt|{
+            let future=body.definition.plan().execute(ctx,input);
+            let (tx,rx)=std::sync::mpsc::sync_channel(1);
+            rt.block_on(Box::pin(async move {let _=tx.send(future.await);}));
+            rx.recv().expect("worker adapter did not complete its task")
+        }))
+    }),name)
+}
+
+/// Create one stateful function per thread. The factory is shared but its
+/// return value stays on the worker. Use a fallible factory to report setup errors.
+pub fn worker_with<I:Data,O:Data,E:Domain,X:Data+Default,F,H:Domain>(
+    init:impl Fn()->Result<F,H>+State,
+)->Worker<I,O,E,X>
+where F:FnMut(I,&Context<X>)->Result<O,E>+'static{
+    build(Arc::new(move||{
+        let mut run=init().map_err(|e|Arc::<str>::from(format!("{e:?}")))?;
+        Ok(Box::new(move |i,ctx,_|{
+            run(i,&ctx).map_err(|e|ConveeError::application(e,ctx.frame))
+        }))
+    }),format!("worker-{}",crate::context::unique()).into())
+}
+
+impl<I:Data,O:Data,E:Domain,X:Data+Default,D:Unit<Input=I,Output=O,Mode=Async>> Worker<I,O,E,X,D>{
+    /// Set the number of independent slots available to this group.
+    pub fn count(mut self,n:usize)->Self{self.config.count=n;self}
+    /// Set the group name used in diagnostics and caller hook frames.
+    pub fn named(mut self,name:impl Into<Arc<str>>)->Self{self.config.name=name.into();self}
+    /// Set the deadline from dispatch through remote cleanup, excluding the queue and caller hooks.
+    pub fn timeout(mut self,d:Duration)->Self{self.config.timeout=d;self}
+    /// Set the deadline for an individual thread's initialization.
+    pub fn startup_timeout(mut self,d:Duration)->Self{self.config.startup=d;self}
+    /// Permit this many replacement starts after a crash or timeout in this generation.
+    pub fn max_restarts(mut self,n:usize)->Self{self.config.restarts=n;self}
+
+    /// Wrap individual jobs in caller-side hooks. The worker's own steps and plugins stay unchanged.
+    pub fn with_plugin<P:Attach<D,Mode=Async>>(&self,plugin:P)->Worker<I,O,E,X,Decorated<D,P>>{
+        let wrap=self.wrap.clone();
+        Worker{
+            factory:self.factory.clone(),config:self.config.clone(),pool:None,
+            wrap:Arc::new(move |raw|wrap(raw).with_plugin(plugin.clone())),
+        }
+    }
+}
+
+#[doc(hidden)]
+pub struct Remote<I:Data,O:Data,E:Domain,X:Data+Default>{
+    threads:Arc<Threads<I,O,E,X>>,
+    seed:X,
+    capture:Capture,
+    name:Arc<str>,
+    marker:PhantomData<fn(I)->(O,E)>,
+}
+
+impl<I:Data,O:Data,E:Domain,X:Data+Default> Clone for Remote<I,O,E,X>{
+    fn clone(&self)->Self{
+        Self{threads:self.threads.clone(),seed:self.seed.clone(),capture:self.capture,name:self.name.clone(),marker:PhantomData}
+    }
+}
+
+impl<I:Data,O:Data,E:Domain,X:Data+Default> Unit for Remote<I,O,E,X>{
+    type Input=I;
+    type Output=O;
+    type Error=WorkerError<E>;
+    type Mode=Async;
+    fn id(&self)->Arc<str>{self.name.clone()}
+}
+impl<I:Data,O:Data,E:Domain,X:Data+Default,S:State> Process<S> for Remote<I,O,E,X>{
+    fn plan(&self)->Plan<I,O,WorkerError<E>,S>{
+        let remote=self.clone();
+        Plan::domain(self.id(),move |i,c:Context<S>|async move{
+            let rt=c.runtime().map_err(|_|WorkerError::Runtime)?;
+            let ctx=Context::with_capture(remote.seed,remote.capture)
+                .with_shared_runtime(rt.clone()).with_cancellation(c.cancellation().child());
+            remote.threads.call(i,ctx,rt).await
+        })
+    }
+}
+
+impl<I:Data,O:Data,E:Domain,X:Data+Default,D:Unit> Target for Worker<I,O,E,X,D>{
+    type Input=I;
+    type Output=O;
+    type Error=D::Error;
+    type Seed=X;
+}
+
+impl<I:Data,O:Data,E:Domain,X:Data+Default,D:Unit> Job<Worker<I,O,E,X,D>>{
+    /// Assign seed and retention policy for the fresh inner run. State and
+    /// history never implicitly merge into the parent context.
+    pub fn with_context(mut self,seed:X,capture:Capture)->Self{
+        self.seed=seed;
+        self.capture=capture;
+        self
+    }
+}
+
+impl<I:Data,O:Data,E:Domain,X:Data+Default,D:Process<S,Input=I,Output=O,Mode=Async>,S:State> Launch<S> for Worker<I,O,E,X,D>{
+    fn launch(&self,ctx:Context<S>,input:I,seed:X,capture:Capture)->BoxFuture<'static,Outcome<O,D::Error>>{
+        let remote=Remote{
+            threads:self.pool.clone().expect("registered group"),seed,capture,
+            name:format!("@worker/{}",self.config.name).into(),marker:PhantomData,
+        };
+        (self.wrap)(Step::new(remote)).definition.plan().execute(ctx,input)
+    }
+}
+
+impl<I:Data,O:Data,E:Domain,X:Data+Default,D:Unit<Input=I,Output=O,Mode=Async>> Groups<Native> for Worker<I,O,E,X,D>{
+    type Handles=Handle<Self>;
+    fn register(&self,reg:&mut Registry){
+        let mut config=self.config.clone();
+        if config.startup.is_zero()||config.timeout.is_zero()||config.count>1024{config.count=0}
+        let count=config.count;
+        let threads=Arc::new(Threads::new(config,self.factory.clone()));
+        let mut target=self.clone();
+        target.pool=Some(threads.clone());
+        let check=threads.clone();
+        reg.groups.push(GroupSpec{
+            name:self.config.name.clone(),limit:count,
+            target:Arc::new(target),available:Arc::new(move ||check.available()),
+            control:Some(threads),
+        });
+    }
+    fn handles(&self,scope:&mut Split)->Self::Handles{scope.handle()}
+}

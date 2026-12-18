@@ -15,6 +15,8 @@ pub struct Plan<I,O,E,S> {
     pub(crate) inputs: Vec<Transform<I,S>>,
     pub(crate) outputs: Vec<Transform<O,S>>,
     pub(crate) finally: Vec<Finalizer<S>>,
+    enter:Option<Box<dyn FnOnce(&Context<S>)+Send>>,
+    release:Option<Finalizer<S>>,
     pub(crate) supervised:bool,
     pub(crate) invalid:Option<Arc<str>>,
     pub(crate) body: Body<I,O,E,S>,
@@ -46,7 +48,7 @@ impl<I:Data,O:Data,E:Domain,S:State> Plan<I,O,E,S> {
         id:impl Into<Arc<str>>, f:impl FnOnce(I,Context<S>)->F+Send+'static,
     ) -> Self {
         Self {
-            supervised:false,invalid:None,inputs:vec![],outputs:vec![],finally:vec![],id:id.into(),
+            enter:None,release:None,supervised:false,invalid:None,inputs:vec![],outputs:vec![],finally:vec![],id:id.into(),
             body:Box::new(move |v,ctx| async move {
                 let task=async { f(v,ctx.clone()).await };
                 let result=guarded(&ctx, task).await.map_err(ConveeError::fault)?;
@@ -63,9 +65,9 @@ impl<I:Data,O:Data,E:Domain,S:State> Plan<I,O,E,S> {
     pub fn recover<N:Domain>(
         self,id:Arc<str>, hook: Hook<(ConveeError<E>,Arc<I>),Outcome<O,N>,S>,
     ) -> Plan<I,O,N,S> {
-        let Plan {supervised,invalid,inputs,outputs,finally,body,id:step}=self;
+        let Plan {enter,release,supervised,invalid,inputs,outputs,finally,body,id:step}=self;
         Plan {
-            supervised,invalid,inputs,outputs,finally,id:step,
+            enter,release,supervised,invalid,inputs,outputs,finally,id:step,
             body:Box::new(move |v,ctx| async move {
                 let input=ctx.current_input::<I>();
                 let result=body(v,ctx.clone()).await;
@@ -104,6 +106,28 @@ impl<I:Data,O:Data,E:Domain,S:State> Plan<I,O,E,S> {
         self.finally.push((id,Box::new(move |(),c|hook(c).boxed())));
     }
 
+    pub(crate) fn leased<R:crate::ownership::Resource,F>(
+        id:impl Into<Arc<str>>,pool:Arc<crate::ownership::Pool<R>>,
+        f:impl FnOnce(I,Context<S>,Result<Arc<R>,crate::ownership::OwnerError>)->F+Send+'static,
+    )->Self where F:Future<Output=Result<O,E>>+Send+'static {
+        use crate::{context::lock,ownership::{Lease,OwnerError}};
+        let lease=Arc::new(std::sync::Mutex::new(None::<Result<Lease<R>,OwnerError>>));
+        let (entry,exit)=(lease.clone(),lease.clone());
+        let mut p=Self::domain(id,move |i,c|{
+            let resource=lock(&lease).as_ref().expect("admission checked").as_ref()
+                .map(Lease::resource).map_err(Clone::clone);
+            f(i,c,resource)
+        });
+        p.enter=Some(Box::new(move |ctx|*lock(&entry)=Some(pool.enter(ctx.runtime().ok()))));
+        p.release=Some(("@release".into(),Box::new(move |(),ctx|async move{
+            if let Some(Ok(ticket))=lock(&exit).take(){
+                ticket.finish().map_err(|e|Diagnostic::new("RT_RELEASE",e,ctx.frame))?;
+            }
+            Ok(())
+        }.boxed())));
+        p
+    }
+
     /// Request an independent task to drain this entire lifecycle on caller cancellation.
     pub fn supervised(mut self)->Self{
         self.supervised=true;
@@ -123,6 +147,7 @@ impl<I:Data,O:Data,E:Domain,S:State> Plan<I,O,E,S> {
             if let Some(id)=self.invalid {
                 return Err(ConveeError::fault(Diagnostic::new("PIP_DUPLICATE",id,ctx.frame)));
             }
+            if let Some(enter)=self.enter{enter(&ctx)}
             let mut result=async {
                 let input=transform(&ctx,Phase::Input,input,self.inputs).await?;
                 let output=(self.body)(input,ctx.clone()).await?;
@@ -135,7 +160,7 @@ impl<I:Data,O:Data,E:Domain,S:State> Plan<I,O,E,S> {
                 ctx.record_error(e.to_string());
             }
             let mut failures=vec![];
-            for (id,hook) in self.finally {
+            for (id,hook) in self.finally.into_iter().chain(self.release) {
                 let frame=ctx.hook(&id,Phase::Finally);
                 let task=async { hook((),frame.clone()).await };
                 if let Err(error)=guarded(&frame,task).await.and_then(|r|r) {

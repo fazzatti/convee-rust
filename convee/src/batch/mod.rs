@@ -1,5 +1,6 @@
 //! Typed split and join operations shared by concurrent and parallel steps.
 
+use crate::ownership::{Pool,OwnerError,Resource};
 use crate::{Cancellation,Context,Data,Plan,Process,State,Step,Unit,context::unique};
 use futures::{FutureExt,future::{self,BoxFuture,Either}};
 use std::{any::Any,marker::PhantomData,sync::Arc,time::Duration};
@@ -41,6 +42,8 @@ impl Engine{
 
 #[derive(Clone)]
 pub(crate) struct GroupSpec {
+    #[cfg(feature="parallel")]
+    pub control:Option<Arc<dyn crate::parallel::Control>>,
     pub name:Arc<str>,
     pub limit:usize,
     pub target:Arc<dyn Any+Send+Sync>,
@@ -189,11 +192,24 @@ impl<G:Groups<K>,K,M> Builder<G,K,M>{
     }
 }
 
-struct Generation{
-    groups:Arc<[GroupSpec]>,
+pub(crate) struct Generation{
+    pub(crate) groups:Arc<[GroupSpec]>,
     scheduler:Arc<Scheduler>,
 }
 
+impl Resource for Generation {
+    fn release(&self)->Result<(),OwnerError>{
+        #[cfg(feature="parallel")]
+        {
+            let mut failure=None;
+            for control in self.groups.iter().filter_map(|g|g.control.as_ref()){
+                if let Err(e)=control.release(){failure=Some(e)}
+            }
+            if let Some(e)=failure{return Err(e)}
+        }
+        Ok(())
+    }
+}
 impl Generation{
     fn create<K,G:Groups<K>>(groups:&G,c:&Config)->Self{
         let mut registry=Registry{groups:vec![]};
@@ -204,12 +220,15 @@ impl Generation{
 }
 
 /// A split-and-join definition. Its direct return type is always asynchronous.
-pub struct Operation<G:Groups<K>,K,M:Resolution<B>,I,B:Shape,O>(Arc<Definition<G,K,M,I,B,O>>);
+pub struct Operation<G: Groups<K>,K,M:Resolution<B>,I,B:Shape,O>{
+    definition:Arc<Definition<G,K,M,I,B,O>>,
+    pub(crate) pool:Arc<Pool<Generation>>,
+}
 
 struct Definition<G:Groups<K>,K,M:Resolution<B>,I,B:Shape,O>{
     partition:Partition<G,K,M,I,B>,
     join:Arc<dyn Fn(M::Joined)->BoxFuture<'static,Result<O,BatchError>>+Send+Sync>,
-    shared:Option<Arc<Generation>>,
+
 }
 
 impl<G:Groups<K>,K:'static,M:Resolution<B>,I:Data,B:Shape> Partition<G,K,M,I,B>{
@@ -225,39 +244,44 @@ impl<G:Groups<K>,K:'static,M:Resolution<B>,I:Data,B:Shape> Partition<G,K,M,I,B>{
     pub fn join_async<O:Data,F>(self,f:impl Fn(M::Joined)->F+State)->Step<Operation<G,K,M,I,B,O>>
     where F:Future<Output=Result<O,BatchError>>+Send+'static{
         let c=&self.builder.config;
-        let shared=(c.capacity==CapacityScope::Shared).then(||Arc::new(Generation::create(&self.builder.groups,c)));
-        Step::new(Operation(Arc::new(Definition{partition:self,join:Arc::new(move |v|f(v).boxed()),shared})))
+        let policy=(c.capacity==CapacityScope::Shared).then(crate::ownership::Policy::default);
+        let config=c.clone();
+        let groups=self.builder.groups.clone();
+        let pool=Pool::new(move ||Generation::create(&groups,&config),usize::MAX,policy);
+        Step::new(Operation{definition:Arc::new(Definition{partition:self,join:Arc::new(move |v|f(v).boxed())}),pool})
     }
 }
 
 impl<G:Groups<K>,K,M:Resolution<B>,I:Data,B:Shape,O:Data> Clone for Operation<G,K,M,I,B,O>{
-    fn clone(&self)->Self{Self(self.0.clone())}
+    fn clone(&self)->Self{Self{definition:self.definition.clone(),pool:self.pool.clone()}}
 }
 impl<G:Groups<K>,K:'static,M:Resolution<B>,I:Data,B:Shape,O:Data> Unit for Operation<G,K,M,I,B,O>{
     type Input=I;
     type Output=O;
     type Error=BatchError;
     type Mode=crate::Async;
-    fn id(&self)->Arc<str>{self.0.partition.builder.config.name.clone()}
-    fn identity(&self)->String{self.0.partition.builder.config.identity.to_string()}
+    fn id(&self)->Arc<str>{self.definition.partition.builder.config.name.clone()}
+    fn identity(&self)->String{self.definition.partition.builder.config.identity.to_string()}
 }
 
 impl<G:Groups<K>,K:'static,M:Resolution<B>,I:Data,B:Shape,O:Data,S:State> Process<S> for Operation<G,K,M,I,B,O>
 where B:Run<S>{
     fn plan(&self)->Plan<I,O,BatchError,S>{
-        let def=self.0.clone();
-        let mut p=Plan::domain(self.id(),move |input,ctx|def.invoke(input,ctx));
-        p.supervised=self.0.partition.builder.config.supervised;
+        let def=self.definition.clone();
+        let mut p=Plan::leased(self.id(),self.pool.clone(),move |input,ctx,permit|async move{
+            let generation=permit.map_err(|e|BatchError::new("WRK_CLOSED",format!("{e:?}")))?;
+            def.invoke(input,ctx,generation).await
+        });
+        p.supervised=self.definition.partition.builder.config.supervised;
         p
     }
 }
 
 impl<G:Groups<K>,K:'static,M:Resolution<B>,I:Data,B:Shape,O:Data> Definition<G,K,M,I,B,O>{
-    async fn invoke<S:State>(self:Arc<Self>,input:I,mut ctx:Context<S>)->Result<O,BatchError>
+    async fn invoke<S:State>(self:Arc<Self>,input:I,mut ctx:Context<S>,generation:Arc<Generation>)->Result<O,BatchError>
     where B:Run<S>{
         let c=&self.partition.builder.config;
         let timeout=ctx.timeout.take().or(c.timeout);
-        let generation=self.shared.clone().unwrap_or_else(||Arc::new(Generation::create(&self.partition.builder.groups,c)));
         if c.global==0||c.pending==0||generation.groups.iter().any(|g|g.limit==0)||timeout.is_some_and(|d|d.is_zero()){
             return Err(BatchError::new(c.engine.code("CNC_CONFIG","WRK_CONFIG"),"limits and deadlines must be positive"));
         }
@@ -298,5 +322,16 @@ impl<G:Groups<K>,K:'static,M:Resolution<B>,I:Data,B:Shape,O:Data> Definition<G,K
         let r=jobs.dispatch(&mut dispatch).await;
         check()?;
         (self.join)(M::resolve(c.engine,r)?).await
+    }
+}
+
+#[cfg(feature="parallel")]
+impl<G,K,M,I,B,O> Operation<G,K,M,I,B,O>
+where G:Groups<K>,K:'static,M:Resolution<B>,I:Data,B:Shape,O:Data {
+    pub(crate) fn persistent(&mut self,policy:crate::ownership::Policy){
+        let builder=&self.definition.partition.builder;
+        let config=builder.config.clone();
+        let groups=builder.groups.clone();
+        self.pool=Pool::new(move||Generation::create(&groups,&config),usize::MAX,Some(policy));
     }
 }

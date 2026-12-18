@@ -10,6 +10,12 @@ pub mod error;
 pub mod pipe;
 pub mod plugin;
 pub mod runtime;
+pub mod ownership;
+#[cfg(feature="parallel")]
+pub mod parallel;
+#[cfg(feature="parallel")]
+pub use parallel::{parallel,worker,worker_in,worker_with,Worker,WorkerError};
+pub use ownership::Policy;
 pub mod step;
 
 pub use batch::{BatchError,CapacityScope,Failure,Job,Rejection,Settled};
@@ -26,5 +32,8 @@ pub use convee_macros::{step, pipe, plugin};
 
 /// Common constructors, traits and macro names.
 pub mod prelude {
+    pub use crate::Policy;
+    #[cfg(feature="parallel")]
+    pub use crate::{parallel,worker,worker_in,worker_with,WorkerError};
     pub use crate::{BatchError,CapacityScope,Job,Settled,concurrent,task,Cancellation, Runtime, Capture, Cause, Context, ConveeError, Either, Outcome, Phase, Recovery, RunContext, Step, async_step, chain, pipe, plugin, step, try_step};
 }

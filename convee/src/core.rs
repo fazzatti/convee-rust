@@ -1,5 +1,34 @@
 //! Pure decisions shared by executors and proof harnesses.
 
+/// Finite owner state machine. A dormant generation reopens on its next admission.
+#[derive(Debug,Clone,Copy,PartialEq,Eq)]
+pub enum Phase {
+    /// Accepting new invocations.
+    Open,
+    /// Waiting for admitted lifecycles to finish.
+    Closing,
+    /// The previous generation is retired and reuse is enabled.
+    Dormant,
+    /// Permanently retired.
+    Closed,
+}
+
+pub(crate) fn after_close(terminal:bool,reopen:bool,failed:bool)->Phase{
+    if terminal||!reopen||failed {Phase::Closed}else{Phase::Dormant}
+}
+
+pub(crate) fn accepts(phase:Phase,terminal:bool)->bool{
+    !terminal && matches!(phase,Phase::Open|Phase::Dormant)
+}
+
+pub(crate) fn may_retire(phase:Phase,active:usize,releasing:bool)->bool{
+    phase==Phase::Closing && active==0 && !releasing
+}
+
+pub(crate) fn may_restart(used:usize,limit:usize,initialized:bool,failed_cleanup:bool)->bool{
+    initialized && !failed_cleanup && used<limit
+}
+
 /// Admission is atomic and counts both queued and running work.
 pub(crate) fn fits(used: usize, incoming: usize, bound: usize) -> bool {
     used <= bound && incoming <= bound - used
@@ -33,6 +62,23 @@ pub(crate) fn ambiguous(parent:bool,previous:bool,same:bool)->bool{
 #[cfg(kani)]
 mod proofs {
     use super::*;
+
+    #[kani::proof]
+    fn ownership_and_recovery_safety(){
+        let (reopen,terminal,failed,active,taken,used,limit,initialized)=kani::any();
+        let phase=after_close(terminal,reopen,failed);
+        assert_eq!(accepts(phase,terminal),reopen&&!terminal&&!failed);
+        assert!(!accepts(Phase::Closing,terminal));
+        assert_eq!(accepts(Phase::Open,terminal),!terminal);
+        assert!(!may_retire(Phase::Open,active,taken));
+        assert_eq!(may_retire(Phase::Closing,active,taken),active==0&&!taken);
+        if may_restart(used,limit,initialized,failed){
+            assert!(used+1<=limit);
+            assert!(initialized&&!failed);
+        }else{
+            assert!(!initialized||failed||limit<=used);
+        }
+    }
 
     #[kani::proof]
     fn direct_child_routing() {

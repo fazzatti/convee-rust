@@ -45,6 +45,8 @@ impl<D:Unit> Groups<Local> for Task<D>{
     type Handles=Handle<Self>;
     fn register(&self,reg:&mut Registry){
         reg.groups.push(GroupSpec{
+            #[cfg(feature="parallel")]
+            control:None,
             name:self.name.clone().unwrap_or_else(||self.step.id()),limit:self.limit,
             target:Arc::new(self.clone()),available:Arc::new(||true),
         });
