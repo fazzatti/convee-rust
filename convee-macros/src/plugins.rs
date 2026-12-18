@@ -17,6 +17,7 @@ fn parse(attr: Tokens, item: Item) -> syn::Result<Hooks> {
             let marker = format_ident!("__Plugin_{}", name);
             let body = format_ident!("__plugin_body_{}", name);
             f.sig.ident = body.clone();
+            f.vis=syn::Visibility::Inherited;
             let def = quote! {
                 #f
                 #[derive(Clone,Copy)]
@@ -88,9 +89,25 @@ pub(crate) fn expand(attr: Tokens, item: Item) -> syn::Result<Tokens> {
     let mut recovery = quote!(__plan);
     let mut seen = std::collections::HashSet::new();
     let mut state = None;
+    let mut extra_params=std::collections::BTreeMap::new();
+    let mut requirements=Vec::new();
     for (kind, sig, method) in methods {
         if !seen.insert(kind.clone()) {
             return Err(Error::new_spanned(sig, "duplicate hook"));
+        }
+        for parameter in &sig.generics.params{
+            let syn::GenericParam::Type(t)=parameter else{
+                return Err(Error::new_spanned(parameter,"expected a state type parameter"));
+            };
+            let name=&t.ident;
+            let bounds=&t.bounds;
+            extra_params.insert(name.to_string(),quote!(#name));
+            if !bounds.is_empty(){
+                requirements.push(quote!(#name: #bounds));
+            }
+        }
+        if let Some(clause)=&sig.generics.where_clause{
+            requirements.extend(clause.predicates.iter().map(|p|quote!(#p)));
         }
         let mut args = vec![];
         let mut values = vec![];
@@ -99,7 +116,7 @@ pub(crate) fn expand(attr: Tokens, item: Item) -> syn::Result<Tokens> {
                 let t = payload(&p.ty);
                 if let Some(ctx) = params(&t, "Context") {
                     state = Some(ctx.into_iter().next().unwrap_or_else(|| parse_quote!(())));
-                    args.push(quote!(&__ctx));
+                    args.push(inject_context(&p.ty)?);
                 } else {
                     let x = if values.is_empty() {
                         quote!(__v)
@@ -205,6 +222,7 @@ pub(crate) fn expand(attr: Tokens, item: Item) -> syn::Result<Tokens> {
         Some(s) => (quote!(#s), quote!()),
         None => (quote!(__S), quote!(,__S: ::convee::State)),
     };
+    let extra_params=extra_params.into_values();
     let bound = quote!(__D: ::convee::Unit<#(#constraints),*>);
     Ok(quote! {
         #def
@@ -216,7 +234,9 @@ pub(crate) fn expand(attr: Tokens, item: Item) -> syn::Result<Tokens> {
                 ::convee::plugin::PluginInfo {id:#id.into(),phases:vec![#(#phases),*]}
             }
         }
-        impl<#bound #extra> ::convee::plugin::Install<__D,#state> for #ty {
+        impl<#bound #extra #(,#extra_params)*> ::convee::plugin::Install<__D,#state> for #ty
+        where #state: ::convee::State, #(#requirements,)*
+        {
             fn install(&self,mut __plan: ::convee::Plan<__D::Input,__D::Output,__D::BodyError,#state,__D::Gates>)->::convee::Plan<__D::Input,__D::Output,Self::BodyError,#state,Self::Gates>{
                 #(#callbacks)*
                 #recovery

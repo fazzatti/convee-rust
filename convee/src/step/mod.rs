@@ -143,7 +143,7 @@ pub struct Step<D: Unit> {
 
 enum Cache<D: Unit> {
     // Named definitions can share the same callable without global mutations.
-    Static(&'static OnceLock<Arc<Callable<D>>>),
+    Static(fn()->&'static OnceLock<Arc<Callable<D>>>),
     Owned(Box<OnceLock<Arc<Callable<D>>>>),
 }
 
@@ -161,7 +161,7 @@ impl<D: Unit> Step<D> {
 
     /// Construct a constant definition backed by its own static callable slot.
     #[doc(hidden)]
-    pub const fn shared(definition:D, slot:&'static OnceLock<Arc<Callable<D>>>)->Self{
+    pub const fn shared(definition:D, slot:fn()->&'static OnceLock<Arc<Callable<D>>>)->Self{
         Self { definition, call:Cache::Static(slot) }
     }
 
@@ -240,7 +240,7 @@ impl<D: Process<()>> Deref for Step<D> {
     type Target = Callable<D>;
     fn deref(&self) -> &Self::Target {
         let slot:&OnceLock<_>=match &self.call{
-            Cache::Static(slot)=>slot,
+            Cache::Static(slot)=>slot(),
             Cache::Owned(slot)=>slot,
         };
         slot.get_or_init(|| D::Mode::callable(self.definition.clone()))

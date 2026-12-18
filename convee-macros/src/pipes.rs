@@ -140,7 +140,7 @@ pub(crate) fn expand(attr: Tokens, item: ItemFn) -> syn::Result<Tokens> {
         #vis const #name: ::convee::Step<#name> = {
             static CALL: ::std::sync::OnceLock<::std::sync::Arc<::convee::step::Callable<#name>>> =
                 ::std::sync::OnceLock::new();
-            ::convee::Step::shared(#marker(#(#paths),*),&CALL)
+            ::convee::Step::shared(#marker(#(#paths),*),|| &CALL)
         };
         #[doc(hidden)]
         #[allow(non_camel_case_types)]

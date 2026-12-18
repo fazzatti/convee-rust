@@ -253,8 +253,45 @@ async fn explicitly_lifting_the_call_mode_keeps_its_identity_and_hooks(){
 #[test]
 fn named_and_owned_callables_keep_the_same_definition(){
     static CALL:std::sync::OnceLock<std::sync::Arc<convee::step::Callable<trim>>>=std::sync::OnceLock::new();
-    let shared=Step::shared(*trim.definition(),&CALL);
+    let shared=Step::shared(*trim.definition(),||&CALL);
     let owned=shared.clone();
     assert_eq!(shared(" a ".into()).unwrap(),"a");
     assert_eq!(owned(" b ".into()).unwrap(),"b");
+}
+
+#[step]
+fn sort_and_sum(values:&mut [i32], ctx:Context)->i32{
+    values.sort();
+    ctx.local().set("first",values[0]);
+    values.iter().sum()
+}
+
+#[plugin(input)]
+fn add_discount<S:HasDiscount>(amount:&mut u32,ctx:&Context<S>){
+    *amount+=ctx.state().discount();
+}
+
+#[derive(Clone)]
+struct Audit;
+
+#[plugin]
+impl Audit{
+    #[input]
+    fn enter<S:HasDiscount>(&self,amount:u32,ctx:Context<S>)->u32{
+        amount+ctx.state().discount()
+    }
+    #[output]
+    fn leave<S>(&self,total:&mut u32,ctx:&Context<S>) where S:HasDiscount {
+        *total-=ctx.state().discount();
+    }
+}
+
+#[test]
+fn state_capabilities_flow_through_single_and_multi_hook_macros(){
+    let ctx=Context::new(State(2));
+    let version=reduce.with_plugin(add_discount).with_plugin(Audit);
+    assert_eq!(version.run_with(&ctx,8).unwrap(),8);
+    let ctx=Context::new(());
+    assert_eq!(sort_and_sum.run_with(&ctx,vec![4,2,3]).unwrap(),9);
+    assert_eq!(ctx.step_state("sort_and_sum").get::<i32>("first").as_deref(),Some(&2));
 }

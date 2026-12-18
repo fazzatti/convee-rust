@@ -91,6 +91,14 @@ fn payload(ty: &Type) -> Type {
     }
 }
 
+fn inject_context(ty:&Type)->syn::Result<Tokens>{
+    match ty {
+        Type::Reference(r) if r.mutability.is_some() => Err(Error::new_spanned(ty,"take &Context<S> and use application state for controlled mutation")),
+        Type::Reference(_)=>Ok(quote!(&__ctx)),
+        _=>Ok(quote!(__ctx.clone())),
+    }
+}
+
 fn expand_step(attr: Tokens, mut item: ItemFn) -> syn::Result<Tokens> {
     let name = item.sig.ident.clone();
     let ident = format_ident!("__ConveeStep_{}", name);
@@ -117,17 +125,28 @@ fn expand_step(attr: Tokens, mut item: ItemFn) -> syn::Result<Tokens> {
         let ty = &*pat.ty;
         let x = payload(ty);
         if let Some(ctx) = params(&x, "Context") {
+            if state.is_some(){
+                return Err(Error::new_spanned(arg,"only one context can be injected"));
+            }
             state = Some(ctx.into_iter().next().unwrap_or_else(|| parse_quote!(())));
-            args.push(quote!(&__ctx));
+            args.push(inject_context(ty)?);
         } else {
             let slot = format_ident!("__arg{}", vars.len());
             inputs.push(x);
-            args.push(if matches!(ty, Type::Reference(_)) {
-                quote!(&#slot)
-            } else {
-                quote!(#slot)
-            });
-            vars.push(slot);
+            match ty{
+                Type::Reference(r) if r.mutability.is_some()=>{
+                    args.push(quote!(&mut #slot));
+                    vars.push(quote!(mut #slot));
+                }
+                Type::Reference(_)=>{
+                    args.push(quote!(&#slot));
+                    vars.push(quote!(#slot));
+                }
+                _=>{
+                    args.push(quote!(#slot));
+                    vars.push(quote!(#slot));
+                }
+            }
         }
     }
     let input_ty = if inputs.len() == 1 {
@@ -193,7 +212,7 @@ fn expand_step(attr: Tokens, mut item: ItemFn) -> syn::Result<Tokens> {
         #vis const #name: ::convee::Step<#ident> = {
             static CALL: ::std::sync::OnceLock<::std::sync::Arc<::convee::step::Callable<#ident>>> =
                 ::std::sync::OnceLock::new();
-            ::convee::Step::shared(#ident, &CALL)
+            ::convee::Step::shared(#ident, || &CALL)
         };
     })
 }

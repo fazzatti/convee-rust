@@ -221,3 +221,18 @@ fn recognized_fallible_cleanup_and_inspection(){
     ]{ assert!(plugins::expand(quote!(output),item).is_ok()); }
     assert!(plugins::expand(quote!(finally),parse_quote!(fn close()->Result<(),E>{unimplemented!()})).is_ok());
 }
+
+#[test]
+fn context_injection_requires_read_only_access_and_one_parameter(){
+    for item in [
+        parse_quote!(fn first(ctx:&mut Context){}),
+        parse_quote!(fn second(a:&Context,b:&Context){}),
+    ]{
+        assert!(expand_step(quote!(),item).is_err());
+    }
+    assert!(expand_step(quote!(),parse_quote!(fn mutate(v:&mut [u8],c:Context){v.reverse()})).is_ok());
+    assert!(plugins::expand(quote!(input),parse_quote!(fn adjust(v:&mut u8,c:&mut Context){})).is_err());
+    assert!(plugins::expand(quote!(input),parse_quote!(fn adjust<'a>(v:&'a u8){})).is_err());
+    assert!(plugins::expand(quote!(input),parse_quote!(fn adjust<S:Read>(v:u8,c:&Context<S>)->u8{v})).is_ok());
+    assert!(plugins::expand(quote!(output),parse_quote!(fn adjust<S>(v:u8,c:Context<S>)->u8 where S:Read{v})).is_ok());
+}
