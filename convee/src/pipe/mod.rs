@@ -82,7 +82,7 @@ impl<D: Process<S>, S: State> Execute<S> for First<D> {
         ctx: Context<S>,
         input: D::Input,
     ) -> BoxFuture<'static, Outcome<D::Output, D::Error>> {
-        self.0.plan().execute(ctx, input)
+        self.0.plan().execute_child(ctx, input)
     }
 }
 
@@ -118,7 +118,7 @@ where
             async move { first.await.map_err(|e| e.map(Either::Left)) },
             move |value| async move {
                 next.plan()
-                    .execute(ctx, value)
+                    .execute_child(ctx, value)
                     .await
                     .map_err(|e| e.map(Either::Right))
             },

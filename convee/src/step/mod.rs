@@ -239,7 +239,7 @@ impl<D: Unit> Step<D> {
         D: Process<S>,
     {
         let plan = self.definition.plan();
-        crate::runtime::start(ctx.clone(), move |c| plan.execute(c, input))
+        crate::runtime::start(ctx.clone(), move |c| plan.execute_child(c, input))
     }
 
     /// Run on the context's executor and drain finalizers if the caller drops its future.

@@ -96,6 +96,17 @@ module Supervision {
     ensures true in ([first]+rest) <==> first || true in rest
   {}
 
+  // A callback may start an independent invocation with the same context.
+  // Its caller can abandon that future while the previous task remains alive.
+  lemma DrainOwnership(requests: seq<bool>, linked: bool, parent: bool)
+    ensures !linked ==> Tasks(requests,linked && parent) == Tasks(requests,false)
+    ensures linked && parent ==> Tasks(requests,linked && parent) == 0
+    ensures true in requests && (!linked || !parent) ==> Tasks(requests,linked && parent) == 1
+  {
+    SingleTask(requests,linked && parent);
+    SingleTask(requests,false);
+  }
+
   lemma DescendantOnly(ancestors: seq<bool>, path: seq<bool>, sibling: seq<bool>)
     requires true !in ancestors && true !in sibling
     ensures true in (ancestors + [true] + path)

@@ -677,3 +677,32 @@ async fn invalid_persistent_configuration_cannot_partially_warm_a_sibling_group(
         owner.dispose().await.unwrap();
     }
 }
+
+#[tokio::test]
+async fn nested_concurrency_runs_inside_the_dedicated_worker() {
+    let caller = thread::current().id();
+    let task = async_step(|n: usize| async move {
+        let before = thread::current().id();
+        tokio::task::yield_now().await;
+        Ok::<_, ()>((n, before, thread::current().id()))
+    });
+    let nested = concurrent(task)
+        .split(|w, n: usize| [w.job(n), w.job(n + 1)])
+        .join(|pair| pair);
+    let process = pipe(step(|n: usize| n))
+        .then(nested)
+        .with_plugin(plugin().on_finally(move || {
+            assert_ne!(thread::current().id(), caller);
+        }));
+    let owner = parallel(worker(process))
+        .split(|w, n: usize| w.job(n))
+        .join(|pair| pair)
+        .persistent(Policy::default());
+    let run = owner.step();
+    let [(a, id, end), (b, other, other_end)] = run(3).await.unwrap();
+    assert_eq!((a, b), (3, 4));
+    assert_ne!(id, caller);
+    assert_eq!([end, other, other_end], [id; 3]);
+    assert_eq!(run(7).await.unwrap(), [(7, id, id), (8, id, id)]);
+    owner.close().await.unwrap();
+}

@@ -93,6 +93,19 @@ fn batch_resolution_preserves_callback_errors_and_stop_precedence() {
 }
 
 #[kani::proof]
+fn shared_context_is_not_a_drain_guarantee() {
+    let (linked, parent, requested): (bool, bool, bool) = kani::any();
+    let inherited = inherits_drain(linked, parent);
+    let created = needs_task(requested, inherited);
+    assert_eq!(inherited, linked && parent);
+    assert_eq!(created, requested && (!linked || !parent));
+    assert!(!(created && inherited));
+    assert!(!requested || inherited || created);
+    assert!(inherits_drain(true, true));
+    assert!(!inherits_drain(false, parent));
+}
+
+#[kani::proof]
 fn nested_supervision_reuses_an_existing_task() {
     let (parent, first, second): (bool, bool, bool) = kani::any();
     let created = needs_task(first || second, parent);

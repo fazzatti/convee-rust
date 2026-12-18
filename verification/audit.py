@@ -20,7 +20,7 @@ FAMILIES = {
     "lifecycle": {"PreserveCleanup", "FailureOrder", "ErrorLane", "HookOrder"},
     "ownership": {"Invariant", "AnySchedule", "TimerCannotCrossAdmission", "ReplacementBudget"},
     "scheduling": {"WarmupPreflight", "Change", "Dispatch", "Settle", "Admit", "CancelQueued"},
-    "supervision": {"Preserve", "AllSchedules", "SingleTask", "DescendantOnly"},
+    "supervision": {"Preserve", "AllSchedules", "SingleTask", "DrainOwnership", "DescendantOnly"},
 }
 
 

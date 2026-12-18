@@ -144,6 +144,11 @@ MUTATIONS = {
     "batch_resolution_preserves_callback_errors_and_stop_precedence": [
         ("(Err(BatchFailure::Callback(error)),_)", "(Err(BatchFailure::Callback(error)),None)"),
     ],
+    "shared_context_is_not_a_drain_guarantee": [
+        ("linked && parent_drains", "parent_drains"),
+        ("linked && parent_drains", "linked"),
+        ("linked && parent_drains", "false"),
+    ],
     "nested_supervision_reuses_an_existing_task": [
         ("requested && !already_supervised", "requested && already_supervised"),
         ("requested && !already_supervised", "requested"),

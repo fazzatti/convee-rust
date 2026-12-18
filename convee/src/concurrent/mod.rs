@@ -56,7 +56,7 @@ impl<D: Process<S>, S: State> Launch<S> for Task<D> {
         _: (),
         _: Capture,
     ) -> BoxFuture<'static, Outcome<Self::Output, Self::Error>> {
-        self.step.definition.plan().execute(ctx, input)
+        self.step.definition.plan().execute_child(ctx, input)
     }
 }
 impl<D: Unit> Groups<Local> for Task<D> {

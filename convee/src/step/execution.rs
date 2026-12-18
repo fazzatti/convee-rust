@@ -287,11 +287,33 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
         self
     }
 
+    /// Invoke a new root. A context may be a clone obtained from a callback.
+    /// Its previous executor cannot guarantee a separate future will be polled.
     pub fn execute(
         self,
         parent: Context<S>,
         input: I,
     ) -> BoxFuture<'static, Outcome<O, G::Combined<E>>> {
+        self.drive(parent, input, false)
+    }
+
+    // Reserved for the SDK's structural edges. The enclosing driver owns the
+    // returned future and will drain it whenever the parent is supervised.
+    pub(crate) fn execute_child(
+        self,
+        parent: Context<S>,
+        input: I,
+    ) -> BoxFuture<'static, Outcome<O, G::Combined<E>>> {
+        self.drive(parent, input, true)
+    }
+
+    fn drive(
+        self,
+        mut parent: Context<S>,
+        input: I,
+        linked: bool,
+    ) -> BoxFuture<'static, Outcome<O, G::Combined<E>>> {
+        parent.supervised = crate::core::inherits_drain(linked, parent.supervised);
         if crate::core::needs_task(self.supervised, parent.supervised) {
             return crate::runtime::supervise(parent, move |ctx| self.execute_inner(ctx, input))
                 .boxed();

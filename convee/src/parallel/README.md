@@ -29,6 +29,8 @@ tokio::runtime::Builder::new_multi_thread().enable_time().build().unwrap()
 
 With twenty documents the split produces forty jobs. Up to three counts and four titles can run at once. Counts can finish before any title. Join receives rows in document order after all admitted work drains.
 
+A dedicated worker drives its inner process through the runtime's `block_on`. If that process is a pipeline containing a `concurrent` step, the tasks in the step run on the same worker thread. The thread drains the inner lifecycle even when the caller stops waiting. A nested `parallel` step with its own groups starts separate threads for those groups.
+
 ## Three plugin scopes
 
 | Attach to | Runs where | Runs how often |

@@ -324,3 +324,85 @@ async fn listeners_racing_ancestor_cancellation_never_lose_the_notification() {
         .unwrap();
     }
 }
+
+#[tokio::test]
+async fn a_retained_context_cannot_suppress_independent_supervision() {
+    // The first executor task has finished. A retained context still has the
+    // same run identity, but it cannot take ownership of a new future.
+    let parent = Context::with_capture((), Capture::None).with_runtime(Counting::default());
+    let view = step_with(|(), c: &Context| c.clone())
+        .supervised(&parent, ())
+        .await
+        .unwrap();
+    assert_eq!(view.run_id(), parent.run_id());
+    assert!(view.try_current().is_none());
+    let start = Arc::new(tokio::sync::Notify::new());
+    let cleanup = Arc::new(tokio::sync::Notify::new());
+    let (entered, drained) = (start.clone(), cleanup.clone());
+    let task = async_step_with(move |(), ctx: Context| {
+        let entered = entered.clone();
+        async move {
+            entered.notify_one();
+            ctx.cancellation().cancelled().await;
+            Ok::<_, ()>(())
+        }
+    })
+    .with_plugin(plugin().async_finally(move |_: Context| {
+        let drained = drained.clone();
+        async move {
+            tokio::task::yield_now().await;
+            drained.notify_one();
+            Ok::<_, ()>(())
+        }
+    }));
+    let flow = concurrent(task).split(|w, ()| w.job(())).join(|v| v);
+    let mut pending = flow.run_with(&view, ());
+    tokio::select! {
+        _ = start.notified() => {}
+        _ = &mut pending => panic!("expected a pending task"),
+    }
+    drop(pending);
+    tokio::time::timeout(Duration::from_secs(5), cleanup.notified())
+        .await
+        .unwrap();
+    parent.check_cancelled().unwrap();
+    view.check_cancelled().unwrap();
+
+    let refused = view.with_runtime(Reject(true));
+    let err = step(|n: u8| n).supervised(&refused, 0).await.unwrap_err();
+    assert_eq!(err.code(), "RT_EXECUTOR");
+}
+
+#[derive(Clone, Default)]
+struct Counting(Arc<std::sync::atomic::AtomicUsize>);
+
+impl Runtime for Counting {
+    fn spawn(&self, task: Task) -> Result<(), RuntimeError> {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        tokio::spawn(task);
+        Ok(())
+    }
+
+    fn sleep(&self, duration: Duration) -> Task {
+        Box::pin(tokio::time::sleep(duration))
+    }
+}
+
+#[tokio::test]
+async fn structural_children_reuse_one_task_but_public_calls_have_their_own() {
+    let counter = Counting::default();
+    let launches = || counter.0.load(std::sync::atomic::Ordering::SeqCst);
+    let parent = Context::new(()).with_runtime(counter.clone());
+    let unit = concurrent(step(|n: u8| n + 1))
+        .split(|w, n: u8| w.job(n))
+        .join(|n| n);
+    let pair = pipe(unit.clone()).then(unit.clone());
+    let nested = concurrent(pair)
+        .split(|w, n: u8| [w.job(n), w.job(n + 2)])
+        .join(|[x, y]| x + y);
+    assert_eq!(nested.start(&parent, 1).await.unwrap(), 8);
+    assert_eq!(launches(), 1);
+    let independent = async_step_with(move |n: u8, c: Context| unit.run_with(&c, n));
+    assert_eq!(independent.supervised(&parent, 41).await.unwrap(), 42);
+    assert_eq!(launches(), 3);
+}

@@ -297,6 +297,12 @@ pub(crate) fn settle_guest<T, A, F>(
     }
 }
 
+/// Only a structurally owned child can inherit its parent's drain guarantee.
+/// Sharing run history or cancellation does not confer that guarantee.
+pub(crate) fn inherits_drain(linked: bool, parent_drains: bool) -> bool {
+    linked && parent_drains
+}
+
 /// Only the first supervising boundary needs to own an executor task.
 pub(crate) fn needs_task(requested: bool, already_supervised: bool) -> bool {
     requested && !already_supervised

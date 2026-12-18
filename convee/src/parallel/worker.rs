@@ -133,8 +133,11 @@ pub fn worker_in<X: Data + Default, D: Process<X>>(
     build(
         Arc::new(move || {
             let body = step.clone();
-            Ok(Box::new(move |input, ctx, rt| {
-                let future = body.definition.plan().execute(ctx, input);
+            Ok(Box::new(move |input, mut ctx: Context<X>, rt| {
+                // This dedicated thread drains the job even if its waiter
+                // disappears. Keep nested batches on this thread as well.
+                ctx.supervised = true;
+                let future = body.definition.plan().execute_child(ctx, input);
                 let (tx, rx) = std::sync::mpsc::sync_channel(1);
                 rt.block_on(Box::pin(async move {
                     let _ = tx.send(future.await);
@@ -305,7 +308,7 @@ impl<
         (self.wrap)(Step::new(remote))
             .definition
             .plan()
-            .execute(ctx, input)
+            .execute_child(ctx, input)
     }
 }
 
