@@ -112,6 +112,7 @@ impl<R: Resource> Pool<R> {
         lock(&self.life).current.clone()
     }
 
+    #[cfg(any(test,feature="parallel",feature="wasm"))]
     pub fn status(&self) -> Status {
         lock(&self.life).status
     }
@@ -127,6 +128,7 @@ impl<R: Resource> Pool<R> {
         }
     }
 
+    #[cfg(any(test,feature="parallel",feature="wasm"))]
     pub fn check(&self) -> Result<(), OwnerError> {
         Self::available(&lock(&self.life))
     }
@@ -211,10 +213,12 @@ impl<R: Resource> Pool<R> {
         let _ = self.retire();
     }
 
+    #[cfg(any(test,feature="parallel",feature="wasm"))]
     pub fn dispose(&self) {
         self.begin_close(true, None)
     }
 
+    #[cfg(any(test,feature="parallel",feature="wasm"))]
     pub async fn close(&self, terminal: bool) -> Result<(), OwnerError> {
         self.begin_close(terminal, None);
         loop {

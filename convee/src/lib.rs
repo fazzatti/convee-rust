@@ -25,7 +25,7 @@ pub use wasm::{wasm,WasmError};
 
 pub use batch::{BatchError, CapacityScope, Failure, Job, Rejection, Settled};
 pub use concurrent::{concurrent, task};
-pub use context::{Capture, Context, RunContext, Snapshot};
+pub use context::{Capture, Context, RunContext, Snapshot, Store};
 pub use error::{Cause, ConveeError, Diagnostic, Domain, Either, Frame, Outcome, Phase};
 pub use pipe::{Pipe, pipe};
 pub use plugin::{Plugin, Recovery, plugin};

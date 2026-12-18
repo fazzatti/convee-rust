@@ -29,6 +29,7 @@ pub(crate) fn may_retire(phase: Phase, active: usize, releasing: bool) -> bool {
     phase == Phase::Closing && active == 0 && !releasing
 }
 
+#[cfg(any(kani,feature="parallel",feature="wasm"))]
 pub(crate) fn may_restart(
     used: usize,
     limit: usize,

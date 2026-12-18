@@ -2,6 +2,10 @@
 
 use std::{any::Any, fmt, sync::Arc};
 
+mod report;
+pub use report::{Report,ReportFrame,ReportFailure};
+pub(crate) use report::bounded;
+
 /// A domain error can travel with its execution without a string conversion.
 pub trait Domain: fmt::Debug + Send + Sync + 'static {}
 impl<T: fmt::Debug + Send + Sync + 'static> Domain for T {}
@@ -17,6 +21,7 @@ pub enum Either<A, B> {
 
 /// Stage at which a failure occurred.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature="serde",derive(serde::Serialize))]
 pub enum Phase {
     /// Input transformation.
     Input,
@@ -35,6 +40,8 @@ pub enum Phase {
 pub struct Frame {
     /// Invocation tree identifier.
     pub run_id: u64,
+    /// Distinguishes two calls of the same unit in a shared run.
+    pub invocation_id:u64,
     /// Step or pipeline identity.
     pub step: Arc<str>,
     /// Present while executing a plugin.
@@ -59,7 +66,7 @@ impl Diagnostic {
     pub(crate) fn new<T: Domain>(code: &'static str, cause: T, frame: Frame) -> Self {
         Self {
             code,
-            message: format!("{cause:?}").chars().take(1024).collect(),
+            message: bounded(format_args!("{cause:?}")),
             frame,
             source: Arc::new(cause),
         }

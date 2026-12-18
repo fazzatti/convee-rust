@@ -232,9 +232,7 @@ impl<I: Data, O: Data, E: Domain, X: Data + Default, S: State> Process<S> for Re
         let remote = self.clone();
         Plan::domain(self.id(), move |i, c: Context<S>| async move {
             let rt = c.runtime().map_err(|_| WorkerError::Runtime)?;
-            let ctx = Context::with_capture(remote.seed, remote.capture)
-                .with_shared_runtime(rt.clone())
-                .with_cancellation(c.cancellation().child());
+            let ctx=c.fork(remote.seed,remote.capture).with_shared_runtime(rt.clone());
             remote.threads.call(i, ctx, rt).await
         })
     }
