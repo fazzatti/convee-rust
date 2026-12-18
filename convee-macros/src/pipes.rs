@@ -53,86 +53,100 @@ pub(crate) fn expand(attr: Tokens, item: ItemFn) -> syn::Result<Tokens> {
     let vis = &item.vis;
     let marker = format_ident!("__Pipe_{}", name);
     let select = format_ident!("__Select_{}", name);
-    let ext = format_ident!("__SelectExt_{}", name);
-    let types: Vec<_> = paths.iter().map(|p| quote!(#p)).collect();
+
+    // Keep the entire heterogeneous list in the returned type. Repeated
+    // selections retain earlier edits and compute a new error type each time.
+    let vars: Vec<_> = (0..paths.len()).map(|i|format_ident!("__Stage{}",i)).collect();
+    let slots:Vec<_> = (0..paths.len()).map(syn::Index::from).collect();
+    let types:Vec<_> = vars.iter().map(|ty|quote!(#ty)).collect();
     let seq = chain(&types);
-    let inner = quote!(::convee::pipe::Pipe<#seq>);
-    let mut selectors = vec![];
-    let mut methods = vec![];
-    let mut names = std::collections::HashMap::new();
-    for (pos, path) in paths.iter().enumerate() {
-        let label = &path.segments.last().unwrap().ident;
-        let count = names.entry(label.to_string()).or_insert(0usize);
-        *count += 1;
-        let accessor = if *count == 1 {
-            label.clone()
-        } else {
-            format_ident!("{}_{}", label, count)
-        };
-        let target = format_ident!("__Target_{}_{}", name, pos);
-        let mut selected = types.clone();
-        selected[pos] = quote!(::convee::plugin::Decorated<#path,__Plugin>);
-        let derived = chain(&selected);
-        let mut values: Vec<Tokens> = paths.iter().map(|p| quote!(#p)).collect();
-        values[pos] = quote!(#path.with_plugin(plugin));
-        let head = &values[0];
-        let rest = &values[1..];
-        methods.push(quote! {
+    let inner=quote!(::convee::pipe::Pipe<#seq>);
+    let fields=quote!(#marker<#(#vars),*>);
+    let generics=quote!(<#(#vars: ::convee::Unit),*>);
+    let make=slots.iter().skip(1).fold(
+        quote!(::convee::pipe::First(self.0.definition().clone())),
+        |acc,i|quote!(::convee::pipe::Then(#acc,self.#i.definition().clone())),
+    );
+    let mut selectors=vec![];
+    let mut methods=vec![];
+    let mut names=std::collections::HashSet::new();
+    for(pos,path)in paths.iter().enumerate(){
+        let label=&path.segments.last().unwrap().ident;
+        let mut accessor=label.clone();
+        let mut suffix=1;
+        while !names.insert(accessor.to_string()){
+            suffix+=1;
+            accessor=format_ident!("{}_{}",label,suffix);
+        }
+        let target=format_ident!("__Target_{}_{}",name,pos);
+        let mut selected=types.clone();
+        let child=&types[pos];
+        selected[pos]=quote!(::convee::plugin::Decorated<#child,__Plugin>);
+        let derived=chain(&selected);
+        let mut values:Vec<Tokens>=slots.iter().map(|i|quote!(self.0.#i)).collect();
+        let index=&slots[pos];
+        values[pos]=quote!(self.0.#index.with_plugin(__plugin));
+        methods.push(quote!{
             #[doc=concat!("Select child ",stringify!(#accessor)," for a local plugin.")]
-            pub fn #accessor(self)->#target { #target }
+            pub fn #accessor(self)->#target<#(#vars),*> { #target(self.0) }
         });
         selectors.push(quote!{
             #[doc(hidden)]
             #[allow(non_camel_case_types)]
-            #vis struct #target;
-            impl #target {
-                /// Return the complete pipeline with one child locally extended.
-                pub fn with_plugin<__Plugin>(self,plugin:__Plugin)
-                    ->::convee::Step<::convee::pipe::Pipe<#derived>>
-                where __Plugin: ::convee::plugin::Attach<#path, Mode=<#path as ::convee::Unit>::Mode>
+            #vis struct #target #generics (#fields);
+            impl #generics #target<#(#vars),*>{
+                /// Derive a whole pipeline with just this child extended.
+                pub fn with_plugin<__Plugin>(self,__plugin:__Plugin)
+                    -> ::convee::Step<#marker<#(#selected),*>>
+                where __Plugin: ::convee::plugin::Attach<#child>,
+                    #derived: ::convee::pipe::Chain
                 {
-                    ::convee::pipe(#head)#(.then(#rest))*.named(stringify!(#name))
+                    ::convee::Step::new(#marker(#(#values),*))
                 }
+                /// Inspect this child without applying a change.
+                pub fn get(self)->::convee::Step<#child>{ self.0.#index }
             }
         });
     }
-    Ok(quote! {
+    Ok(quote!{
         #[doc(hidden)]
-        #[derive(Clone, Copy)]
+        #[derive(Clone)]
         #[allow(non_camel_case_types)]
-        #vis struct #marker;
+        #vis struct #marker #generics (#(::convee::Step<#vars>),*);
         #[allow(non_camel_case_types)]
         #[doc(hidden)]
-        #vis type #name = #marker;
-        impl ::convee::Unit for #marker {
-            type Input=<#inner as ::convee::Unit>::Input;
-            type Output=<#inner as ::convee::Unit>::Output;
-            type BodyError=<#inner as ::convee::Unit>::Error;
+        #vis type #name=#marker<#(#paths),*>;
+        impl #generics ::convee::Unit for #fields where #seq: ::convee::pipe::Chain {
+            type Input=<#seq as ::convee::pipe::Chain>::Input;
+            type Output=<#seq as ::convee::pipe::Chain>::Output;
+            type BodyError=<#seq as ::convee::pipe::Chain>::Error;
             type Gates=::std::convert::Infallible;
-            type Error=<#inner as ::convee::Unit>::Error;
-            type Mode=<#inner as ::convee::Unit>::Mode;
+            type Error=<#seq as ::convee::pipe::Chain>::Error;
+            type Mode=<#seq as ::convee::pipe::Chain>::Mode;
             fn id(&self)->::std::sync::Arc<str>{stringify!(#name).into()}
+            fn identity(&self)->String{::std::any::type_name::<#name>().to_owned()}
         }
-        impl<__S: ::convee::State> ::convee::Process<__S> for #marker
-        where #inner: ::convee::Process<__S>
-        {
+        impl<__S: ::convee::State,#(#vars: ::convee::Unit),*> ::convee::Process<__S> for #fields
+        where #seq: ::convee::pipe::Execute<__S>{
             fn plan(&self)->::convee::Plan<Self::Input,Self::Output,Self::Error,__S>{
-                let unit=(#expr).named(stringify!(#name));
-                <#inner as ::convee::Process<__S>>::plan(&unit.definition)
+                let __pipe=::convee::pipe::Pipe::from_chain(stringify!(#name),#make);
+                <#inner as ::convee::Process<__S>>::plan(&__pipe)
             }
         }
         #(#attrs)*
-        #[allow(non_upper_case_globals,clippy::declare_interior_mutable_const)]
-        #vis const #name: ::convee::Step<#marker> = ::convee::Step::new(#marker);
+        #[allow(non_upper_case_globals)]
+        #vis const #name: ::convee::Step<#name> = {
+            static CALL: ::std::sync::OnceLock<::std::sync::Arc<::convee::step::Callable<#name>>> =
+                ::std::sync::OnceLock::new();
+            ::convee::Step::shared(#marker(#(#paths),*),&CALL)
+        };
         #[doc(hidden)]
         #[allow(non_camel_case_types)]
-        #vis struct #select;
-        impl #select { #(#methods)* }
-        #[doc(hidden)]
-        #[allow(non_camel_case_types)]
-        #vis trait #ext { fn steps(&self)->#select; }
-        impl #ext for ::convee::Step<#marker> {
-            fn steps(&self)->#select {#select}
+        #vis struct #select #generics (#fields);
+        impl #generics #select<#(#vars),*> { #(#methods)* }
+        impl #generics ::convee::pipe::Selectable for #fields where #seq: ::convee::pipe::Chain{
+            type Selection=#select<#(#vars),*>;
+            fn select(&self)->Self::Selection{#select(self.clone())}
         }
         #(#selectors)*
     })

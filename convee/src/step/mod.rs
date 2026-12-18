@@ -41,7 +41,7 @@ pub trait Mode: State + Copy {
     #[doc(hidden)]
     fn callable<D: Process<(), Mode = Self>>(
         d: D,
-    ) -> Arc<Self::Call<D::Input, D::Output, D::Error>>;
+    ) -> Arc<Callable<D>>;
 }
 
 impl Mode for Immediate {
@@ -54,7 +54,7 @@ impl Mode for Immediate {
     }
     fn callable<D: Process<(), Mode = Self>>(
         d: D,
-    ) -> Arc<Self::Call<D::Input, D::Output, D::Error>> {
+    ) -> Arc<Callable<D>> {
         Arc::new(move |i| Self::drive(d.plan().execute(Context::new(()), i)))
     }
 }
@@ -68,7 +68,7 @@ impl Mode for Async {
     }
     fn callable<D: Process<(), Mode = Self>>(
         d: D,
-    ) -> Arc<Self::Call<D::Input, D::Output, D::Error>> {
+    ) -> Arc<Callable<D>> {
         Arc::new(move |i| d.plan().execute(Context::new(()), i))
     }
 }
@@ -121,7 +121,8 @@ pub trait Process<S: State>: Unit {
 /// Return type of a call to definition D.
 pub type CallResult<D> =
     <<D as Unit>::Mode as Mode>::Return<Outcome<<D as Unit>::Output, <D as Unit>::Error>>;
-type Callable<D> =
+#[doc(hidden)]
+pub type Callable<D> =
     <<D as Unit>::Mode as Mode>::Call<<D as Unit>::Input, <D as Unit>::Output, <D as Unit>::Error>;
 
 /// Immutable, callable process. Cloning preserves identity.
@@ -130,8 +131,14 @@ type Callable<D> =
 /// application state is checked when calling [`Step::run_with`].
 pub struct Step<D: Unit> {
     #[doc(hidden)]
-    pub definition: D,
-    call: OnceLock<Arc<Callable<D>>>,
+    pub(crate) definition: D,
+    call: Cache<D>,
+}
+
+enum Cache<D: Unit> {
+    // Named definitions can share the same callable without global mutations.
+    Static(&'static OnceLock<Arc<Callable<D>>>),
+    Owned(Box<OnceLock<Arc<Callable<D>>>>),
 }
 
 impl<D: Unit> Clone for Step<D> {
@@ -142,11 +149,27 @@ impl<D: Unit> Clone for Step<D> {
 
 impl<D: Unit> Step<D> {
     /// Wrap a custom definition without executing it.
-    pub const fn new(definition: D) -> Self {
-        Self {
-            definition,
-            call: OnceLock::new(),
-        }
+    pub fn new(definition: D) -> Self {
+        Self { definition, call: Cache::Owned(Box::default()) }
+    }
+
+    /// Construct a constant definition backed by its own static callable slot.
+    #[doc(hidden)]
+    pub const fn shared(definition:D, slot:&'static OnceLock<Arc<Callable<D>>>)->Self{
+        Self { definition, call:Cache::Static(slot) }
+    }
+
+    /// Inspect the definition by reference. Derivations cannot invalidate an existing callable.
+    pub fn definition(&self) -> &D { &self.definition }
+
+    /// True if calling this step returns an immediate result.
+    pub fn is_sync(&self) -> bool {
+        std::any::TypeId::of::<D::Mode>() == std::any::TypeId::of::<Immediate>()
+    }
+
+    /// Allow asynchronous hooks on an immediate step without modifying that definition.
+    pub fn as_async(&self) -> Step<AsAsync<D>> {
+        Step::new(AsAsync(self.definition.clone()))
     }
 
     /// Stable definition identifier.
@@ -202,8 +225,32 @@ impl<D: Unit> Step<D> {
 impl<D: Process<()>> Deref for Step<D> {
     type Target = Callable<D>;
     fn deref(&self) -> &Self::Target {
-        self.call
-            .get_or_init(|| D::Mode::callable(self.definition.clone()))
+        let slot:&OnceLock<_>=match &self.call{
+            Cache::Static(slot)=>slot,
+            Cache::Owned(slot)=>slot,
+        };
+        slot.get_or_init(|| D::Mode::callable(self.definition.clone()))
+    }
+}
+
+/// An explicit switch to awaitable execution for a synchronous definition.
+#[derive(Clone)]
+pub struct AsAsync<D>(D);
+
+impl<D: Unit> Unit for AsAsync<D>{
+    type Input=D::Input;
+    type Output=D::Output;
+    type BodyError=D::BodyError;
+    type Gates=D::Gates;
+    type Error=D::Error;
+    type Mode=Async;
+    fn id(&self)->Arc<str>{self.0.id()}
+    fn identity(&self)->String{self.0.identity()}
+    fn registrations(&self, out:&mut Vec<PluginInfo>){self.0.registrations(out)}
+}
+impl<D: Process<S>, S:State> Process<S> for AsAsync<D>{
+    fn plan(&self)->Plan<Self::Input,Self::Output,Self::BodyError,S,Self::Gates>{
+        self.0.plan()
     }
 }
 

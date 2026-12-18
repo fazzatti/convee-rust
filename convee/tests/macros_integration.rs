@@ -188,3 +188,64 @@ fn macro_gate_and_cleanup_are_independent(){
     assert_eq!(failure.cleanup[0].cause::<&str>(),Some(&"cleanup"));
     assert_eq!(unit(vec![0;2]).unwrap_err().domain(),None);
 }
+
+#[pipe]
+fn twice(){pipe(trim).then(trim)}
+
+#[pipe]
+fn nested(){pipe(twice).then(count)}
+
+#[test]
+fn multiple_selections_compose_without_mutating_the_named_original(){
+    let version=analyze.steps().trim().with_plugin(plugin().named("extend").on_output(|s:String|s+" second"));
+    assert!(version("one".into()).unwrap());
+    let edited=version.steps().count().with_plugin(plugin().on_input(|s:String|s.replace(' ',"")));
+    assert!(!edited("one".into()).unwrap());
+    assert_eq!(edited.steps().trim().get().plugins()[0].id.as_ref(),"extend");
+    assert_eq!(edited.steps().count().get()("a b".into()).unwrap(),1);
+    assert!(!analyze("one".into()).unwrap());
+    let wrapping=edited.steps().enough().with_plugin(plugin().on_output(|ok:bool|!ok))
+        .with_plugin(plugin().on_input(|s:String|s.to_uppercase()));
+    assert!(wrapping("one".into()).unwrap());
+    let repeated=twice.steps().trim_2().with_plugin(plugin().on_output(|s:String|s+"!"));
+    assert_eq!(repeated(" one ".into()).unwrap(),"one!");
+    assert_eq!(repeated.steps().trim().get()(" two ".into()).unwrap(),"two");
+    let local=nested.steps().twice().with_plugin(plugin().on_output(|s:String|s+" extra"));
+    assert_eq!(local("one".into()).unwrap(),2);
+    assert_eq!(nested("one".into()).unwrap(),1);
+    let inside=pipe(twice).then(repeated);
+    assert_eq!(inside("one".into()).unwrap(),"one!");
+}
+
+#[step]
+fn fallible(value:u8)->Result<u8,u16>{if value==0{Err(1)}else{Ok(value)}}
+#[step]
+fn negative(value:u8)->Result<u8,i16>{if value==1{Err(-1)}else{Ok(value)}}
+#[pipe]
+fn prices(){pipe(fallible).then(negative)}
+
+#[test]
+fn targeted_recovery_removes_just_one_domain_alternative(){
+    use std::convert::Infallible;
+    let original:Outcome<u8,Either<u16,i16>>=prices(0);
+    assert_eq!(original.unwrap_err().domain(),Some(&Either::Left(1)));
+    let recovered=prices.steps().fallible().with_plugin(plugin().recover(|_:u16|7));
+    let narrowed:Outcome<u8,Either<Infallible,i16>>=recovered(0);
+    assert_eq!(narrowed.unwrap(),7);
+    assert_eq!(recovered(1).unwrap_err().domain(),Some(&Either::Right(-1)));
+    let both=recovered.steps().negative().with_plugin(plugin().recover(|_:i16|8));
+    let final_result:Outcome<u8,Either<Infallible,Infallible>>=both(1);
+    assert_eq!(final_result.unwrap(),8);
+}
+
+#[tokio::test]
+async fn explicitly_lifting_the_call_mode_keeps_its_identity_and_hooks(){
+    let local=fallible.with_plugin(plugin().named("inc").on_output(|i:u8|i+1));
+    assert!(local.is_sync());
+    let lifted=local.as_async();
+    assert!(!lifted.is_sync());
+    assert_eq!(lifted.id(),local.id());
+    assert_eq!(lifted.plugins().len(),1);
+    let doubled=pipe(local).then(lifted.with_plugin(adjust));
+    assert_eq!(doubled(2).await.unwrap(),5);
+}

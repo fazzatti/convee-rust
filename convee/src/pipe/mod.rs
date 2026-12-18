@@ -112,7 +112,24 @@ where
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DuplicateId(pub Arc<str>);
 
+/// Typed direct-child access provided by a named `#[pipe]`.
+#[doc(hidden)]
+pub trait Selectable: Unit {
+    type Selection;
+    fn select(&self) -> Self::Selection;
+}
+
+impl<D: Selectable> Step<D> {
+    /// Select a named child of this pipeline. Attaching a plugin to the
+    /// selected child returns another complete, independently usable pipe.
+    pub fn steps(&self) -> D::Selection { self.definition.select() }
+}
+
 impl<C: Chain> Pipe<C> {
+    #[doc(hidden)]
+    pub fn from_chain(name:&'static str, chain:C)->Self{
+        Self{chain,id:name.into(),identity:crate::context::unique()}
+    }
     fn validate(&self) -> Result<(), DuplicateId> {
         let mut ids = vec![];
         self.chain.children(&mut ids);

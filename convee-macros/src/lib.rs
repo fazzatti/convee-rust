@@ -68,10 +68,9 @@ fn result(ret: &ReturnType) -> (Type, Type, bool) {
         ReturnType::Default => parse_quote!(()),
         ReturnType::Type(_, ty) => *ty.clone(),
     };
-    if let Some(args) = params(&ty, "Result").or_else(|| params(&ty, "Recovery")) {
-        if let [value, error] = args.as_slice() {
-            return (value.clone(), error.clone(), true);
-        }
+    if let Some(args) = params(&ty, "Result").or_else(|| params(&ty, "Recovery"))
+        && let [value, error] = args.as_slice(){
+        return (value.clone(), error.clone(), true);
     }
     (ty, parse_quote!(::std::convert::Infallible), false)
 }
@@ -189,7 +188,11 @@ fn expand_step(attr: Tokens, mut item: ItemFn) -> syn::Result<Tokens> {
         #[allow(non_camel_case_types)]
         #vis type #name = #ident;
         #(#attrs)*
-        #[allow(non_upper_case_globals,clippy::declare_interior_mutable_const)]
-        #vis const #name: ::convee::Step<#ident> = ::convee::Step::new(#ident);
+        #[allow(non_upper_case_globals)]
+        #vis const #name: ::convee::Step<#ident> = {
+            static CALL: ::std::sync::OnceLock<::std::sync::Arc<::convee::step::Callable<#ident>>> =
+                ::std::sync::OnceLock::new();
+            ::convee::Step::shared(#ident, &CALL)
+        };
     })
 }
