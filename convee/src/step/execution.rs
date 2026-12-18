@@ -70,7 +70,9 @@ impl<I: Data, O: Data, E: Domain, S: State> Plan<I, O, E, S> {
             body: Box::new(move |v, ctx| {
                 async move {
                     let task = async { f(v, ctx.clone()).await };
-                    let result = guarded(&ctx, task).await.map_err(ConveeError::fault)?;
+                    let result = guarded(&ctx, task)
+                        .await
+                        .unwrap_or_else(|d| Err(ConveeError::fault(d)));
                     if let Err(e) = &result {
                         ctx.record_error(crate::error::bounded(format_args!("{}", e)));
                     }
@@ -170,7 +172,7 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
                         }
                         ctx.record_error(crate::error::bounded(format_args!("{}", e)));
                     }
-                    frame.finish();
+                    frame.finish(None);
                     recovered
                 }
                 .boxed()
@@ -349,7 +351,8 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
                     let _guard = frame.scope();
                     let task = async { hook((), frame.clone()).await };
                     let result = guarded(&frame, task).await.and_then(|r| r);
-                    frame.finish();
+                    let failure = result.as_ref().err().map(ToString::to_string);
+                    frame.finish(failure);
                     result
                 },
                 |error| failures.push(error),
@@ -373,7 +376,7 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
                 ctx.record_error(crate::error::bounded(format_args!("{}", error)));
                 error
             });
-            ctx.finish();
+            ctx.finish(None);
             result
         }
         .boxed()
@@ -401,7 +404,11 @@ async fn transform<T: Data, S: State, E: Domain, G: Gates>(
             .and_then(|r| {
                 r.map_err(|e| ConveeError::application(G::combine(Err(e)), frame.frame.clone()))
             });
-        frame.finish();
+        let failure = result
+            .as_ref()
+            .err()
+            .map(|e| crate::error::bounded(format_args!("{}", e)));
+        frame.finish(failure);
         value = result?;
         record(&value);
     }

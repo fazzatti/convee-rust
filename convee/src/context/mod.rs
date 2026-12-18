@@ -384,8 +384,13 @@ impl<S> Context<S> {
         Scope(self)
     }
 
-    pub(crate) fn finish(&self) {
+    pub(crate) fn finish(&self, failure: Option<String>) {
         let mut snap = self.current();
+        // A failed hook owns its diagnostic. Sibling cleanup hooks must
+        // still see the outcome that triggered the cleanup phase.
+        if let Some(message) = failure {
+            snap.error = Some(message);
+        }
         snap.retain(self.capture());
         let mut h = lock(&self.root.history);
         let (old, last) = if let Some(id) = &self.frame.plugin {

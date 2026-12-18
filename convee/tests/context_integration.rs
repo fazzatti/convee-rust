@@ -207,3 +207,89 @@ async fn contextual_closures_compose_with_non_clone_application_state() {
     });
     assert_eq!(pipe(plain.clone()).then(plain)(1).unwrap(), 3);
 }
+
+#[test]
+fn a_recovered_panic_remains_visible_until_the_capture_boundary() {
+    use std::convert::Infallible;
+
+    let recover = plugin().named("recover-hook").on_failure(
+        |error: ConveeError<Infallible>, _: &u8| -> Outcome<u8, Infallible> {
+            assert_eq!(error.code(), "RT_PANIC");
+            Ok(17)
+        },
+    );
+    let observe = plugin()
+        .named("observe")
+        .on_output_with(|value: u8, ctx: &Context| {
+            let error = ctx.current().error.unwrap();
+            assert!(error.contains("RT_PANIC"));
+            assert!(error.contains("body exploded"));
+            value
+        });
+    let unit = step(|_: u8| -> u8 { panic!("body exploded") })
+        .named("recover")
+        .with_plugin(recover)
+        .with_plugin(observe);
+
+    for policy in [Capture::All, Capture::Outputs, Capture::None] {
+        let ctx = Context::with_capture((), policy);
+        assert_eq!(unit.run_with(&ctx, 1).unwrap(), 17);
+        for saved in [
+            ctx.get("recover").unwrap(),
+            ctx.plugin("recover-hook").unwrap(),
+            ctx.plugin("observe").unwrap(),
+        ] {
+            assert_eq!(saved.error.is_some(), policy == Capture::All);
+            if let Some(message) = saved.error {
+                assert!(message.contains("body exploded"));
+            }
+        }
+    }
+}
+
+#[test]
+fn hook_history_records_its_own_failure_without_leaking_it_to_sibling_finalizers() {
+    let reject = plugin().named("guard").try_input(|_: u8| Err("blocked"));
+    let release = plugin()
+        .named("release")
+        .try_finally(|_: Context| Err("locked"));
+    let observe = plugin().named("observe").on_finally_with(|ctx: &Context| {
+        let message = ctx.current().error.unwrap();
+        assert!(message.contains("blocked"));
+        assert!(!message.contains("locked"));
+    });
+    let unit = step(|v: u8| v)
+        .with_plugin(reject)
+        .with_plugin(release)
+        .with_plugin(observe);
+    for policy in [Capture::All, Capture::Outputs, Capture::None] {
+        let ctx = Context::with_capture((), policy);
+        let failure = unit.run_with(&ctx, 1).unwrap_err();
+        assert_eq!(failure.code(), "RT_000");
+        assert_eq!(failure.cleanup.len(), 1);
+        for (hook, reason) in [
+            ("guard", "blocked"),
+            ("release", "locked"),
+            ("observe", "blocked"),
+        ] {
+            let saved = ctx.plugin(hook).unwrap();
+            assert_eq!(saved.error.is_some(), policy == Capture::All);
+            if let Some(message) = saved.error {
+                assert!(message.contains(reason));
+            }
+        }
+    }
+
+    let ctx = Context::with_capture((), Capture::All);
+    let report = plugin().named("report").on_output(|_: u8| -> u8 {
+        panic!("report unavailable");
+    });
+    let failure = step(|v: u8| v)
+        .with_plugin(report)
+        .run_with(&ctx, 1)
+        .unwrap_err();
+    assert_eq!(failure.code(), "RT_PANIC");
+    let saved = ctx.plugin("report").unwrap();
+    assert_eq!(saved.frame.phase, Phase::Output);
+    assert!(saved.error.unwrap().contains("report unavailable"));
+}

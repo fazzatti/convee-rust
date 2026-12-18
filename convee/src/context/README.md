@@ -60,3 +60,5 @@ A pipe's context must meet all child and plugin bounds. `fork` starts a new run 
 `try_current()` is present while a body or hook is active. `current()` supplies frame metadata with the most recent effective values. `previous()` means last completion across that run, so overlapping calls can change it. For data dependencies, pass values through the pipe. `get`, `plugin`, `all` and `plugins` expose one latest snapshot per ID. `output_of` looks up an ID and checks its output type.
 
 `Capture::None` retains metadata. `Capture::Outputs` is the default. `Capture::All` also retains effective inputs and error text. Retained snapshots and caller-held `Arc` values can extend data lifetimes. Choose the least capture needed and avoid sharing a long-lived context across unrelated requests.
+
+With `Capture::All`, a recovered step can have both an output and an error. Its error records the last failure, including a caught panic. A failed hook's snapshot records the hook's own diagnostic. Every finalizer sees the outcome from before cleanup, even if an earlier finalizer failed. Check the returned error's `cleanup` list for every cleanup failure.
