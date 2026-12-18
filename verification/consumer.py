@@ -106,6 +106,10 @@ convee-macros = {{ path = "../{macros.name}" }}
             ("#[plugin(error)] fn bad(e: u8, input: u8) -> u8 { e }", "borrow the effective input as &T in an error hook"),
             ("#[plugin(input)] fn bad(x: &str, y: u8) {}", "too many value parameters for this hook"),
             ("#[plugin] impl Rules { #[input] fn a(&self,x:&u8){} #[input] fn b(&self,x:&u8){} }", "duplicate hook"),
+            ("trait Read {} trait Write {} impl Read for () {} #[derive(Clone)] struct P; "
+             "#[plugin] impl P { #[input] fn read<S: Read>(&self,x:&u8,c:&Context<S>){} "
+             "#[output] fn write<App: Write>(&self,x:&u8,c:&Context<App>){} } "
+             "let _ = step(|v:u8|v).with_plugin(P).run_with(&Context::new(()),1);", "E0277"),
             ("let _ = pipe(step(|x: u8| x)).steps().last().edit(|_| step(|v: u8| v.to_string()));", "E0271"),
             ("let _ = step(|x: std::rc::Rc<u8>| *x);", "E0277"),
             ("let _ = step(|x: u8| std::rc::Rc::new(x));", "E0277"),

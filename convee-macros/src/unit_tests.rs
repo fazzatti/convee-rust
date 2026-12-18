@@ -499,7 +499,6 @@ fn payloads_distinguish_explicit_static_and_transient_borrows() {
     }
 }
 
-
 #[test]
 fn hook_state_parameters_are_local_even_inside_qualified_types() {
     let expanded = plugins::expand(
