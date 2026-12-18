@@ -17,7 +17,7 @@ RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --all-features --no-de
 python3 verification/consumer.py
 ```
 
-The [consumer checks](consumer.py) package both crates without publishing, unpack their archives and run the two README examples in an independent application. Negative examples must fail for their expected compiler code or precise macro diagnostic. The checks include state capabilities, incompatible steps, type-changing recovery, invalid child edits, hook signatures, non-thread-safe payloads, and split and join types. Run after the full build to populate Cargo's offline cache. The platform matrix also exercises native threads on Linux, macOS and Windows. The minimum toolchain check omits the optional Wasmtime engine.
+The [consumer checks](consumer.py) package both crates without publishing, unpack their archives and run the two README examples in an independent application. Negative examples must fail for their expected compiler code or precise macro diagnostic. The checks include state capabilities, incompatible steps, type-changing recovery, invalid child edits, hook signatures, non-thread-safe payloads, and split and join types. Run after the full build to populate Cargo's offline cache. The stable matrix exercises all features including native threads and Wasmtime on Linux, macOS and Windows. The Linux Rust 1.88 minimum toolchain check exercises each portable feature and omits Wasmtime.
 
 ## Measure coverage
 
@@ -56,7 +56,7 @@ The [branch gate](branches.py) requires a nonempty branch count and every report
 | Area | Properties | Dafny model |
 | --- | --- | --- |
 | Invocation | Input and output barriers, typed recovery with pending cleanup, finalizer order and error precedence | [Lifecycle](models/lifecycle.dfy) |
-| Composition | Chaining, short-circuiting, derivation and stable filtering | [Composition](models/composition.dfy) |
+| Composition | Chaining, short-circuiting, first conflicting child identity, derivation and stable filtering | [Composition](models/composition.dfy) |
 | Run history | Capture policy, per-hook failure history, independent IDs and last completion | [Context](models/context.dfy) |
 | Batches | Positions and independent completion order | [Batch](models/batch.dfy) |
 | Admission | Warmup validation, both capacity bounds, FIFO eligibility, cancellation and release | [Scheduling](models/scheduling.dfy) |

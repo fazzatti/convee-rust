@@ -57,6 +57,11 @@ MUTATIONS = {
         ("parent || (previous && !same)", "previous && !same"),
         ("parent || (previous && !same)", "parent || previous"),
     ],
+    "first_conflict_wins_and_repeated_definitions_are_valid": [
+        ("for (name, key) in children {", "for (name, key) in children.into_iter().skip(1) {"),
+        ("return Err(name);", "return Ok(());"),
+        ("previous.as_ref() == Some(&key)", "previous.as_ref() != Some(&key)"),
+    ],
     "history_respects_policy": [
         ("tag == 1 || tag == 2", "tag == 1"),
         ("tag == 1 || tag == 2", "tag < 3"),

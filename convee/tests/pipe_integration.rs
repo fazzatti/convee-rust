@@ -125,3 +125,17 @@ async fn inspect_and_filter_specific_children_under_outer_layers() {
     assert_eq!(replaced.validate().unwrap_err().0, first.id());
     assert_eq!(replaced(1).await.unwrap_err().code(), "PIP_DUPLICATE");
 }
+
+#[test]
+fn a_late_identity_conflict_precedes_the_next_conflicting_name() {
+    let shared = step(|n: u16| n * 2).named("shared");
+    let other = step(|n: u16| n / 2).named("other");
+    let flow = pipe(shared.clone())
+        .named("owner")
+        .then(other)
+        .then(shared.with_plugin(plugin().on_input(|n: u16| n + 1)))
+        .then(step(|n: u16| n + 10).named("shared"))
+        .then(step(|n: u16| n + 20).named("owner"));
+    assert_eq!(&*flow.validate().unwrap_err().0, "shared");
+    assert_eq!(flow(2).unwrap_err().code(), "PIP_DUPLICATE");
+}

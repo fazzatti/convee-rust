@@ -60,6 +60,83 @@ module Composition {
     assert edges == edges[..visited]+edges[visited..];
   }
 
+  // The name table contains exactly the identities in the accepted prefix.
+  // Repeated occurrences of one definition are legal even with distinct hooks.
+  datatype Child = Definition(name: nat, key: nat)
+
+  ghost predicate Conflict(parent: nat, children: seq<Child>, i: nat)
+    requires i < |children|
+  {
+    parent == children[i].name ||
+      exists j :: 0 <= j < i && children[j].name == children[i].name &&
+        children[j].key != children[i].key
+  }
+
+  ghost predicate Matches(children: seq<Child>, n: nat, seen: map<nat,nat>)
+    requires n <= |children|
+  {
+    (forall j :: 0 <= j < n ==> children[j].name in seen &&
+      seen[children[j].name] == children[j].key) &&
+    (forall k :: k in seen ==> exists j :: 0 <= j < n && children[j].name == k)
+  }
+
+  lemma LookupConflict(parent: nat, children: seq<Child>, i: nat, seen: map<nat,nat>)
+    requires i < |children| && Matches(children,i,seen)
+    ensures Conflict(parent,children,i) <==>
+      (parent == children[i].name ||
+        (children[i].name in seen && seen[children[i].name] != children[i].key))
+  {
+    var c := children[i];
+    if Conflict(parent,children,i) && parent != c.name {
+      var j :| 0 <= j < i && children[j].name == c.name && children[j].key != c.key;
+      assert seen[c.name] == children[j].key;
+    } else if c.name in seen && seen[c.name] != c.key {
+      var j :| 0 <= j < i && children[j].name == c.name;
+      assert children[j].key != c.key;
+      assert Conflict(parent,children,i);
+    }
+  }
+
+  method CheckChildren(parent: nat, children: seq<Child>) returns (position: nat)
+    ensures position <= |children|
+    ensures forall j :: 0 <= j < position ==> !Conflict(parent,children,j)
+    ensures position < |children| ==> Conflict(parent,children,position)
+  {
+    position := 0;
+    var seen: map<nat,nat> := map[];
+    while position < |children|
+      invariant position <= |children|
+      invariant Matches(children,position,seen)
+      invariant forall j :: 0 <= j < position ==> !Conflict(parent,children,j)
+    {
+      var c := children[position];
+      LookupConflict(parent,children,position,seen);
+      if parent == c.name || (c.name in seen && seen[c.name] != c.key) {
+        return;
+      }
+      var updated := seen[c.name := c.key];
+      forall j | 0 <= j <= position
+        ensures children[j].name in updated && updated[children[j].name] == children[j].key
+      {
+        if j < position {
+          assert children[j].name in seen && seen[children[j].name] == children[j].key;
+        }
+      }
+      forall k | k in updated
+        ensures exists j :: 0 <= j <= position && children[j].name == k
+      {
+        if k == c.name { assert children[position].name == k; }
+        else {
+          assert k in seen;
+          var j :| 0 <= j < position && children[j].name == k;
+          assert j <= position;
+        }
+      }
+      seen := updated;
+      position := position + 1;
+    }
+  }
+
   datatype Hook = Registration(id: nat, occurrence: nat)
 
   function Keep(regs: seq<Hook>, removed: set<nat>): seq<Hook>

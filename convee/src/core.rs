@@ -104,6 +104,26 @@ pub(crate) fn ambiguous(parent: bool, previous: bool, same: bool) -> bool {
     parent || (previous && !same)
 }
 
+/// Validate direct children in order and return the first ambiguous name.
+/// The caller provides storage for a single name-to-identity mapping.
+pub(crate) fn check_children<N: Eq, K: Eq>(
+    parent: &N,
+    children: impl IntoIterator<Item = (N, K)>,
+    mut remember: impl FnMut(&N, &K) -> Option<K>,
+) -> Result<(), N> {
+    for (name, key) in children {
+        let previous = remember(&name, &key);
+        if ambiguous(
+            parent == &name,
+            previous.is_some(),
+            previous.as_ref() == Some(&key),
+        ) {
+            return Err(name);
+        }
+    }
+    Ok(())
+}
+
 /// Execute input transformations, then the wrapped body with its recovery
 /// lane, then output transformations. A failure short-circuits only this
 /// sequence. Finalization is outside it on the driver's unconditional path.

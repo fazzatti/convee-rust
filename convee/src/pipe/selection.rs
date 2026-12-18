@@ -14,19 +14,11 @@ pub trait Inspect: Unit {
     fn direct(&self) -> Vec<(Arc<str>, String)>;
 
     fn check_ids(&self) -> Result<(), DuplicateId> {
-        let parent = self.id();
         let mut seen = std::collections::BTreeMap::new();
-        for (id, key) in self.direct() {
-            let previous = seen.insert(id.clone(), key.clone());
-            if crate::core::ambiguous(
-                parent == id,
-                previous.is_some(),
-                previous.as_ref() == Some(&key),
-            ) {
-                return Err(DuplicateId(id));
-            }
-        }
-        Ok(())
+        crate::core::check_children(&self.id(), self.direct(), |id, key| {
+            seen.insert(id.clone(), key.clone())
+        })
+        .map_err(DuplicateId)
     }
 }
 

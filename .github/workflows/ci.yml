@@ -68,7 +68,15 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install ${{ matrix.toolchain }} --profile minimal
-      - run: cargo +${{ matrix.toolchain }} test --locked --workspace --features parallel,wasm,tokio,smol,serde
+      - if: matrix.toolchain == 'stable'
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          key: native-${{ matrix.os }}
+          cache-on-failure: true
+      - if: matrix.toolchain == 'stable'
+        run: cargo +stable test --locked --workspace --all-features
+      - if: matrix.toolchain != 'stable'
+        run: cargo +${{ matrix.toolchain }} test --locked --workspace --features parallel,wasm,tokio,smol,serde
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 30

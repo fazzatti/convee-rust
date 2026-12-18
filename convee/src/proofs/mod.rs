@@ -27,6 +27,39 @@ fn direct_child_routing() {
 }
 
 #[kani::proof]
+#[kani::unwind(6)]
+fn first_conflict_wins_and_repeated_definitions_are_valid() {
+    let names: [(u8, u8); 4] = kani::any();
+    let parent = kani::any();
+    let mut visits = 0;
+    let actual = check_children(&parent, names, |name, key| {
+        assert_eq!((*name, *key), names[visits]);
+        let mut prior = None;
+        for other in &names[..visits] {
+            if other.0 == *name {
+                prior = Some(other.1);
+            }
+        }
+        visits += 1;
+        prior
+    });
+    for i in 0..names.len() {
+        let (name, key) = names[i];
+        let mut conflict = parent == name;
+        for j in 0..i {
+            conflict |= names[j].0 == name && names[j].1 != key;
+        }
+        if conflict {
+            assert_eq!(actual, Err(name));
+            assert_eq!(visits, i + 1);
+            return;
+        }
+    }
+    assert_eq!(actual, Ok(()));
+    assert_eq!(visits, names.len());
+}
+
+#[kani::proof]
 fn history_respects_policy() {
     let tag: u8 = kani::any();
     let (input, output) = retain(tag);
