@@ -129,8 +129,15 @@ async fn native_result_lifting_and_all_setup_failures_are_observable(){
             .host(move ||if mode==1{Err(Fault::new("INIT","failure"))}else{Ok(())},
                   move |_|if mode==0{Err(Fault::new("IMPORTS","failure"))}else{Ok(())})
             .on_dispose(|_|Err(Fault::new("DISPOSE","cleanup failed")));
-        let owner=wasm(host).persistent(Policy::default());
-        assert_eq!(owner.ready().await.unwrap_err().code,["IMPORTS","INIT","DISPOSE"][mode]);
+        let owner=wasm(host).persistent(Policy::default().reopen_on_use(true));
+        let failure=owner.ready().await.unwrap_err();
+        assert_eq!(failure.code,["IMPORTS","INIT","WASM_CLEANUP"][mode]);
+        if mode==2{
+            assert_eq!(failure.causes[0].code,"WASM_STARTUP");
+            assert_eq!(failure.causes[1].code,"DISPOSE");
+            assert_eq!(owner.close().await.unwrap_err().code,"WASM_CLEANUP");
+            assert_eq!(owner.status().phase,convee::ownership::Phase::Closed);
+        }
     }
 }
 

@@ -16,11 +16,21 @@ pub struct Fault {
     pub code:&'static str,
     /// Bounded detail about this failure.
     pub message:Arc<str>,
+    /// Underlying failures, in order. A failed disposal after a trap retains
+    /// both the execution fault and the cleanup fault here.
+    pub causes:Vec<Fault>,
 }
 impl Fault{
     /// Make a diagnostic at an adapter boundary.
     pub fn new(code:&'static str,message:impl AsRef<str>)->Self{
-        Self{code,message:message.as_ref().chars().take(1024).collect::<String>().into()}
+        Self{code,message:message.as_ref().chars().take(1024).collect::<String>().into(),causes:vec![]}
+    }
+    /// Report a failed rollback during initialization. This prevents the
+    /// persistent owner from ever reusing a potentially leaked resource.
+    pub fn cleanup(primary:Self,release:Self)->Self{
+        let mut failure=Self::new("WASM_CLEANUP","execution and guest cleanup both failed");
+        failure.causes=vec![primary,release];
+        failure
     }
 }
 impl fmt::Display for Fault{
@@ -78,6 +88,7 @@ pub trait Bindings:State{
     /// Load, verify and prepare the code. A failed attempt can be retried.
     fn prepare(&self)->Result<Self::Prepared,Fault>;
     /// Create one session, cleaning up partial allocations on failure.
+    /// Use Fault::cleanup when the rollback itself fails.
     fn instantiate(&self,prepared:&Self::Prepared)->Result<Self::Guest,Fault>;
 }
 
@@ -175,34 +186,53 @@ impl<B:Bindings> Resource for Generation<B>{
 }
 
 impl<B:Bindings> Generation<B>{
+    // Replacement starts only prepare the session. Never retry the export.
+    fn ensure(&self, state:&mut Mutable<B::Guest>,code:&B::Prepared)->Result<(),Fault>{
+        if state.unavailable {
+            return Err(Fault::new("WASM_UNAVAILABLE","this generation has retired"))
+        }
+        while state.current.is_none(){
+            if state.started{
+                let Some(next)=crate::core::restart(state.used,self.limit,state.cleanup.is_some())else{
+                    state.unavailable=true;
+                    return Err(Fault::new("WASM_UNAVAILABLE","restart budget exhausted"))
+                };
+                state.used=next;
+            }
+            match boundary(||self.code.binding.instantiate(code)){
+                Ok(guest)=>{state.current=Some(guest);state.started=true;}
+                Err(e) if e.code=="WASM_CLEANUP"=>{
+                    state.unavailable=true;
+                    state.cleanup=Some(e.clone());
+                    return Err(e)
+                }
+                Err(e) if !state.started=>{
+                    state.unavailable=true;
+                    return Err(e)
+                }
+                Err(e) if state.used>=self.limit=>{
+                    state.unavailable=true;
+                    let mut failure=Fault::new("WASM_UNAVAILABLE","replacement startup failed");
+                    failure.causes.push(e);
+                    return Err(failure)
+                }
+                Err(_)=>continue,
+            }
+        }
+        Ok(())
+    }
     async fn invoke<O,E>(&self,run:impl FnOnce(&mut B::Guest)->Result<O,WasmError<E>>)->Result<O,WasmError<E>>{
         Active::check(self.owner)?;
         let code=self.code.load().await?;
         let mut state=self.state.lock().await;
         let _active=Active::mark(self.owner);
-        if state.unavailable{
-            return Err(Fault::new("WASM_UNAVAILABLE","this generation has retired").into())
-        }
-        if state.current.is_none(){
-            if state.started{
-                let Some(next)=crate::core::restart(state.used,self.limit,state.cleanup.is_some())else{
-                    state.unavailable=true;
-                    return Err(Fault::new("WASM_UNAVAILABLE","restart budget exhausted").into())
-                };
-                state.used=next;
-            }
-            match boundary(||self.code.binding.instantiate(&code)){
-                Ok(guest)=>{state.current=Some(guest);state.started=true;}
-                Err(e)=>{
-                    if !state.started||state.used>=self.limit{state.unavailable=true}
-                    return Err(e.into())
-                }
-            }
-        }
+        self.ensure(&mut state,&code)?;
         let guest=state.current.as_mut().expect("initialized session");
-        let result=boundary(||{guest.begin_call()?;Ok(run(guest))}).unwrap_or_else(|e|Err(e.into()));
-        if crate::core::retire_guest(result.is_err(),matches!(result,Err(WasmError::Application(_)))){
-            state.retire()?;
+        let result=boundary(||Ok(run(guest))).unwrap_or_else(|e|Err(e.into()));
+        if crate::core::retire_guest(result.is_err(),matches!(result,Err(WasmError::Application(_))))
+            && let Err(release)=state.retire()
+            && let Err(WasmError::Fault(fault))=result{
+            return Err(Fault::cleanup(fault,release).into())
         }
         result
     }
@@ -294,7 +324,10 @@ impl<B:Bindings,I:Data,O:Data,E:Domain,S:State> Process<S> for Export<B,I,O,E>{
         let call=self.call.clone();
         Plan::leased(self.name.clone(),self.pool.clone(),move|input,_,lease|async move{
             let generation=lease.map_err(Fault::from)?;
-            generation.invoke(|session|call(session,input)).await
+            generation.invoke(|session|{
+                session.begin_call()?;
+                call(session,input)
+            }).await
         })
     }
 }

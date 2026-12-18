@@ -43,7 +43,7 @@ Use `wasm` for an engine-neutral adapter or `wasmtime` for the bundled Component
 
 A compiled `.wasm` file still needs host preparation. Reusing the module avoids repeated preparation. A live instance can retain linear memory, globals and host resources. Use fresh instances for isolation. A persistent owner supports `status`, `close`, optional `reopen_on_use`, optional `idle_timeout`, and terminal `dispose`. Reopening resets guest state.
 
-`max_pending` defaults to 1,024 across the exports of one resource, including hooks and cleanup. A persistent owner permits two extra starts per generation by default. Set `max_restarts(0)` to disable replacement. A failed start or trap never replays work. Declared application errors preserve the current session. Faults retire it before caller recovery. Reentry from the same synchronous guest callback is rejected.
+`max_pending` defaults to 1,024 across the exports of one resource, including hooks and cleanup. A persistent owner permits two extra starts per generation by default. Set `max_restarts(0)` to disable replacement. An initial startup failure disables the generation. After a trap, the next call may spend the remaining replacement attempts to start a healthy session. A failed start or trap never replays work. Declared application errors preserve the current session. Faults retire it before caller recovery. A rollback or disposal failure makes reuse unsafe. A combined `WASM_CLEANUP` fault keeps the triggering fault and the disposal fault in `causes`. Reentry from the same synchronous guest callback is rejected.
 
 ## Bind component functions
 

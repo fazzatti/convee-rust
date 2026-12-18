@@ -154,8 +154,10 @@ impl<T:Send+'static> Bindings for Component<T>{
         match instance{
             Ok(instance)=>Ok(Guest{store,instance,fuel:self.fuel,dispose:self.dispose.clone()}),
             Err(fault)=>{
-                (self.dispose)(store.data_mut())?;
-                Err(fault)
+                match super::boundary(||(self.dispose)(store.data_mut())){
+                    Ok(())=>Err(fault),
+                    Err(release)=>Err(Fault::cleanup(fault,release)),
+                }
             }
         }
     }

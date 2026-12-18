@@ -12,6 +12,7 @@ struct Counts{
     fail_load:Arc<AtomicBool>,
     during_load: Option<Arc<dyn Fn()+Send+Sync>>,
     fail_begin:Arc<AtomicBool>,
+    fail_cleanup:Arc<AtomicBool>,
     fail_start:Arc<AtomicBool>,
     fail_release:Arc<AtomicBool>,
 }
@@ -32,6 +33,9 @@ impl Bindings for Counts{
     }
     fn instantiate(&self,_:&())->Result<Instance,Fault>{
         self.starts.fetch_add(1,SeqCst);
+        if self.fail_cleanup.swap(false,SeqCst){
+            return Err(Fault::cleanup(Fault::new("START","init"),Fault::new("ROLLBACK","unreleased")))
+        }
         if self.fail_start.swap(false,SeqCst){return Err(Fault::new("WASM_STARTUP","setup"))}
         Ok(Instance{counts:self.clone(),value:0})
     }
@@ -102,7 +106,7 @@ async fn persistent_guest_uses_typed_application_errors_and_finite_restart_budge
     assert_eq!(recovered(254).await.unwrap(),42);
     assert_eq!(c.disposals.load(SeqCst),1);
     c.fail_start.store(true,SeqCst);
-    assert_eq!(inc(1).await.unwrap_err().domain().unwrap().code(),"WASM_STARTUP");
+    // A failed replacement consumes a start, with no replay of the failed export.
     assert_eq!(inc(1).await.unwrap(),1);
     assert_eq!(c.starts.load(SeqCst),3);
     assert_eq!(inc(255).await.unwrap_err().domain().unwrap().code(),"WASM_TRAP");
@@ -129,7 +133,11 @@ async fn startup_failure_cleanup_and_terminal_disposal(){
     let call=owner.step("increment",add);
     assert_eq!(call(1).await.unwrap(),1);
     c.fail_release.store(true,SeqCst);
-    assert_eq!(call(255).await.unwrap_err().domain().unwrap().code(),"WASM_CLEANUP");
+    let err=call(255).await.unwrap_err();
+    let WasmError::Fault(failure)=err.domain().unwrap() else{panic!()};
+    assert_eq!(failure.code,"WASM_CLEANUP");
+    assert_eq!(failure.causes[0].code,"WASM_TRAP");
+    assert_eq!(failure.causes[1].code,"WASM_CLEANUP");
     assert_eq!(owner.close().await.unwrap_err().code,"WASM_CLEANUP");
     assert_eq!(call(1).await.unwrap_err().domain().unwrap().code(),"WASM_CLEANUP");
     let fresh=module.fresh().step("increment",add);
@@ -276,7 +284,10 @@ async fn a_failed_last_replacement_exhausts_the_budget(){
     let run=owner.step("increment",add);
     assert_eq!(run(255).await.unwrap_err().domain().unwrap().code(),"WASM_TRAP");
     c.fail_start.store(true,SeqCst);
-    assert_eq!(run(1).await.unwrap_err().domain().unwrap().code(),"WASM_STARTUP");
+    let err=run(1).await.unwrap_err();
+    let WasmError::Fault(failure)=err.domain().unwrap() else {panic!()};
+    assert_eq!(failure.code,"WASM_UNAVAILABLE");
+    assert_eq!(failure.causes[0].code,"WASM_STARTUP");
     assert_eq!(run(2).await.unwrap_err().domain().unwrap().code(),"WASM_UNAVAILABLE");
     assert_eq!(c.starts.load(SeqCst),2);
     owner.close().await.unwrap();
@@ -289,6 +300,8 @@ async fn a_failed_call_budget_retires_before_entering_the_guest(){
     let inc=owner.step("inc",add);
     assert_eq!(inc(4).await.unwrap(),4);
     c.fail_begin.store(true,SeqCst);
+    // Readiness only establishes a session. It must never spend a call's budget.
+    owner.ready().await.unwrap();
     assert_eq!(inc(3).await.unwrap_err().domain().unwrap().code(),"WASM_BUDGET");
     assert_eq!(c.disposals.load(SeqCst),1);
     assert_eq!(inc(3).await.unwrap(),3);
@@ -305,4 +318,27 @@ fn a_custom_session_needs_no_metering_adapter(){
     let mut host=Host;
     host.begin_call().unwrap();
     host.dispose().unwrap();
+}
+
+
+#[tokio::test]
+async fn failed_startup_rollback_prevents_every_future_generation(){
+    let c=Counts::default();
+    for after_trap in [false,true]{
+        let owner=wasm(c.clone()).persistent(Policy::default().reopen_on_use(true));
+        let run=owner.step("increment",add);
+        if after_trap {
+            assert_eq!(run(255).await.unwrap_err().domain().unwrap().code(),"WASM_TRAP");
+        }
+        c.fail_cleanup.store(true,SeqCst);
+        let err=run(1).await.unwrap_err();
+        let WasmError::Fault(failure)=err.domain().unwrap() else {panic!()};
+        assert_eq!(failure.code,"WASM_CLEANUP");
+        assert_eq!(failure.causes[0].code,"START");
+        assert_eq!(failure.causes[1].code,"ROLLBACK");
+        assert_eq!(owner.close().await.unwrap_err().code,"WASM_CLEANUP");
+        assert_eq!(owner.status().phase,convee::ownership::Phase::Closed);
+        assert_eq!(owner.ready().await.unwrap_err().code,"WASM_CLEANUP");
+    }
+    assert_eq!(c.starts.load(SeqCst),3);
 }
