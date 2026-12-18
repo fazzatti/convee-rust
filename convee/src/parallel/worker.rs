@@ -26,27 +26,27 @@ pub enum WorkerError<E> {
     Runtime,
 }
 
-impl<E:Domain> std::fmt::Display for WorkerError<E>{
-    fn fmt(&self,f:&mut std::fmt::Formatter<'_>)->std::fmt::Result{
-        match self{
-            Self::Task(error)=>write!(f,"{} {error}",self.code()),
-            Self::Startup(reason)=>write!(f,"{} {reason}",self.code()),
-            _=>f.write_str(self.code()),
+impl<E: Domain> std::fmt::Display for WorkerError<E> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Task(error) => write!(f, "{} {error}", self.code()),
+            Self::Startup(reason) => write!(f, "{} {reason}", self.code()),
+            _ => f.write_str(self.code()),
         }
     }
 }
-impl<E:Domain> std::error::Error for WorkerError<E>{
-    fn source(&self)->Option<&(dyn std::error::Error+'static)>{
-        self.task_error().map(|e|e as _)
+impl<E: Domain> std::error::Error for WorkerError<E> {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        self.task_error().map(|e| e as _)
     }
 }
 
 impl<E> WorkerError<E> {
     /// Inspect a remote step failure with its original type and cleanup trace.
-    pub fn task_error(&self)->Option<&ConveeError<E>>{
-        match self{
-            Self::Task(error)=>Some(error),
-            _=>None,
+    pub fn task_error(&self) -> Option<&ConveeError<E>> {
+        match self {
+            Self::Task(error) => Some(error),
+            _ => None,
         }
     }
     /// Stable code for handling infrastructure errors.
@@ -77,7 +77,7 @@ pub(super) struct Config {
 /// may retain non-Send state that never leaves its thread.
 pub(super) type Handler<I, O, E, X> =
     Box<dyn FnMut(I, Context<X>, Arc<dyn crate::Runtime>) -> Outcome<O, E>>;
-type Middleware<I,O,E,X,D>=Arc<dyn Fn(Step<Remote<I,O,E,X>>)->Step<D>+Send+Sync>;
+type Middleware<I, O, E, X, D> = Arc<dyn Fn(Step<Remote<I, O, E, X>>) -> Step<D> + Send + Sync>;
 pub(super) type Factory<I, O, E, X> =
     Arc<dyn Fn() -> Result<Handler<I, O, E, X>, Arc<str>> + Send + Sync>;
 
@@ -86,7 +86,7 @@ pub struct Worker<I: Data, O: Data, E: Domain, X: Data + Default = (), D: Unit =
 {
     config: Config,
     factory: Factory<I, O, E, X>,
-    wrap: Middleware<I,O,E,X,D>,
+    wrap: Middleware<I, O, E, X, D>,
     pool: Option<Arc<Threads<I, O, E, X>>>,
 }
 
@@ -237,7 +237,7 @@ impl<I: Data, O: Data, E: Domain, X: Data + Default> Clone for Remote<I, O, E, X
     }
 }
 
-impl<I:Data,O:Data,E:Domain,X:Data+Default> crate::step::Base for Remote<I,O,E,X>{}
+impl<I: Data, O: Data, E: Domain, X: Data + Default> crate::step::Base for Remote<I, O, E, X> {}
 impl<I: Data, O: Data, E: Domain, X: Data + Default> Unit for Remote<I, O, E, X> {
     type Input = I;
     type Output = O;
@@ -254,7 +254,9 @@ impl<I: Data, O: Data, E: Domain, X: Data + Default, S: State> Process<S> for Re
         let remote = self.clone();
         Plan::domain(self.id(), move |i, c: Context<S>| async move {
             let rt = c.runtime().map_err(|_| WorkerError::Runtime)?;
-            let ctx=c.fork(remote.seed,remote.capture).with_shared_runtime(rt.clone());
+            let ctx = c
+                .fork(remote.seed, remote.capture)
+                .with_shared_runtime(rt.clone());
             remote.threads.call(i, ctx, rt).await
         })
     }
@@ -334,5 +336,7 @@ impl<I: Data, O: Data, E: Domain, X: Data + Default, D: Unit<Input = I, Output =
     }
 }
 
-impl<I:Data,O:Data,E:Domain,X:Data+Default,D:Unit>
-    crate::batch::sealed::Registry<Native> for Worker<I,O,E,X,D>{}
+impl<I: Data, O: Data, E: Domain, X: Data + Default, D: Unit> crate::batch::sealed::Registry<Native>
+    for Worker<I, O, E, X, D>
+{
+}

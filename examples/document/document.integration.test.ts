@@ -25,37 +25,38 @@ describe("Rust component from Convee TypeScript", () => {
     check(await fresh.step("summary")(input) === 3);
     const inc = fresh.step("increment");
     check(await inc() === 1 && await inc() === 1);
-});
+  });
 
-it("WIT results preserve a reusable instance and traps retire it", async () => {
-  await using owner = persistentWasm({ bindings, reopenOnUse: true });
-  await owner.ready();
-  const inc = owner.step("increment");
-  const divide = owner.step("divide");
-  check(await inc() === 1);
-  check(await divide(9, 3) === 3);
-  let caught = false;
-  try {
-    await divide(9, 0);
-  } catch (error) {
-    caught = error instanceof WasmError && error.code === "WASM_APPLICATION" &&
-      error.cause === "zero";
-  }
-  check(caught);
-  check(await inc() === 2);
-  const reverse = owner.step("reverse");
-  const before = await reverse(Uint8Array.of(0, 255, 12));
-  await reverse(new Uint8Array(2_000_000));
-  check(before.join(",") === "12,255,0");
-  let trapped = false;
-  try {
-    await owner.step("trap")();
-  } catch (error) {
-    trapped = error instanceof WebAssembly.RuntimeError;
-  }
-  check(trapped);
-  check(await inc() === 1);
-  await owner.close();
-  check(await inc() === 1);
-});
+  it("WIT results preserve a reusable instance and traps retire it", async () => {
+    await using owner = persistentWasm({ bindings, reopenOnUse: true });
+    await owner.ready();
+    const inc = owner.step("increment");
+    const divide = owner.step("divide");
+    check(await inc() === 1);
+    check(await divide(9, 3) === 3);
+    let caught = false;
+    try {
+      await divide(9, 0);
+    } catch (error) {
+      caught = error instanceof WasmError &&
+        error.code === "WASM_APPLICATION" &&
+        error.cause === "zero";
+    }
+    check(caught);
+    check(await inc() === 2);
+    const reverse = owner.step("reverse");
+    const before = await reverse(Uint8Array.of(0, 255, 12));
+    await reverse(new Uint8Array(2_000_000));
+    check(before.join(",") === "12,255,0");
+    let trapped = false;
+    try {
+      await owner.step("trap")();
+    } catch (error) {
+      trapped = error instanceof WebAssembly.RuntimeError;
+    }
+    check(trapped);
+    check(await inc() === 1);
+    await owner.close();
+    check(await inc() === 1);
+  });
 });

@@ -8,7 +8,7 @@ use futures::{
     future::{self, BoxFuture},
 };
 use std::{
-    panic::{catch_unwind,AssertUnwindSafe},
+    panic::{AssertUnwindSafe, catch_unwind},
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -32,35 +32,37 @@ struct Signal {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Cancelled;
 
-impl std::fmt::Display for Cancelled{
-    fn fmt(&self,f:&mut std::fmt::Formatter<'_>)->std::fmt::Result{
+impl std::fmt::Display for Cancelled {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("the invocation was cancelled")
     }
 }
-impl std::error::Error for Cancelled{}
+impl std::error::Error for Cancelled {}
 
 // A child can outlive its parent. Reclaim an unshared ancestry iteratively
 // so a deeply nested fork does not recurse through Arc destructors.
 impl Drop for Signal {
-    fn drop(&mut self){
-        let mut next=self.parent.take();
-        while let Some(Cancellation(parent))=next{
-            next=Arc::into_inner(parent).and_then(|mut owned|owned.parent.take());
+    fn drop(&mut self) {
+        let mut next = self.parent.take();
+        while let Some(Cancellation(parent)) = next {
+            next = Arc::into_inner(parent).and_then(|mut owned| owned.parent.take());
         }
     }
 }
 
 impl Cancellation {
-    fn ancestry(&self)->impl Iterator<Item=&Signal>{
-        std::iter::successors(Some(self.0.as_ref()),|p| p.parent.as_ref().map(|t|t.0.as_ref()))
+    fn ancestry(&self) -> impl Iterator<Item = &Signal> {
+        std::iter::successors(Some(self.0.as_ref()), |p| {
+            p.parent.as_ref().map(|t| t.0.as_ref())
+        })
     }
 
     /// Create a linked one-way scope for an independently stoppable operation.
     pub fn child(&self) -> Self {
         Self(Arc::new(Signal {
             parent: Some(self.clone()),
-            cancelled:AtomicBool::new(false),
-            event:Event::new(),
+            cancelled: AtomicBool::new(false),
+            event: Event::new(),
         }))
     }
 
@@ -72,9 +74,9 @@ impl Cancellation {
 
     /// Return the current cancellation status.
     pub fn check(&self) -> Result<(), Cancelled> {
-        if self.ancestry().any(|s|s.cancelled.load(Ordering::Acquire)){
+        if self.ancestry().any(|s| s.cancelled.load(Ordering::Acquire)) {
             Err(Cancelled)
-        }else{
+        } else {
             Ok(())
         }
     }
@@ -83,14 +85,17 @@ impl Cancellation {
     /// The parent chain is walked once, without nested polls or recursion.
     pub fn cancelled(&self) -> BoxFuture<'_, ()> {
         async move {
-            let mut listeners=Vec::new();
-            for signal in self.ancestry(){
+            let mut listeners = Vec::new();
+            for signal in self.ancestry() {
                 // Subscribe before reading the flag to cover a concurrent cancel.
                 listeners.push(signal.event.listen());
-                if signal.cancelled.load(Ordering::Acquire){return}
+                if signal.cancelled.load(Ordering::Acquire) {
+                    return;
+                }
             }
-            let _=future::select_all(listeners).await;
-        }.boxed()
+            let _ = future::select_all(listeners).await;
+        }
+        .boxed()
     }
 }
 
@@ -108,16 +113,16 @@ pub enum RuntimeError {
     Shutdown,
 }
 
-impl std::fmt::Display for RuntimeError{
-    fn fmt(&self,f:&mut std::fmt::Formatter<'_>)->std::fmt::Result{
-        match self{
-            Self::Missing=>f.write_str("this operation needs a runtime adapter"),
-            Self::Rejected(why)=>write!(f,"executor rejected the operation ({why})"),
-            Self::Shutdown=>f.write_str("executor stopped before the operation completed"),
+impl std::fmt::Display for RuntimeError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Missing => f.write_str("this operation needs a runtime adapter"),
+            Self::Rejected(why) => write!(f, "executor rejected the operation ({why})"),
+            Self::Shutdown => f.write_str("executor stopped before the operation completed"),
         }
     }
 }
-impl std::error::Error for RuntimeError{}
+impl std::error::Error for RuntimeError {}
 
 /// Minimal interface for optional runtime integration.
 ///
@@ -187,22 +192,25 @@ pub(crate) fn current() -> Option<Arc<dyn Runtime>> {
     None
 }
 
-pub(crate) fn spawn(rt:&Arc<dyn Runtime>,task:Task)->Result<(),RuntimeError>{
-    catch_unwind(AssertUnwindSafe(||rt.spawn(task)))
-        .unwrap_or_else(|_|Err(RuntimeError::Rejected("spawn panicked".into())))
+pub(crate) fn spawn(rt: &Arc<dyn Runtime>, task: Task) -> Result<(), RuntimeError> {
+    catch_unwind(AssertUnwindSafe(|| rt.spawn(task)))
+        .unwrap_or_else(|_| Err(RuntimeError::Rejected("spawn panicked".into())))
 }
 
-type Deadline=BoxFuture<'static,Result<(),RuntimeError>>;
+type Deadline = BoxFuture<'static, Result<(), RuntimeError>>;
 
 // Both halves of a timer adapter can fail. Convert a panic while polling
 // into a normal resolution so callers can cancel and drain outstanding work.
-pub(crate) fn timer(rt:&Arc<dyn Runtime>,duration:Duration)->Result<Deadline,RuntimeError>{
-    let future=catch_unwind(AssertUnwindSafe(||rt.sleep(duration)))
-        .map_err(|_|RuntimeError::Rejected("timer construction panicked".into()))?;
+pub(crate) fn timer(rt: &Arc<dyn Runtime>, duration: Duration) -> Result<Deadline, RuntimeError> {
+    let future = catch_unwind(AssertUnwindSafe(|| rt.sleep(duration)))
+        .map_err(|_| RuntimeError::Rejected("timer construction panicked".into()))?;
     Ok(async move {
-        AssertUnwindSafe(future).catch_unwind().await
-            .map_err(|_|RuntimeError::Rejected("timer polling panicked".into()))
-    }.boxed())
+        AssertUnwindSafe(future)
+            .catch_unwind()
+            .await
+            .map_err(|_| RuntimeError::Rejected("timer polling panicked".into()))
+    }
+    .boxed())
 }
 
 struct CancelOnDrop(Option<Cancellation>);
@@ -218,60 +226,74 @@ impl Drop for CancelOnDrop {
 /// Await it to observe the final result after cleanup. Drop requests cooperative
 /// cancellation, while the runtime continues to drain pending lifecycle hooks.
 #[must_use = "await the run for its result or explicitly cancel and drain it"]
-pub struct Running<T,E> {
-    signal:Cancellation,
-    result:BoxFuture<'static,Outcome<T,E>>,
+pub struct Running<T, E> {
+    signal: Cancellation,
+    result: BoxFuture<'static, Outcome<T, E>>,
 }
 
-impl<T,E> Running<T,E> {
+impl<T, E> Running<T, E> {
     /// Request cancellation without blocking. This never cancels the parent.
     /// Plain step bodies must check the signal if they want to stop early.
-    pub fn cancel(&self){self.signal.cancel()}
+    pub fn cancel(&self) {
+        self.signal.cancel()
+    }
 
     /// A linked signal that other operations can also observe.
-    pub fn cancellation(&self)->Cancellation{self.signal.clone()}
+    pub fn cancellation(&self) -> Cancellation {
+        self.signal.clone()
+    }
 
     /// Request cancellation and drain this invocation, including all finalizers.
-    pub async fn cancel_and_wait(self)->Outcome<T,E>{
+    pub async fn cancel_and_wait(self) -> Outcome<T, E> {
         self.cancel();
         self.await
     }
 }
 
-impl<T,E> Future for Running<T,E>{
-    type Output=Outcome<T,E>;
-    fn poll(mut self:std::pin::Pin<&mut Self>,cx:&mut std::task::Context<'_>)->std::task::Poll<Self::Output>{
+impl<T, E> Future for Running<T, E> {
+    type Output = Outcome<T, E>;
+    fn poll(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Self::Output> {
         self.result.as_mut().poll(cx)
     }
 }
 
-pub(crate) fn start<S:State,T:Send+'static,E:Domain>(
+pub(crate) fn start<S: State, T: Send + 'static, E: Domain>(
     mut ctx: Context<S>,
     operation: impl FnOnce(Context<S>) -> BoxFuture<'static, Outcome<T, E>> + Send + 'static,
-)->Running<T,E>{
-    let frame=ctx.frame.clone();
-    ctx.supervised=true;
-    ctx.cancel=ctx.cancel.child();
-    let signal=ctx.cancel.clone();
-    let mut guard=CancelOnDrop(Some(signal.clone()));
-    let (tx,rx)=oneshot::channel();
-    let spawned=ctx.runtime().and_then(|rt|spawn(&rt,async move{
-        let value=operation(ctx).await;
-        let _=tx.send(value);
-    }.boxed()));
-    let result=async move{
-        let failure=|e|ConveeError::fault(Diagnostic::new("RT_EXECUTOR",e,frame.clone()));
+) -> Running<T, E> {
+    let frame = ctx.frame.clone();
+    ctx.supervised = true;
+    ctx.cancel = ctx.cancel.child();
+    let signal = ctx.cancel.clone();
+    let mut guard = CancelOnDrop(Some(signal.clone()));
+    let (tx, rx) = oneshot::channel();
+    let spawned = ctx.runtime().and_then(|rt| {
+        spawn(
+            &rt,
+            async move {
+                let value = operation(ctx).await;
+                let _ = tx.send(value);
+            }
+            .boxed(),
+        )
+    });
+    let result = async move {
+        let failure = |e| ConveeError::fault(Diagnostic::new("RT_EXECUTOR", e, frame.clone()));
         spawned.map_err(failure)?;
-        let result=rx.await.map_err(|_|failure(RuntimeError::Shutdown))?;
+        let result = rx.await.map_err(|_| failure(RuntimeError::Shutdown))?;
         guard.0.take();
         result
-    }.boxed();
-    Running{signal,result}
+    }
+    .boxed();
+    Running { signal, result }
 }
 
 pub(crate) async fn supervise<S: State, T: Send + 'static, E: Domain>(
     ctx: Context<S>,
     operation: impl FnOnce(Context<S>) -> BoxFuture<'static, Outcome<T, E>> + Send + 'static,
 ) -> Outcome<T, E> {
-    start(ctx,operation).await
+    start(ctx, operation).await
 }

@@ -1,56 +1,114 @@
 use super::*;
 use crate::step::execution::Finalizer;
 
-trait Input<I:Data,S:State>:Transform<I>{
-    fn apply<O:Data,E:Domain,G:Gates>(&self,id:Arc<str>,p:Plan<I,O,E,S,G>)->Plan<I,O,E,S,Self::Add<G>>;
+trait Input<I: Data, S: State>: Transform<I> {
+    fn apply<O: Data, E: Domain, G: Gates>(
+        &self,
+        id: Arc<str>,
+        p: Plan<I, O, E, S, G>,
+    ) -> Plan<I, O, E, S, Self::Add<G>>;
 }
-trait Output<O:Data,S:State>:Transform<O>{
-    fn apply<I:Data,E:Domain,G:Gates>(&self,id:Arc<str>,p:Plan<I,O,E,S,G>)->Plan<I,O,E,S,Self::Add<G>>;
+trait Output<O: Data, S: State>: Transform<O> {
+    fn apply<I: Data, E: Domain, G: Gates>(
+        &self,
+        id: Arc<str>,
+        p: Plan<I, O, E, S, G>,
+    ) -> Plan<I, O, E, S, Self::Add<G>>;
 }
 
-impl<I:Data,S:State> Input<I,S> for Empty{
-    fn apply<O:Data,E:Domain,G:Gates>(&self,_:Arc<str>,p:Plan<I,O,E,S,G>)->Plan<I,O,E,S,G>{p}
-}
-
-impl<I:Data,S:State,F:Fn(I)->I+Data> Input<I,S> for Map<F>{
-    fn apply<O:Data,E:Domain,G:Gates>(&self,id:Arc<str>,mut p:Plan<I,O,E,S,G>)->Plan<I,O,E,S,G>{
-        let f=self.0.clone();
-        p.add_input(id,move |v,_|async move{f(v)});
+impl<I: Data, S: State> Input<I, S> for Empty {
+    fn apply<O: Data, E: Domain, G: Gates>(
+        &self,
+        _: Arc<str>,
+        p: Plan<I, O, E, S, G>,
+    ) -> Plan<I, O, E, S, G> {
         p
     }
 }
-impl<I:Data,S:State,H:Domain,F:Fn(I)->Result<I,H>+Data> Input<I,S> for Try<F>{
-    fn apply<O:Data,E:Domain,G:Gates>(&self,id:Arc<str>,p:Plan<I,O,E,S,G>)->Plan<I,O,E,S,crate::Either<H,G>>{
-        let f=self.0.clone();
-        p.try_input(id,move |v,_|async move{f(v)})
-    }
-}
-impl<I:Data,S:State,H:Domain,F:Fn(I,Context<S>)->Fut+Data,Fut:Future<Output=Result<I,H>>+Send+'static> Input<I,S> for Wait<F,H,I>{
-    fn apply<O:Data,E:Domain,G:Gates>(&self,id:Arc<str>,p:Plan<I,O,E,S,G>)->Plan<I,O,E,S,crate::Either<H,G>>{
-        p.try_input(id,self.0.clone())
-    }
-}
 
-impl<O:Data,S:State> Output<O,S> for Empty{
-    fn apply<I:Data,E:Domain,G:Gates>(&self,_:Arc<str>,p:Plan<I,O,E,S,G>)->Plan<I,O,E,S,G>{p}
-}
-
-impl<O:Data,S:State,F:Fn(O)->O+Data> Output<O,S> for Map<F>{
-    fn apply<I:Data,E:Domain,G:Gates>(&self,id:Arc<str>,mut p:Plan<I,O,E,S,G>)->Plan<I,O,E,S,G>{
-        let f=self.0.clone();
-        p.add_output(id,move |v,_|async move{f(v)});
+impl<I: Data, S: State, F: Fn(I) -> I + Data> Input<I, S> for Map<F> {
+    fn apply<O: Data, E: Domain, G: Gates>(
+        &self,
+        id: Arc<str>,
+        mut p: Plan<I, O, E, S, G>,
+    ) -> Plan<I, O, E, S, G> {
+        let f = self.0.clone();
+        p.add_input(id, move |v, _| async move { f(v) });
         p
     }
 }
-impl<O:Data,S:State,H:Domain,F:Fn(O)->Result<O,H>+Data> Output<O,S> for Try<F>{
-    fn apply<I:Data,E:Domain,G:Gates>(&self,id:Arc<str>,p:Plan<I,O,E,S,G>)->Plan<I,O,E,S,crate::Either<H,G>>{
-        let f=self.0.clone();
-        p.try_output(id,move |v,_|async move{f(v)})
+impl<I: Data, S: State, H: Domain, F: Fn(I) -> Result<I, H> + Data> Input<I, S> for Try<F> {
+    fn apply<O: Data, E: Domain, G: Gates>(
+        &self,
+        id: Arc<str>,
+        p: Plan<I, O, E, S, G>,
+    ) -> Plan<I, O, E, S, crate::Either<H, G>> {
+        let f = self.0.clone();
+        p.try_input(id, move |v, _| async move { f(v) })
     }
 }
-impl<O:Data,S:State,H:Domain,F:Fn(O,Context<S>)->Fut+Data,Fut:Future<Output=Result<O,H>>+Send+'static> Output<O,S> for Wait<F,H,O>{
-    fn apply<I:Data,E:Domain,G:Gates>(&self,id:Arc<str>,p:Plan<I,O,E,S,G>)->Plan<I,O,E,S,crate::Either<H,G>>{
-        p.try_output(id,self.0.clone())
+impl<
+    I: Data,
+    S: State,
+    H: Domain,
+    F: Fn(I, Context<S>) -> Fut + Data,
+    Fut: Future<Output = Result<I, H>> + Send + 'static,
+> Input<I, S> for Wait<F, H, I>
+{
+    fn apply<O: Data, E: Domain, G: Gates>(
+        &self,
+        id: Arc<str>,
+        p: Plan<I, O, E, S, G>,
+    ) -> Plan<I, O, E, S, crate::Either<H, G>> {
+        p.try_input(id, self.0.clone())
+    }
+}
+
+impl<O: Data, S: State> Output<O, S> for Empty {
+    fn apply<I: Data, E: Domain, G: Gates>(
+        &self,
+        _: Arc<str>,
+        p: Plan<I, O, E, S, G>,
+    ) -> Plan<I, O, E, S, G> {
+        p
+    }
+}
+
+impl<O: Data, S: State, F: Fn(O) -> O + Data> Output<O, S> for Map<F> {
+    fn apply<I: Data, E: Domain, G: Gates>(
+        &self,
+        id: Arc<str>,
+        mut p: Plan<I, O, E, S, G>,
+    ) -> Plan<I, O, E, S, G> {
+        let f = self.0.clone();
+        p.add_output(id, move |v, _| async move { f(v) });
+        p
+    }
+}
+impl<O: Data, S: State, H: Domain, F: Fn(O) -> Result<O, H> + Data> Output<O, S> for Try<F> {
+    fn apply<I: Data, E: Domain, G: Gates>(
+        &self,
+        id: Arc<str>,
+        p: Plan<I, O, E, S, G>,
+    ) -> Plan<I, O, E, S, crate::Either<H, G>> {
+        let f = self.0.clone();
+        p.try_output(id, move |v, _| async move { f(v) })
+    }
+}
+impl<
+    O: Data,
+    S: State,
+    H: Domain,
+    F: Fn(O, Context<S>) -> Fut + Data,
+    Fut: Future<Output = Result<O, H>> + Send + 'static,
+> Output<O, S> for Wait<F, H, O>
+{
+    fn apply<I: Data, E: Domain, G: Gates>(
+        &self,
+        id: Arc<str>,
+        p: Plan<I, O, E, S, G>,
+    ) -> Plan<I, O, E, S, crate::Either<H, G>> {
+        p.try_output(id, self.0.clone())
     }
 }
 trait Finish<S: State> {
@@ -108,11 +166,15 @@ where
 }
 
 trait Handle<I: Data, O: Data, E: Domain, S: State>: ErrorSlot<I, O, E> {
-    fn handle<G:Gates>(&self, id: &Arc<str>, plan: Plan<I,O,E,S,G>) -> Plan<I,O,Self::Out,S,G>;
+    fn handle<G: Gates>(
+        &self,
+        id: &Arc<str>,
+        plan: Plan<I, O, E, S, G>,
+    ) -> Plan<I, O, Self::Out, S, G>;
 }
 
 impl<I: Data, O: Data, E: Domain, S: State> Handle<I, O, E, S> for Empty {
-    fn handle<G:Gates>(&self, _: &Arc<str>, plan: Plan<I,O,E,S,G>) -> Plan<I,O,E,S,G> {
+    fn handle<G: Gates>(&self, _: &Arc<str>, plan: Plan<I, O, E, S, G>) -> Plan<I, O, E, S, G> {
         plan
     }
 }
@@ -146,7 +208,7 @@ pub async fn replace_async<O, E, N, F: Future<Output = Result<O, N>>>(
 impl<I: Data, O: Data, E: Domain, N: Domain, S: State, F: Fn(E) -> Result<O, N> + Data>
     Handle<I, O, E, S> for Map<F>
 {
-    fn handle<G:Gates>(&self, id: &Arc<str>, plan: Plan<I,O,E,S,G>) -> Plan<I,O,N,S,G> {
+    fn handle<G: Gates>(&self, id: &Arc<str>, plan: Plan<I, O, E, S, G>) -> Plan<I, O, N, S, G> {
         let f = self.0.clone();
         plan.recover(
             id.clone(),
@@ -159,7 +221,11 @@ impl<I: Data, O: Data, E: Domain, N: Domain, S: State, F: Fn(E) -> Result<O, N> 
 impl<I: Data, O: Data, E: Domain, S: State, F: Fn(E) -> O + Data> Handle<I, O, E, S>
     for Fallback<F>
 {
-    fn handle<G:Gates>(&self, id: &Arc<str>, plan: Plan<I,O,E,S,G>) -> Plan<I,O,Infallible,S,G> {
+    fn handle<G: Gates>(
+        &self,
+        id: &Arc<str>,
+        plan: Plan<I, O, E, S, G>,
+    ) -> Plan<I, O, Infallible, S, G> {
         let f = self.0.clone();
         plan.recover(
             id.clone(),
@@ -172,7 +238,7 @@ impl<I: Data, O: Data, E: Domain, S: State, F: Fn(E) -> O + Data> Handle<I, O, E
 impl<I: Data, O: Data, E: Domain, N: Domain, S: State, F: Fn(E, &I) -> Result<O, N> + Data>
     Handle<I, O, E, S> for Inspect<F>
 {
-    fn handle<G:Gates>(&self, id: &Arc<str>, plan: Plan<I,O,E,S,G>) -> Plan<I,O,N,S,G> {
+    fn handle<G: Gates>(&self, id: &Arc<str>, plan: Plan<I, O, E, S, G>) -> Plan<I, O, N, S, G> {
         let f = self.0.clone();
         plan.recover(
             id.clone(),
@@ -191,7 +257,7 @@ impl<
     F: Fn(ConveeError<E>, &I) -> Outcome<O, N> + Data,
 > Handle<I, O, E, S> for Try<F>
 {
-    fn handle<G:Gates>(&self, id: &Arc<str>, plan: Plan<I,O,E,S,G>) -> Plan<I,O,N,S,G> {
+    fn handle<G: Gates>(&self, id: &Arc<str>, plan: Plan<I, O, E, S, G>) -> Plan<I, O, N, S, G> {
         let f = self.0.clone();
         plan.recover(
             id.clone(),
@@ -204,7 +270,7 @@ where
     F: Fn(ConveeError<E>, Arc<I>) -> Fut + Data,
     Fut: Future<Output = Outcome<O, N>> + Send + 'static,
 {
-    fn handle<G:Gates>(&self, id: &Arc<str>, plan: Plan<I,O,E,S,G>) -> Plan<I,O,N,S,G> {
+    fn handle<G: Gates>(&self, id: &Arc<str>, plan: Plan<I, O, E, S, G>) -> Plan<I, O, N, S, G> {
         let f = self.0.clone();
         plan.recover(id.clone(), Box::new(move |(e, i), _| f(e, i).boxed()))
     }
@@ -219,47 +285,71 @@ where
 {
     fn install(
         &self,
-        plan: Plan<U::Input,U::Output,U::BodyError,S,U::Gates>,
-    ) -> Plan<U::Input,U::Output,Self::BodyError,S,Self::Gates> {
-        let plan=self.input.apply(self.id.clone(),plan);
-        let mut plan=self.output.apply(self.id.clone(),plan);
+        plan: Plan<U::Input, U::Output, U::BodyError, S, U::Gates>,
+    ) -> Plan<U::Input, U::Output, Self::BodyError, S, Self::Gates> {
+        let plan = self.input.apply(self.id.clone(), plan);
+        let mut plan = self.output.apply(self.id.clone(), plan);
         self.finally.finish(&self.id, &mut plan.finally);
         self.error.handle(&self.id, plan)
     }
 }
 
-
-impl<I:Data,S:State,F:Fn(I,&Context<S>)->I+Data> Input<I,S> for Scoped<F,S>{
-    fn apply<O:Data,E:Domain,G:Gates>(&self,id:Arc<str>,mut p:Plan<I,O,E,S,G>)->Plan<I,O,E,S,G>{
-        let f=self.0.clone();
-        p.add_input(id,move|i,c|async move{f(i,&c)});
+impl<I: Data, S: State, F: Fn(I, &Context<S>) -> I + Data> Input<I, S> for Scoped<F, S> {
+    fn apply<O: Data, E: Domain, G: Gates>(
+        &self,
+        id: Arc<str>,
+        mut p: Plan<I, O, E, S, G>,
+    ) -> Plan<I, O, E, S, G> {
+        let f = self.0.clone();
+        p.add_input(id, move |i, c| async move { f(i, &c) });
         p
     }
 }
 
-impl<O:Data,S:State,F:Fn(O,&Context<S>)->O+Data> Output<O,S> for Scoped<F,S>{
-    fn apply<I:Data,E:Domain,G:Gates>(&self,id:Arc<str>,mut p:Plan<I,O,E,S,G>)->Plan<I,O,E,S,G>{
-        let f=self.0.clone();
-        p.add_output(id,move|o,c|async move{f(o,&c)});
+impl<O: Data, S: State, F: Fn(O, &Context<S>) -> O + Data> Output<O, S> for Scoped<F, S> {
+    fn apply<I: Data, E: Domain, G: Gates>(
+        &self,
+        id: Arc<str>,
+        mut p: Plan<I, O, E, S, G>,
+    ) -> Plan<I, O, E, S, G> {
+        let f = self.0.clone();
+        p.add_output(id, move |o, c| async move { f(o, &c) });
         p
     }
 }
 
-impl<I:Data,O:Data,E:Domain,N:Domain,S:State,F:Fn(E,&I,&Context<S>)->Result<O,N>+Data> Handle<I,O,E,S> for Scoped<F,S>{
-    fn handle<G:Gates>(&self,id:&Arc<str>,p:Plan<I,O,E,S,G>)->Plan<I,O,N,S,G>{
-        let f=self.0.clone();
-        p.recover(id.clone(),Box::new(move|(e,i),c|async move{
-            replace_async(e,|err|async move{f(err,&i,&c)}).await
-        }.boxed()))
+impl<
+    I: Data,
+    O: Data,
+    E: Domain,
+    N: Domain,
+    S: State,
+    F: Fn(E, &I, &Context<S>) -> Result<O, N> + Data,
+> Handle<I, O, E, S> for Scoped<F, S>
+{
+    fn handle<G: Gates>(&self, id: &Arc<str>, p: Plan<I, O, E, S, G>) -> Plan<I, O, N, S, G> {
+        let f = self.0.clone();
+        p.recover(
+            id.clone(),
+            Box::new(move |(e, i), c| {
+                async move { replace_async(e, |err| async move { f(err, &i, &c) }).await }.boxed()
+            }),
+        )
     }
 }
 
-impl<S:State,F:Fn(&Context<S>)+Data> Finish<S> for Scoped<F,S>{
-    fn finish(&self,id:&Arc<str>,hooks:&mut Vec<Finalizer<S>>){
-        let f=self.0.clone();
-        hooks.push((id.clone(),Box::new(move|(),c|async move{
-            f(&c);
-            Ok(())
-        }.boxed())));
+impl<S: State, F: Fn(&Context<S>) + Data> Finish<S> for Scoped<F, S> {
+    fn finish(&self, id: &Arc<str>, hooks: &mut Vec<Finalizer<S>>) {
+        let f = self.0.clone();
+        hooks.push((
+            id.clone(),
+            Box::new(move |(), c| {
+                async move {
+                    f(&c);
+                    Ok(())
+                }
+                .boxed()
+            }),
+        ));
     }
 }

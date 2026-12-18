@@ -3,8 +3,8 @@
 use std::{any::Any, fmt, sync::Arc};
 
 mod report;
-pub use report::{Report,ReportFrame,ReportFailure};
 pub(crate) use report::bounded;
+pub use report::{Report, ReportFailure, ReportFrame};
 
 /// A domain error can travel with its execution without a string conversion.
 pub trait Domain: fmt::Debug + Send + Sync + 'static {}
@@ -21,7 +21,7 @@ pub enum Either<A, B> {
 
 /// Stage at which a failure occurred.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(feature="serde",derive(serde::Serialize))]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub enum Phase {
     /// Input transformation.
     Input,
@@ -41,7 +41,7 @@ pub struct Frame {
     /// Invocation tree identifier.
     pub run_id: u64,
     /// Distinguishes two calls of the same unit in a shared run.
-    pub invocation_id:u64,
+    pub invocation_id: u64,
     /// Step or pipeline identity.
     pub step: Arc<str>,
     /// Present while executing a plugin.
@@ -62,12 +62,12 @@ pub struct Diagnostic {
     source: Arc<dyn Any + Send + Sync>,
 }
 
-impl fmt::Display for Diagnostic{
-    fn fmt(&self,f:&mut fmt::Formatter<'_>)->fmt::Result{
-        write!(f,"{} {}",self.code,self.message)
+impl fmt::Display for Diagnostic {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} {}", self.code, self.message)
     }
 }
-impl std::error::Error for Diagnostic{}
+impl std::error::Error for Diagnostic {}
 
 impl Diagnostic {
     pub(crate) fn new<T: Domain>(code: &'static str, cause: T, frame: Frame) -> Self {
@@ -168,13 +168,21 @@ impl<E> ConveeError<E> {
 
 impl<E: fmt::Debug> fmt::Display for ConveeError<E> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let detail=bounded(format_args!("{:?}",self.cause));
-        write!(f,"{} {} ({} cleanup failures)",self.code(),detail,self.cleanup.len())
+        let detail = bounded(format_args!("{:?}", self.cause));
+        write!(
+            f,
+            "{} {} ({} cleanup failures)",
+            self.code(),
+            detail,
+            self.cleanup.len()
+        )
     }
 }
 
 impl<E: Domain> std::error::Error for ConveeError<E> {
-    fn source(&self)->Option<&(dyn std::error::Error+'static)>{
-        self.runtime_cause().or_else(||self.cleanup.first()).map(|e|e as _)
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        self.runtime_cause()
+            .or_else(|| self.cleanup.first())
+            .map(|e| e as _)
     }
 }

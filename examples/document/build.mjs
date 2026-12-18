@@ -5,12 +5,22 @@ import { componentNew, transpile } from "@bytecodealliance/jco";
 
 const root = new URL("./", import.meta.url);
 const dest = new URL("generated/", root);
-execFileSync("cargo", ["build", "--locked", "--release", "--target", "wasm32-unknown-unknown"], {
-  cwd: root, stdio: "inherit",
+execFileSync("cargo", [
+  "build",
+  "--locked",
+  "--release",
+  "--target",
+  "wasm32-unknown-unknown",
+], {
+  cwd: root,
+  stdio: "inherit",
 });
-const core = await readFile(new URL(
-  "target/wasm32-unknown-unknown/release/convee_document.wasm", root,
-));
+const core = await readFile(
+  new URL(
+    "target/wasm32-unknown-unknown/release/convee_document.wasm",
+    root,
+  ),
+);
 const component = await componentNew(core);
 const { files, imports } = await transpile(component, {
   name: "document",
@@ -20,7 +30,9 @@ const { files, imports } = await transpile(component, {
   nodejsCompat: false,
   noComponentErrorWrapping: true,
 });
-if (imports.length) throw new Error("Unexpected imports " + JSON.stringify(imports));
+if (imports.length) {
+  throw new Error("Unexpected imports " + JSON.stringify(imports));
+}
 
 await mkdir(dest, { recursive: true });
 await writeFile(new URL("document.component.wasm", dest), component);
@@ -31,10 +43,19 @@ for (const [name, bytes] of Object.entries(files)) {
   await writeFile(url, bytes);
   if (!name.endsWith(".wasm")) continue;
   const hash = createHash("sha256").update(bytes).digest("hex");
-  assets.push("  " + JSON.stringify(name) + ": { source: new URL(" +
-    JSON.stringify("./" + name) + ", import.meta.url), sha256: " + JSON.stringify(hash) + " },");
+  assets.push(
+    "  " + JSON.stringify(name) + ": { source: new URL(" +
+      JSON.stringify("./" + name) + ", import.meta.url), sha256: " +
+      JSON.stringify(hash) + " },",
+  );
 }
 if (!assets.length) throw new Error("No core WASM files generated");
-await writeFile(new URL("modules.ts", dest),
-  "export const modules = {\n" + assets.join("\n") + "\n};\n");
-console.log({ core: core.length, component: component.length, assets: assets.length });
+await writeFile(
+  new URL("modules.ts", dest),
+  "export const modules = {\n" + assets.join("\n") + "\n};\n",
+);
+console.log({
+  core: core.length,
+  component: component.length,
+  assets: assets.length,
+});

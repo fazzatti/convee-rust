@@ -157,7 +157,10 @@ fn typed_plugin_attributes_transform_recover_and_finalize() {
         configured.run_with(&ctx, 0).unwrap_err().domain(),
         Some(&Either::Right(0u16))
     );
-    assert_eq!(configured.run_with(&ctx,6).unwrap_err().domain(),Some(&Either::Left("over limit")));
+    assert_eq!(
+        configured.run_with(&ctx, 6).unwrap_err().domain(),
+        Some(&Either::Left("over limit"))
+    );
     assert_eq!(ctx.state().load(Ordering::SeqCst), 3);
 }
 
@@ -174,137 +177,198 @@ async fn async_hooks_on_typed_steps() {
 }
 
 #[plugin(finally)]
-fn checked_cleanup()->Result<(),&'static str>{Err("cleanup")}
+fn checked_cleanup() -> Result<(), &'static str> {
+    Err("cleanup")
+}
 
 #[plugin(output)]
-fn allow_short(length:&usize)->Result<(),&'static str>{if *length>3{Err("long")}else{Ok(())}}
+fn allow_short(length: &usize) -> Result<(), &'static str> {
+    if *length > 3 { Err("long") } else { Ok(()) }
+}
 
 #[test]
-fn macro_gate_and_cleanup_are_independent(){
-    let unit=byte_count.with_plugin(allow_short).with_plugin(checked_cleanup);
-    let failure=unit(vec![0;4]).unwrap_err();
-    assert_eq!(failure.domain(),Some(&Either::Left("long")));
-    assert_eq!(failure.code(),"RT_000");
-    assert_eq!(failure.cleanup[0].cause::<&str>(),Some(&"cleanup"));
-    assert_eq!(unit(vec![0;2]).unwrap_err().domain(),None);
+fn macro_gate_and_cleanup_are_independent() {
+    let unit = byte_count
+        .with_plugin(allow_short)
+        .with_plugin(checked_cleanup);
+    let failure = unit(vec![0; 4]).unwrap_err();
+    assert_eq!(failure.domain(), Some(&Either::Left("long")));
+    assert_eq!(failure.code(), "RT_000");
+    assert_eq!(failure.cleanup[0].cause::<&str>(), Some(&"cleanup"));
+    assert_eq!(unit(vec![0; 2]).unwrap_err().domain(), None);
 }
 
 #[pipe]
-fn twice(){pipe(trim).then(trim)}
+fn twice() {
+    pipe(trim).then(trim)
+}
 
 #[pipe]
-fn nested(){pipe(twice).then(count)}
+fn nested() {
+    pipe(twice).then(count)
+}
 
 #[test]
-fn multiple_selections_compose_without_mutating_the_named_original(){
-    let version=analyze.steps().trim().with_plugin(plugin().named("extend").on_output(|s:String|s+" second"));
+fn multiple_selections_compose_without_mutating_the_named_original() {
+    let version = analyze.steps().trim().with_plugin(
+        plugin()
+            .named("extend")
+            .on_output(|s: String| s + " second"),
+    );
     assert!(version("one".into()).unwrap());
-    let edited=version.steps().count().with_plugin(plugin().on_input(|s:String|s.replace(' ',"")));
+    let edited = version
+        .steps()
+        .count()
+        .with_plugin(plugin().on_input(|s: String| s.replace(' ', "")));
     assert!(!edited("one".into()).unwrap());
-    assert_eq!(edited.steps().trim().get().plugins()[0].id.as_ref(),"extend");
-    assert_eq!(edited.steps().count().get()("a b".into()).unwrap(),1);
+    assert_eq!(
+        edited.steps().trim().get().plugins()[0].id.as_ref(),
+        "extend"
+    );
+    assert_eq!(edited.steps().count().get()("a b".into()).unwrap(), 1);
     assert!(!analyze("one".into()).unwrap());
-    let wrapping=edited.steps().enough().with_plugin(plugin().on_output(|ok:bool|!ok))
-        .with_plugin(plugin().on_input(|s:String|s.to_uppercase()));
+    let wrapping = edited
+        .steps()
+        .enough()
+        .with_plugin(plugin().on_output(|ok: bool| !ok))
+        .with_plugin(plugin().on_input(|s: String| s.to_uppercase()));
     assert!(wrapping("one".into()).unwrap());
-    let repeated=twice.steps().trim_2().with_plugin(plugin().on_output(|s:String|s+"!"));
-    assert_eq!(repeated(" one ".into()).unwrap(),"one!");
-    assert_eq!(repeated.steps().trim().get()(" two ".into()).unwrap(),"two");
-    let local=nested.steps().twice().with_plugin(plugin().on_output(|s:String|s+" extra"));
-    assert_eq!(local("one".into()).unwrap(),2);
-    assert_eq!(nested("one".into()).unwrap(),1);
-    let inside=pipe(twice).then(repeated);
-    assert_eq!(inside("one".into()).unwrap(),"one!");
+    let repeated = twice
+        .steps()
+        .trim_2()
+        .with_plugin(plugin().on_output(|s: String| s + "!"));
+    assert_eq!(repeated(" one ".into()).unwrap(), "one!");
+    assert_eq!(
+        repeated.steps().trim().get()(" two ".into()).unwrap(),
+        "two"
+    );
+    let local = nested
+        .steps()
+        .twice()
+        .with_plugin(plugin().on_output(|s: String| s + " extra"));
+    assert_eq!(local("one".into()).unwrap(), 2);
+    assert_eq!(nested("one".into()).unwrap(), 1);
+    let inside = pipe(twice).then(repeated);
+    assert_eq!(inside("one".into()).unwrap(), "one!");
 }
 
 #[step]
-fn fallible(value:u8)->Result<u8,u16>{if value==0{Err(1)}else{Ok(value)}}
+fn fallible(value: u8) -> Result<u8, u16> {
+    if value == 0 { Err(1) } else { Ok(value) }
+}
 #[step]
-fn negative(value:u8)->Result<u8,i16>{if value==1{Err(-1)}else{Ok(value)}}
+fn negative(value: u8) -> Result<u8, i16> {
+    if value == 1 { Err(-1) } else { Ok(value) }
+}
 #[pipe]
-fn prices(){pipe(fallible).then(negative)}
+fn prices() {
+    pipe(fallible).then(negative)
+}
 
 #[test]
-fn targeted_recovery_removes_just_one_domain_alternative(){
+fn targeted_recovery_removes_just_one_domain_alternative() {
     use std::convert::Infallible;
-    let original:Outcome<u8,Either<u16,i16>>=prices(0);
-    assert_eq!(original.unwrap_err().domain(),Some(&Either::Left(1)));
-    let recovered=prices.steps().fallible().with_plugin(plugin().recover(|_:u16|7));
-    let narrowed:Outcome<u8,Either<Infallible,i16>>=recovered(0);
-    assert_eq!(narrowed.unwrap(),7);
-    assert_eq!(recovered(1).unwrap_err().domain(),Some(&Either::Right(-1)));
-    let both=recovered.steps().negative().with_plugin(plugin().recover(|_:i16|8));
-    let final_result:Outcome<u8,Either<Infallible,Infallible>>=both(1);
-    assert_eq!(final_result.unwrap(),8);
+    let original: Outcome<u8, Either<u16, i16>> = prices(0);
+    assert_eq!(original.unwrap_err().domain(), Some(&Either::Left(1)));
+    let recovered = prices
+        .steps()
+        .fallible()
+        .with_plugin(plugin().recover(|_: u16| 7));
+    let narrowed: Outcome<u8, Either<Infallible, i16>> = recovered(0);
+    assert_eq!(narrowed.unwrap(), 7);
+    assert_eq!(recovered(1).unwrap_err().domain(), Some(&Either::Right(-1)));
+    let both = recovered
+        .steps()
+        .negative()
+        .with_plugin(plugin().recover(|_: i16| 8));
+    let final_result: Outcome<u8, Either<Infallible, Infallible>> = both(1);
+    assert_eq!(final_result.unwrap(), 8);
 }
 
 #[tokio::test]
-async fn explicitly_lifting_the_call_mode_keeps_its_identity_and_hooks(){
-    let local=fallible.with_plugin(plugin().named("inc").on_output(|i:u8|i+1));
+async fn explicitly_lifting_the_call_mode_keeps_its_identity_and_hooks() {
+    let local = fallible.with_plugin(plugin().named("inc").on_output(|i: u8| i + 1));
     assert!(local.is_sync());
-    let lifted=local.as_async();
+    let lifted = local.as_async();
     assert!(!lifted.is_sync());
-    assert_eq!(lifted.id(),local.id());
-    assert_eq!(lifted.plugins().len(),1);
-    let doubled=pipe(local).then(lifted.with_plugin(adjust));
-    assert_eq!(doubled(2).await.unwrap(),5);
+    assert_eq!(lifted.id(), local.id());
+    assert_eq!(lifted.plugins().len(), 1);
+    let doubled = pipe(local).then(lifted.with_plugin(adjust));
+    assert_eq!(doubled(2).await.unwrap(), 5);
 }
 
 #[test]
-fn named_and_owned_callables_keep_the_same_definition(){
-    static CALL:std::sync::OnceLock<std::sync::Arc<convee::step::Callable<trim>>>=std::sync::OnceLock::new();
-    let shared=Step::shared(*trim.definition(),||&CALL);
-    let owned=shared.clone();
-    assert_eq!(shared(" a ".into()).unwrap(),"a");
-    assert_eq!(owned(" b ".into()).unwrap(),"b");
+fn named_and_owned_callables_keep_the_same_definition() {
+    static CALL: std::sync::OnceLock<std::sync::Arc<convee::step::Callable<trim>>> =
+        std::sync::OnceLock::new();
+    let shared = Step::shared(*trim.definition(), || &CALL);
+    let owned = shared.clone();
+    assert_eq!(shared(" a ".into()).unwrap(), "a");
+    assert_eq!(owned(" b ".into()).unwrap(), "b");
 }
 
 #[step]
-fn sort_and_sum(values:&mut [i32], ctx:Context)->i32{
+fn sort_and_sum(values: &mut [i32], ctx: Context) -> i32 {
     values.sort();
-    ctx.local().set("first",values[0]);
+    ctx.local().set("first", values[0]);
     values.iter().sum()
 }
 
 #[plugin(input)]
-fn add_discount<S:HasDiscount>(amount:&mut u32,ctx:&Context<S>){
-    *amount+=ctx.state().discount();
+fn add_discount<S: HasDiscount>(amount: &mut u32, ctx: &Context<S>) {
+    *amount += ctx.state().discount();
 }
 
 #[derive(Clone)]
 struct Audit;
 
 #[plugin]
-impl Audit{
+impl Audit {
     #[input]
-    fn enter<S:HasDiscount>(&self,amount:u32,ctx:Context<S>)->u32{
-        amount+ctx.state().discount()
+    fn enter<S: HasDiscount>(&self, amount: u32, ctx: Context<S>) -> u32 {
+        amount + ctx.state().discount()
     }
     #[output]
-    fn leave<S>(&self,total:&mut u32,ctx:&Context<S>) where S:HasDiscount {
-        *total-=ctx.state().discount();
+    fn leave<S>(&self, total: &mut u32, ctx: &Context<S>)
+    where
+        S: HasDiscount,
+    {
+        *total -= ctx.state().discount();
     }
 }
 
 #[test]
-fn state_capabilities_flow_through_single_and_multi_hook_macros(){
-    let ctx=Context::new(State(2));
-    let version=reduce.with_plugin(add_discount).with_plugin(Audit);
-    assert_eq!(version.run_with(&ctx,8).unwrap(),8);
-    let ctx=Context::new(());
-    assert_eq!(sort_and_sum.run_with(&ctx,vec![4,2,3]).unwrap(),9);
-    assert_eq!(ctx.step_state("sort_and_sum").get::<i32>("first").as_deref(),Some(&2));
+fn state_capabilities_flow_through_single_and_multi_hook_macros() {
+    let ctx = Context::new(State(2));
+    let version = reduce.with_plugin(add_discount).with_plugin(Audit);
+    assert_eq!(version.run_with(&ctx, 8).unwrap(), 8);
+    let ctx = Context::new(());
+    assert_eq!(sort_and_sum.run_with(&ctx, vec![4, 2, 3]).unwrap(), 9);
+    assert_eq!(
+        ctx.step_state("sort_and_sum")
+            .get::<i32>("first")
+            .as_deref(),
+        Some(&2)
+    );
 }
 
 #[test]
-fn a_named_step_can_be_edited_after_wrapping_its_parent(){
-    let original=prices.with_plugin(plugin().on_input(|n:u8|n-1)).with_plugin(plugin().on_output(|n:u8|n+2));
-    let derived=original.steps().fallible().with_plugin(plugin().recover(|_:u16|9));
-    let outcome:Outcome<u8,Either<std::convert::Infallible,i16>>=derived(1);
-    assert_eq!(outcome.unwrap(),11);
-    assert_eq!(derived.plugins().len(),2);
-    assert_eq!(original(1).unwrap_err().domain(),Some(&Either::Left(1)));
-    assert_eq!(derived.steps().negative().get()(2).unwrap(),2);
-    let edited=derived.steps().negative().with_plugin(plugin().recover(|_:i16|5));
-    assert_eq!(edited(2).unwrap(),7);
+fn a_named_step_can_be_edited_after_wrapping_its_parent() {
+    let original = prices
+        .with_plugin(plugin().on_input(|n: u8| n - 1))
+        .with_plugin(plugin().on_output(|n: u8| n + 2));
+    let derived = original
+        .steps()
+        .fallible()
+        .with_plugin(plugin().recover(|_: u16| 9));
+    let outcome: Outcome<u8, Either<std::convert::Infallible, i16>> = derived(1);
+    assert_eq!(outcome.unwrap(), 11);
+    assert_eq!(derived.plugins().len(), 2);
+    assert_eq!(original(1).unwrap_err().domain(), Some(&Either::Left(1)));
+    assert_eq!(derived.steps().negative().get()(2).unwrap(), 2);
+    let edited = derived
+        .steps()
+        .negative()
+        .with_plugin(plugin().recover(|_: i16| 5));
+    assert_eq!(edited(2).unwrap(), 7);
 }

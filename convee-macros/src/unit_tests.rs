@@ -2,10 +2,28 @@ use super::*;
 
 #[test]
 fn rejects_ambiguous_pipe_declarations() {
-    assert!(pipes::expand(quote!(dynamic),parse_quote!(fn x(){pipe(a)})).is_err());
+    assert!(
+        pipes::expand(
+            quote!(dynamic),
+            parse_quote!(
+                fn x() {
+                    pipe(a)
+                }
+            )
+        )
+        .is_err()
+    );
     for f in [
-        parse_quote!(fn x(){pipe(a,b)}),
-        parse_quote!(fn x(){pipe(a).then(b,c)}),
+        parse_quote!(
+            fn x() {
+                pipe(a, b)
+            }
+        ),
+        parse_quote!(
+            fn x() {
+                pipe(a).then(b, c)
+            }
+        ),
         parse_quote!(
             fn x() {
                 pipe(a).map(b)
@@ -64,7 +82,17 @@ fn rejects_invalid_steps() {
 
 #[test]
 fn diagnostics_for_missing_and_duplicate_hooks() {
-    assert!(plugins::expand(quote!(output),parse_quote!(fn pair(x:(u8,u8))->(u8,u8){x})).is_ok());
+    assert!(
+        plugins::expand(
+            quote!(output),
+            parse_quote!(
+                fn pair(x: (u8, u8)) -> (u8, u8) {
+                    x
+                }
+            )
+        )
+        .is_ok()
+    );
     for item in [
         parse_quote!(
             struct Invalid;
@@ -197,67 +225,212 @@ fn malformed_meta_and_inner_chains_are_rejected() {
 
 #[test]
 fn attribute_expansion_preserves_input_and_hook_contracts() {
-    assert!(expand_step(quote!(id="args"),parse_quote!(async fn example(v:&[u8],s:String)->Result<u32,()> {unimplemented!()})).is_ok());
-    assert!(plugins::expand(quote!(),parse_quote!(impl Rules {
-        fn helper(&self){}
-        #[input] fn add(&self,v:&mut u8){}
-        #[error] fn recover(&self,e:u8,v:&u8)->Recovery<u8,u16>{Err(2)}
-        #[output] fn check(&self,v:&u8){}
-        #[finally] fn finish(&self,c:&Context<State>){}
-    })).is_ok());
+    assert!(
+        expand_step(
+            quote!(id = "args"),
+            parse_quote!(
+                async fn example(v: &[u8], s: String) -> Result<u32, ()> {
+                    unimplemented!()
+                }
+            )
+        )
+        .is_ok()
+    );
+    assert!(
+        plugins::expand(
+            quote!(),
+            parse_quote!(impl Rules {
+                fn helper(&self){}
+                #[input] fn add(&self,v:&mut u8){}
+                #[error] fn recover(&self,e:u8,v:&u8)->Recovery<u8,u16>{Err(2)}
+                #[output] fn check(&self,v:&u8){}
+                #[finally] fn finish(&self,c:&Context<State>){}
+            })
+        )
+        .is_ok()
+    );
 }
 
 #[test]
 fn borrowed_fallible_hook_and_single_argument_are_typed() {
-    assert!(expand_step(quote!(),parse_quote!(fn sum(s:&str)->usize{s.len()})).is_ok());
-    assert!(plugins::expand(quote!(input),parse_quote!(fn reject(v:u8)->Result<u8,()> { Ok(v) })).is_ok());
+    assert!(
+        expand_step(
+            quote!(),
+            parse_quote!(
+                fn sum(s: &str) -> usize {
+                    s.len()
+                }
+            )
+        )
+        .is_ok()
+    );
+    assert!(
+        plugins::expand(
+            quote!(input),
+            parse_quote!(
+                fn reject(v: u8) -> Result<u8, ()> {
+                    Ok(v)
+                }
+            )
+        )
+        .is_ok()
+    );
 }
 
 #[test]
-fn recognized_fallible_cleanup_and_inspection(){
+fn recognized_fallible_cleanup_and_inspection() {
     for item in [
-        parse_quote!(fn check(n:&u32)->Result<(),E>{unimplemented!()}),
-        parse_quote!(fn check(n:u32)->Result<u32,E>{unimplemented!()}),
-    ]{ assert!(plugins::expand(quote!(output),item).is_ok()); }
-    assert!(plugins::expand(quote!(finally),parse_quote!(fn close()->Result<(),E>{unimplemented!()})).is_ok());
-}
-
-#[test]
-fn context_injection_requires_read_only_access_and_one_parameter(){
-    for item in [
-        parse_quote!(fn first(ctx:&mut Context){}),
-        parse_quote!(fn second(a:&Context,b:&Context){}),
-    ]{
-        assert!(expand_step(quote!(),item).is_err());
+        parse_quote!(
+            fn check(n: &u32) -> Result<(), E> {
+                unimplemented!()
+            }
+        ),
+        parse_quote!(
+            fn check(n: u32) -> Result<u32, E> {
+                unimplemented!()
+            }
+        ),
+    ] {
+        assert!(plugins::expand(quote!(output), item).is_ok());
     }
-    assert!(expand_step(quote!(),parse_quote!(fn mutate(v:&mut [u8],c:Context){v.reverse()})).is_ok());
-    assert!(plugins::expand(quote!(input),parse_quote!(fn adjust(v:&mut u8,c:&mut Context){})).is_err());
-    assert!(plugins::expand(quote!(input),parse_quote!(fn adjust<'a>(v:&'a u8){})).is_err());
-    assert!(plugins::expand(quote!(input),parse_quote!(fn adjust<S:Read>(v:u8,c:&Context<S>)->u8{v})).is_ok());
-    assert!(plugins::expand(quote!(output),parse_quote!(fn adjust<S>(v:u8,c:Context<S>)->u8 where S:Read{v})).is_ok());
+    assert!(
+        plugins::expand(
+            quote!(finally),
+            parse_quote!(
+                fn close() -> Result<(), E> {
+                    unimplemented!()
+                }
+            )
+        )
+        .is_ok()
+    );
 }
 
 #[test]
-fn named_pipes_cannot_silently_discard_signature_qualifiers(){
+fn context_injection_requires_read_only_access_and_one_parameter() {
+    for item in [
+        parse_quote!(
+            fn first(ctx: &mut Context) {}
+        ),
+        parse_quote!(
+            fn second(a: &Context, b: &Context) {}
+        ),
+    ] {
+        assert!(expand_step(quote!(), item).is_err());
+    }
+    assert!(
+        expand_step(
+            quote!(),
+            parse_quote!(
+                fn mutate(v: &mut [u8], c: Context) {
+                    v.reverse()
+                }
+            )
+        )
+        .is_ok()
+    );
+    assert!(
+        plugins::expand(
+            quote!(input),
+            parse_quote!(
+                fn adjust(v: &mut u8, c: &mut Context) {}
+            )
+        )
+        .is_err()
+    );
+    assert!(
+        plugins::expand(
+            quote!(input),
+            parse_quote!(
+                fn adjust<'a>(v: &'a u8) {}
+            )
+        )
+        .is_err()
+    );
+    assert!(
+        plugins::expand(
+            quote!(input),
+            parse_quote!(
+                fn adjust<S: Read>(v: u8, c: &Context<S>) -> u8 {
+                    v
+                }
+            )
+        )
+        .is_ok()
+    );
+    assert!(
+        plugins::expand(
+            quote!(output),
+            parse_quote!(
+                fn adjust<S>(v: u8, c: Context<S>) -> u8
+                where
+                    S: Read,
+                {
+                    v
+                }
+            )
+        )
+        .is_ok()
+    );
+}
+
+#[test]
+fn named_pipes_cannot_silently_discard_signature_qualifiers() {
     for declaration in [
-        parse_quote!(async fn p(){pipe(a)}),
-        parse_quote!(const fn p(){pipe(a)}),
-        parse_quote!(unsafe fn p(){pipe(a)}),
-        parse_quote!(extern "C" fn p(){pipe(a)}),
-        parse_quote!(fn p<T>(){pipe(a)}),
-        parse_quote!(fn p() where u8:Send{pipe(a)}),
-        parse_quote!(fn p()->u32{pipe(a)}),
-    ]{
-        let error=pipes::expand(quote!(),declaration).unwrap_err();
+        parse_quote!(
+            async fn p() {
+                pipe(a)
+            }
+        ),
+        parse_quote!(
+            const fn p() {
+                pipe(a)
+            }
+        ),
+        parse_quote!(
+            unsafe fn p() {
+                pipe(a)
+            }
+        ),
+        parse_quote!(
+            extern "C" fn p() {
+                pipe(a)
+            }
+        ),
+        parse_quote!(
+            fn p<T>() {
+                pipe(a)
+            }
+        ),
+        parse_quote!(
+            fn p()
+            where
+                u8: Send,
+            {
+                pipe(a)
+            }
+        ),
+        parse_quote!(
+            fn p() -> u32 {
+                pipe(a)
+            }
+        ),
+    ] {
+        let error = pipes::expand(quote!(), declaration).unwrap_err();
         assert!(error.to_string().contains("inferred pipeline types"));
     }
 }
 
 #[test]
-fn invalid_plugin_attributes_receivers_and_arity_are_diagnosed_at_the_source(){
+fn invalid_plugin_attributes_receivers_and_arity_are_diagnosed_at_the_source() {
     for item in [
         parse_quote!(impl Trait for Example{#[input] fn f(&self,v:&u8){}}),
-        parse_quote!(impl<T> Example<T>{#[input] fn f(&self,v:&u8){}}),
+        parse_quote!(
+            impl<T> Example<T> {
+                #[input]
+                fn f(&self, v: &u8) {}
+            }
+        ),
         parse_quote!(impl Example where Self:Send {#[input] fn f(&self,v:&u8){}}),
         parse_quote!(impl Example{#[input(key)] fn f(&self,v:&u8){}}),
         parse_quote!(impl Example{#[input] #[output] fn f(&self,v:&u8){}}),
@@ -270,7 +443,7 @@ fn invalid_plugin_attributes_receivers_and_arity_are_diagnosed_at_the_source(){
         parse_quote!(impl Example{#[error] fn f(&self,e:u8,x:u8,y:u8)->u8{0}}),
         parse_quote!(impl Example{#[output] fn f(&self,v:&u8,a:&Context,b:&Context){}}),
     ] {
-        assert!(plugins::expand(quote!(),item).is_err());
+        assert!(plugins::expand(quote!(), item).is_err());
     }
-    assert!(plugins::expand(quote!(output),parse_quote!(impl Example{})).is_err());
+    assert!(plugins::expand(quote!(output), parse_quote!(impl Example{})).is_err());
 }

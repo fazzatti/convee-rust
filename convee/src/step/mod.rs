@@ -12,9 +12,9 @@ use std::{
     sync::{Arc, OnceLock},
 };
 
-pub(crate) mod execution;
 mod contextual;
-pub use contextual::{Contextual,step_with,try_step_with,async_step_with};
+pub(crate) mod execution;
+pub use contextual::{Contextual, async_step_with, step_with, try_step_with};
 pub use execution::Plan;
 
 /// Shared application data must be safe to pass between executor threads.
@@ -41,9 +41,7 @@ pub trait Mode: State + Copy {
     #[doc(hidden)]
     fn drive<T: Send + 'static>(future: BoxFuture<'static, T>) -> Self::Return<T>;
     #[doc(hidden)]
-    fn callable<D: Process<(), Mode = Self>>(
-        d: D,
-    ) -> Arc<Callable<D>>;
+    fn callable<D: Process<(), Mode = Self>>(d: D) -> Arc<Callable<D>>;
 }
 
 impl Mode for Immediate {
@@ -54,9 +52,7 @@ impl Mode for Immediate {
             .now_or_never()
             .expect("a synchronous definition cannot suspend")
     }
-    fn callable<D: Process<(), Mode = Self>>(
-        d: D,
-    ) -> Arc<Callable<D>> {
+    fn callable<D: Process<(), Mode = Self>>(d: D) -> Arc<Callable<D>> {
         Arc::new(move |i| Self::drive(d.plan().execute(Context::new(()), i)))
     }
 }
@@ -68,9 +64,7 @@ impl Mode for Async {
     fn drive<T: Send + 'static>(future: BoxFuture<'static, T>) -> Self::Return<T> {
         future
     }
-    fn callable<D: Process<(), Mode = Self>>(
-        d: D,
-    ) -> Arc<Callable<D>> {
+    fn callable<D: Process<(), Mode = Self>>(d: D) -> Arc<Callable<D>> {
         Arc::new(move |i| d.plan().execute(Context::new(()), i))
     }
 }
@@ -96,7 +90,7 @@ pub trait Unit: Clone + State {
     /// Failures still possible in the body after recovery.
     type BodyError: Domain;
     /// Ordered alternatives introduced by fallible transformations.
-    type Gates: crate::plugin::Gates<Combined<Self::BodyError>=Self::Error>;
+    type Gates: crate::plugin::Gates<Combined<Self::BodyError> = Self::Error>;
     /// All domain failures visible at the call boundary.
     type Error: Domain;
     /// Synchronous or asynchronous execution.
@@ -110,12 +104,14 @@ pub trait Unit: Clone + State {
     #[doc(hidden)]
     fn registrations(&self, _out: &mut Vec<PluginInfo>) {}
     /// Whether enclosing execution should supervise the whole lifecycle.
-    fn supervises(&self)->bool{false}
+    fn supervises(&self) -> bool {
+        false
+    }
 }
 
 /// Definition that owns no outer plugin registrations. Used for typed removal.
 #[doc(hidden)]
-pub trait Base:Unit {}
+pub trait Base: Unit {}
 
 /// A unit that can execute with application state S.
 ///
@@ -145,7 +141,7 @@ pub struct Step<D: Unit> {
 
 enum Cache<D: Unit> {
     // Named definitions can share the same callable without global mutations.
-    Static(fn()->&'static OnceLock<Arc<Callable<D>>>),
+    Static(fn() -> &'static OnceLock<Arc<Callable<D>>>),
     Owned(Box<OnceLock<Arc<Callable<D>>>>),
 }
 
@@ -158,17 +154,25 @@ impl<D: Unit> Clone for Step<D> {
 impl<D: Unit> Step<D> {
     /// Wrap a custom definition without executing it.
     pub fn new(definition: D) -> Self {
-        Self { definition, call: Cache::Owned(Box::default()) }
+        Self {
+            definition,
+            call: Cache::Owned(Box::default()),
+        }
     }
 
     /// Construct a constant definition backed by its own static callable slot.
     #[doc(hidden)]
-    pub const fn shared(definition:D, slot:fn()->&'static OnceLock<Arc<Callable<D>>>)->Self{
-        Self { definition, call:Cache::Static(slot) }
+    pub const fn shared(definition: D, slot: fn() -> &'static OnceLock<Arc<Callable<D>>>) -> Self {
+        Self {
+            definition,
+            call: Cache::Static(slot),
+        }
     }
 
     /// Inspect the definition by reference. Derivations cannot invalidate an existing callable.
-    pub fn definition(&self) -> &D { &self.definition }
+    pub fn definition(&self) -> &D {
+        &self.definition
+    }
 
     /// True if calling this step returns an immediate result.
     pub fn is_sync(&self) -> bool {
@@ -207,10 +211,16 @@ impl<D: Unit> Step<D> {
 
     /// Start a supervised execution now. The returned handle owns a private
     /// cancellation signal and can be awaited to drain outstanding work.
-    pub fn start<S:State>(&self,ctx:&Context<S>,input:D::Input)->crate::Running<D::Output,D::Error>
-    where D:Process<S>{
-        let plan=self.definition.plan();
-        crate::runtime::start(ctx.clone(),move|c|plan.execute(c,input))
+    pub fn start<S: State>(
+        &self,
+        ctx: &Context<S>,
+        input: D::Input,
+    ) -> crate::Running<D::Output, D::Error>
+    where
+        D: Process<S>,
+    {
+        let plan = self.definition.plan();
+        crate::runtime::start(ctx.clone(), move |c| plan.execute(c, input))
     }
 
     /// Run on the context's executor and drain finalizers if the caller drops its future.
@@ -241,9 +251,9 @@ impl<D: Unit> Step<D> {
 impl<D: Process<()>> Deref for Step<D> {
     type Target = Callable<D>;
     fn deref(&self) -> &Self::Target {
-        let slot:&OnceLock<_>=match &self.call{
-            Cache::Static(slot)=>slot(),
-            Cache::Owned(slot)=>slot,
+        let slot: &OnceLock<_> = match &self.call {
+            Cache::Static(slot) => slot(),
+            Cache::Owned(slot) => slot,
         };
         slot.get_or_init(|| D::Mode::callable(self.definition.clone()))
     }
@@ -253,20 +263,28 @@ impl<D: Process<()>> Deref for Step<D> {
 #[derive(Clone)]
 pub struct AsAsync<D>(pub(crate) D);
 
-impl<D: Unit> Unit for AsAsync<D>{
-    type Input=D::Input;
-    type Output=D::Output;
-    type BodyError=D::BodyError;
-    type Gates=D::Gates;
-    type Error=D::Error;
-    type Mode=Async;
-    fn id(&self)->Arc<str>{self.0.id()}
-    fn identity(&self)->String{self.0.identity()}
-    fn registrations(&self, out:&mut Vec<PluginInfo>){self.0.registrations(out)}
-    fn supervises(&self)->bool{self.0.supervises()}
+impl<D: Unit> Unit for AsAsync<D> {
+    type Input = D::Input;
+    type Output = D::Output;
+    type BodyError = D::BodyError;
+    type Gates = D::Gates;
+    type Error = D::Error;
+    type Mode = Async;
+    fn id(&self) -> Arc<str> {
+        self.0.id()
+    }
+    fn identity(&self) -> String {
+        self.0.identity()
+    }
+    fn registrations(&self, out: &mut Vec<PluginInfo>) {
+        self.0.registrations(out)
+    }
+    fn supervises(&self) -> bool {
+        self.0.supervises()
+    }
 }
-impl<D: Process<S>, S:State> Process<S> for AsAsync<D>{
-    fn plan(&self)->Plan<Self::Input,Self::Output,Self::BodyError,S,Self::Gates>{
+impl<D: Process<S>, S: State> Process<S> for AsAsync<D> {
+    fn plan(&self) -> Plan<Self::Input, Self::Output, Self::BodyError, S, Self::Gates> {
         self.0.plan()
     }
 }
@@ -302,7 +320,7 @@ impl<I: Data, O: Data, E: Domain, M: Mode> Unit for Function<I, O, E, M> {
         self.identity.to_string()
     }
 }
-impl<I:Data,O:Data,E:Domain,M:Mode> Base for Function<I,O,E,M>{}
+impl<I: Data, O: Data, E: Domain, M: Mode> Base for Function<I, O, E, M> {}
 impl<I: Data, O: Data, E: Domain, M: Mode, S: State> Process<S> for Function<I, O, E, M> {
     fn plan(&self) -> Plan<I, O, E, S> {
         let body = self.body.clone();

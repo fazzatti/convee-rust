@@ -46,24 +46,24 @@ impl<I, O, E, X> Thread<I, O, E, X> {
 // A polled startup can outlive its waiter. Keep the handshake in the
 // slot so a later warmup can never mistake a handle for a ready thread.
 struct Slot<I, O, E, X> {
-    startup:Option<BoxFuture<'static,Result<(),WorkerError<E>>>>,
-    orphan:Option<oneshot::Receiver<Outcome<O,E>>>,
+    startup: Option<BoxFuture<'static, Result<(), WorkerError<E>>>>,
+    orphan: Option<oneshot::Receiver<Outcome<O, E>>>,
     initialized: bool,
     thread: Option<Thread<I, O, E, X>>,
 }
 
 // If an unsupervised caller disappears, signal the job and quarantine
 // the slot until its reply (including remote finalizers) has drained.
-struct Flight<'a,O,E>{
-    signal:Cancellation,
-    reply:Option<oneshot::Receiver<Outcome<O,E>>>,
-    orphan:&'a mut Option<oneshot::Receiver<Outcome<O,E>>>,
+struct Flight<'a, O, E> {
+    signal: Cancellation,
+    reply: Option<oneshot::Receiver<Outcome<O, E>>>,
+    orphan: &'a mut Option<oneshot::Receiver<Outcome<O, E>>>,
 }
-impl<O,E> Drop for Flight<'_,O,E>{
-    fn drop(&mut self){
-        if let Some(reply)=self.reply.take(){
+impl<O, E> Drop for Flight<'_, O, E> {
+    fn drop(&mut self) {
+        if let Some(reply) = self.reply.take() {
             self.signal.cancel();
-            *self.orphan=Some(reply);
+            *self.orphan = Some(reply);
         }
     }
 }
@@ -90,8 +90,8 @@ impl<I: Data, O: Data, E: Domain, X: Data + Default> Threads<I, O, E, X> {
         let slots = (0..config.count)
             .map(|_| {
                 AsyncMutex::new(Slot {
-                    startup:None,
-                    orphan:None,
+                    startup: None,
+                    orphan: None,
                     initialized: false,
                     thread: None,
                 })
@@ -134,20 +134,28 @@ impl<I: Data, O: Data, E: Domain, X: Data + Default> Threads<I, O, E, X> {
             runtime: rt.clone(),
             reply,
         };
-        let deadline = crate::runtime::timer(&rt,inner.config.timeout).map_err(|_|WorkerError::Runtime)?;
+        let deadline =
+            crate::runtime::timer(&rt, inner.config.timeout).map_err(|_| WorkerError::Runtime)?;
         let thread = slot.thread.as_ref().expect("ready slot");
         // A disconnected channel drops the request and closes its oneshot.
         drop(thread.tx.send(request));
-        let mut flight=Flight{signal,reply:Some(receive),orphan:&mut slot.orphan};
-        let receive=flight.reply.as_mut().expect("in flight");
+        let mut flight = Flight {
+            signal,
+            reply: Some(receive),
+            orphan: &mut slot.orphan,
+        };
+        let receive = flight.reply.as_mut().expect("in flight");
         let response =
             match future::select(receive, future::select(deadline, inner.stop.cancelled())).await {
                 Either::Left((reply, _)) => match reply {
-                    Ok(Ok(v)) => { flight.reply=None;return Ok(v) },
+                    Ok(Ok(v)) => {
+                        flight.reply = None;
+                        return Ok(v);
+                    }
                     Ok(Err(error))
                         if !error.runtime_cause().is_some_and(|d| d.code == "RT_PANIC") =>
                     {
-                        flight.reply=None;
+                        flight.reply = None;
                         return Err(WorkerError::Task(Box::new(error)));
                     }
                     _ => WorkerError::Crash,
@@ -158,13 +166,13 @@ impl<I: Data, O: Data, E: Domain, X: Data + Default> Threads<I, O, E, X> {
                     // remote job has actually finished, even for a late response.
                     let _ = rx.await;
                     match why {
-                        Either::Left((Ok(()),_)) => WorkerError::Timeout,
-                        Either::Left((Err(_),_)) => WorkerError::Runtime,
+                        Either::Left((Ok(()), _)) => WorkerError::Timeout,
+                        Either::Left((Err(_), _)) => WorkerError::Runtime,
                         Either::Right(_) => WorkerError::Unavailable,
                     }
                 }
             };
-        flight.reply=None;
+        flight.reply = None;
         drop(flight);
         inner.retire(&mut slot);
         Err(response)
@@ -195,9 +203,9 @@ impl<I: Data, O: Data, E: Domain, X: Data + Default> Inner<I, O, E, X> {
         slot: &mut Slot<I, O, E, X>,
         rt: Arc<dyn Runtime>,
     ) -> Result<(), WorkerError<E>> {
-        if let Some(reply)=&mut slot.orphan{
-            let _=reply.await;
-            slot.orphan=None;
+        if let Some(reply) = &mut slot.orphan {
+            let _ = reply.await;
+            slot.orphan = None;
             self.retire(slot);
         }
         loop {
@@ -210,23 +218,25 @@ impl<I: Data, O: Data, E: Domain, X: Data + Default> Inner<I, O, E, X> {
                     return Ok(());
                 }
                 if slot.initialized {
-                    let Some(next)=core::restart(budget.used,self.config.restarts,budget.failed.is_some())else{
+                    let Some(next) =
+                        core::restart(budget.used, self.config.restarts, budget.failed.is_some())
+                    else {
                         budget.unavailable = true;
                         drop(budget);
                         self.stop.cancel();
                         return Err(WorkerError::Unavailable);
                     };
-                    budget.used=next;
+                    budget.used = next;
                 }
                 drop(budget);
-                slot.startup=Some(self.start(slot,rt.clone()));
+                slot.startup = Some(self.start(slot, rt.clone()));
             }
             let result = slot.startup.as_mut().expect("startup handshake").await;
-            slot.startup=None;
+            slot.startup = None;
             match result {
                 Ok(()) => {
                     slot.initialized = true;
-                    self.stop.check().map_err(|_|WorkerError::Unavailable)?;
+                    self.stop.check().map_err(|_| WorkerError::Unavailable)?;
                     return Ok(());
                 }
                 Err(e) => {
@@ -243,15 +253,13 @@ impl<I: Data, O: Data, E: Domain, X: Data + Default> Inner<I, O, E, X> {
         &self,
         slot: &mut Slot<I, O, E, X>,
         rt: Arc<dyn Runtime>,
-    ) -> BoxFuture<'static,Result<(), WorkerError<E>>> {
-        let deadline=crate::runtime::timer(&rt,self.config.startup);
+    ) -> BoxFuture<'static, Result<(), WorkerError<E>>> {
+        let deadline = crate::runtime::timer(&rt, self.config.startup);
         let (tx, rx) = mpsc::channel::<Request<I, O, E, X>>();
         let (ready, started) = oneshot::channel();
         let init = self.factory.clone();
-        let join = std::panic::catch_unwind(AssertUnwindSafe(||self
-            .config
-            .threads
-            .start(Box::new(move || {
+        let join = std::panic::catch_unwind(AssertUnwindSafe(|| {
+            self.config.threads.start(Box::new(move || {
                 let init = std::panic::catch_unwind(AssertUnwindSafe(|| init()));
                 let mut body = match init {
                     Ok(Ok(body)) => body,
@@ -269,39 +277,45 @@ impl<I: Data, O: Data, E: Domain, X: Data + Default> Inner<I, O, E, X> {
                     let Ok(value) = result else { break };
                     let _ = job.reply.send(value);
                 }
-            }))))
-            .unwrap_or_else(|_|Err(std::io::Error::other("thread factory panicked")));
-        let launched=join.map(|join|{slot.thread = Some(Thread { tx, join });});
-        async move{
-        launched.map_err(|e| WorkerError::Startup(e.to_string().into()))?;
-        let timer=deadline.map_err(|_|WorkerError::Runtime)?;
-        match future::select(started,timer).await {
-            Either::Left((Ok(Ok(())), _)) => Ok(()),
-            Either::Left((Ok(Err(e)), _)) => Err(WorkerError::Startup(e)),
-            Either::Left((Err(_), _)) => Err(WorkerError::Crash),
-            Either::Right((timed, rx)) => {
-                let _ = rx.await;
-                timed.map_err(|_|WorkerError::Runtime)?;
-                Err(WorkerError::StartupTimeout)
+            }))
+        }))
+        .unwrap_or_else(|_| Err(std::io::Error::other("thread factory panicked")));
+        let launched = join.map(|join| {
+            slot.thread = Some(Thread { tx, join });
+        });
+        async move {
+            launched.map_err(|e| WorkerError::Startup(e.to_string().into()))?;
+            let timer = deadline.map_err(|_| WorkerError::Runtime)?;
+            match future::select(started, timer).await {
+                Either::Left((Ok(Ok(())), _)) => Ok(()),
+                Either::Left((Ok(Err(e)), _)) => Err(WorkerError::Startup(e)),
+                Either::Left((Err(_), _)) => Err(WorkerError::Crash),
+                Either::Right((timed, rx)) => {
+                    let _ = rx.await;
+                    timed.map_err(|_| WorkerError::Runtime)?;
+                    Err(WorkerError::StartupTimeout)
+                }
             }
         }
-        }.boxed()
+        .boxed()
     }
 }
 
 impl<I: Data, O: Data, E: Domain, X: Data + Default> Resource for Threads<I, O, E, X> {
-    fn needs_drain(&self)->bool{
-        self.0.slots.iter().any(|s|{
-            let slot=s.try_lock().expect("all worker leases have settled");
-            slot.orphan.is_some()||slot.startup.is_some()
+    fn needs_drain(&self) -> bool {
+        self.0.slots.iter().any(|s| {
+            let slot = s.try_lock().expect("all worker leases have settled");
+            slot.orphan.is_some() || slot.startup.is_some()
         })
     }
     fn release(&self) -> Result<(), OwnerError> {
         let mut failure = lock(&self.0.budget).failed.clone();
         for slot in &self.0.slots {
             let mut slot = slot.try_lock().expect("all worker leases have settled");
-            if let Some(thread) = slot.thread.take() && let Err(e) = thread.stop(){
-                failure=Some(e)
+            if let Some(thread) = slot.thread.take()
+                && let Err(e) = thread.stop()
+            {
+                failure = Some(e)
             }
         }
         failure.map_or(Ok(()), Err)

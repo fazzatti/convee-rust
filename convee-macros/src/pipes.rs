@@ -40,15 +40,19 @@ pub(crate) fn expand(attr: Tokens, item: ItemFn) -> syn::Result<Tokens> {
             "named pipes take no arguments",
         ));
     }
-    let sig=&item.sig;
+    let sig = &item.sig;
     if sig.asyncness.is_some()
         || sig.constness.is_some()
         || sig.unsafety.is_some()
         || sig.abi.is_some()
         || !sig.generics.params.is_empty()
         || sig.generics.where_clause.is_some()
-        || !matches!(sig.output, ReturnType::Default){
-        return Err(Error::new_spanned(sig,"declare a plain fn with inferred pipeline types"));
+        || !matches!(sig.output, ReturnType::Default)
+    {
+        return Err(Error::new_spanned(
+            sig,
+            "declare a plain fn with inferred pipeline types",
+        ));
     }
     let [Stmt::Expr(expr, _)] = &item.block.stmts[..] else {
         return Err(Error::new_spanned(
@@ -66,38 +70,40 @@ pub(crate) fn expand(attr: Tokens, item: ItemFn) -> syn::Result<Tokens> {
 
     // Keep the entire heterogeneous list in the returned type. Repeated
     // selections retain earlier edits and compute a new error type each time.
-    let vars: Vec<_> = (0..paths.len()).map(|i|format_ident!("__Stage{}",i)).collect();
-    let slots:Vec<_> = (0..paths.len()).map(syn::Index::from).collect();
-    let types:Vec<_> = vars.iter().map(|ty|quote!(#ty)).collect();
+    let vars: Vec<_> = (0..paths.len())
+        .map(|i| format_ident!("__Stage{}", i))
+        .collect();
+    let slots: Vec<_> = (0..paths.len()).map(syn::Index::from).collect();
+    let types: Vec<_> = vars.iter().map(|ty| quote!(#ty)).collect();
     let seq = chain(&types);
-    let inner=quote!(::convee::pipe::Pipe<#seq>);
-    let fields=quote!(#marker<#(#vars),*>);
-    let generics=quote!(<#(#vars: ::convee::Unit),*>);
-    let selector_generics=quote!(<__Outer,#(#vars: ::convee::Unit),*>);
-    let make=slots.iter().skip(1).fold(
+    let inner = quote!(::convee::pipe::Pipe<#seq>);
+    let fields = quote!(#marker<#(#vars),*>);
+    let generics = quote!(<#(#vars: ::convee::Unit),*>);
+    let selector_generics = quote!(<__Outer,#(#vars: ::convee::Unit),*>);
+    let make = slots.iter().skip(1).fold(
         quote!(::convee::pipe::First(self.0.definition().clone())),
-        |acc,i|quote!(::convee::pipe::Then(#acc,self.#i.definition().clone())),
+        |acc, i| quote!(::convee::pipe::Then(#acc,self.#i.definition().clone())),
     );
-    let mut selectors=vec![];
-    let mut methods=vec![];
-    let mut names=std::collections::HashSet::new();
-    for(pos,path)in paths.iter().enumerate(){
-        let label=&path.segments.last().unwrap().ident;
-        let mut accessor=label.clone();
-        let mut suffix=1usize;
-        while !names.insert(accessor.to_string()){
-            suffix+=1;
-            accessor=format_ident!("{}_{}",label,suffix);
+    let mut selectors = vec![];
+    let mut methods = vec![];
+    let mut names = std::collections::HashSet::new();
+    for (pos, path) in paths.iter().enumerate() {
+        let label = &path.segments.last().unwrap().ident;
+        let mut accessor = label.clone();
+        let mut suffix = 1usize;
+        while !names.insert(accessor.to_string()) {
+            suffix += 1;
+            accessor = format_ident!("{}_{}", label, suffix);
         }
-        let target=format_ident!("__Target_{}_{}",name,pos);
-        let mut selected=types.clone();
-        let child=&types[pos];
-        selected[pos]=quote!(::convee::plugin::Decorated<#child,__Plugin>);
-        let derived=chain(&selected);
-        let mut values:Vec<Tokens>=slots.iter().map(|i|quote!(self.0.#i)).collect();
-        let index=&slots[pos];
-        values[pos]=quote!(self.0.#index.with_plugin(__plugin));
-        methods.push(quote!{
+        let target = format_ident!("__Target_{}_{}", name, pos);
+        let mut selected = types.clone();
+        let child = &types[pos];
+        selected[pos] = quote!(::convee::plugin::Decorated<#child,__Plugin>);
+        let derived = chain(&selected);
+        let mut values: Vec<Tokens> = slots.iter().map(|i| quote!(self.0.#i)).collect();
+        let index = &slots[pos];
+        values[pos] = quote!(self.0.#index.with_plugin(__plugin));
+        methods.push(quote! {
             #[doc=concat!("Select child ",stringify!(#accessor)," for a local plugin.")]
             pub fn #accessor(self)->#target<__Outer,#(#vars),*> { #target(self.0,self.1) }
         });
@@ -120,7 +126,7 @@ pub(crate) fn expand(attr: Tokens, item: ItemFn) -> syn::Result<Tokens> {
             }
         });
     }
-    Ok(quote!{
+    Ok(quote! {
         #[doc(hidden)]
         #[derive(Clone)]
         #[allow(non_camel_case_types)]

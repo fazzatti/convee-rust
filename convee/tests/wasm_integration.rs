@@ -1,344 +1,474 @@
-#![cfg(feature="wasm")]
+#![cfg(feature = "wasm")]
 
-use convee::{prelude::*,wasm::{Bindings,Fault,Session}};
-use std::sync::{Arc,atomic::{AtomicBool,AtomicUsize,Ordering::SeqCst}};
+use convee::{
+    prelude::*,
+    wasm::{Bindings, Fault, Session},
+};
 use futures::FutureExt;
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst},
+};
 
-#[derive(Clone,Default)]
-struct Counts{
-    loads:Arc<AtomicUsize>,
-    starts:Arc<AtomicUsize>,
-    disposals:Arc<AtomicUsize>,
-    fail_load:Arc<AtomicBool>,
-    during_load: Option<Arc<dyn Fn()+Send+Sync>>,
-    fail_begin:Arc<AtomicBool>,
-    fail_cleanup:Arc<AtomicBool>,
-    fail_start:Arc<AtomicBool>,
-    fail_release:Arc<AtomicBool>,
+#[derive(Clone, Default)]
+struct Counts {
+    loads: Arc<AtomicUsize>,
+    starts: Arc<AtomicUsize>,
+    disposals: Arc<AtomicUsize>,
+    fail_load: Arc<AtomicBool>,
+    during_load: Option<Arc<dyn Fn() + Send + Sync>>,
+    fail_begin: Arc<AtomicBool>,
+    fail_cleanup: Arc<AtomicBool>,
+    fail_start: Arc<AtomicBool>,
+    fail_release: Arc<AtomicBool>,
 }
 
-struct Instance{
-    counts:Counts,
-    value:u8,
+struct Instance {
+    counts: Counts,
+    value: u8,
 }
 
-impl Bindings for Counts{
-    type Prepared=();
-    type Guest=Instance;
-    fn prepare(&self)->Result<(),Fault>{
-        self.loads.fetch_add(1,SeqCst);
-        if let Some(f)=&self.during_load{f()}
-        if self.fail_load.swap(false,SeqCst){return Err(Fault::new("WASM_LOAD","transient"))}
-        Ok(())
-    }
-    fn instantiate(&self,_:&())->Result<Instance,Fault>{
-        self.starts.fetch_add(1,SeqCst);
-        if self.fail_cleanup.swap(false,SeqCst){
-            return Err(Fault::cleanup(Fault::new("START","init"),Fault::new("ROLLBACK","unreleased")))
+impl Bindings for Counts {
+    type Prepared = ();
+    type Guest = Instance;
+    fn prepare(&self) -> Result<(), Fault> {
+        self.loads.fetch_add(1, SeqCst);
+        if let Some(f) = &self.during_load {
+            f()
         }
-        if self.fail_start.swap(false,SeqCst){return Err(Fault::new("WASM_STARTUP","setup"))}
-        Ok(Instance{counts:self.clone(),value:0})
-    }
-}
-impl Session for Instance{
-    fn begin_call(&mut self)->Result<(),Fault>{
-        if self.counts.fail_begin.swap(false,SeqCst){return Err(Fault::new("WASM_BUDGET","budget"))}
+        if self.fail_load.swap(false, SeqCst) {
+            return Err(Fault::new("WASM_LOAD", "transient"));
+        }
         Ok(())
     }
-    fn dispose(self)->Result<(),Fault>{
-        self.counts.disposals.fetch_add(1,SeqCst);
-        if self.counts.fail_release.load(SeqCst){return Err(Fault::new("WASM_CLEANUP","dispose"))}
+    fn instantiate(&self, _: &()) -> Result<Instance, Fault> {
+        self.starts.fetch_add(1, SeqCst);
+        if self.fail_cleanup.swap(false, SeqCst) {
+            return Err(Fault::cleanup(
+                Fault::new("START", "init"),
+                Fault::new("ROLLBACK", "unreleased"),
+            ));
+        }
+        if self.fail_start.swap(false, SeqCst) {
+            return Err(Fault::new("WASM_STARTUP", "setup"));
+        }
+        Ok(Instance {
+            counts: self.clone(),
+            value: 0,
+        })
+    }
+}
+impl Session for Instance {
+    fn begin_call(&mut self) -> Result<(), Fault> {
+        if self.counts.fail_begin.swap(false, SeqCst) {
+            return Err(Fault::new("WASM_BUDGET", "budget"));
+        }
+        Ok(())
+    }
+    fn dispose(self) -> Result<(), Fault> {
+        self.counts.disposals.fetch_add(1, SeqCst);
+        if self.counts.fail_release.load(SeqCst) {
+            return Err(Fault::new("WASM_CLEANUP", "dispose"));
+        }
         Ok(())
     }
 }
 
-fn add(s:&mut Instance,delta:u8)->Result<u8,WasmError<u8>>{
-    match delta{
-        0=>Err(WasmError::Application(0)),
-        254=>panic!("unexpected exception"),
-        255=>Err(Fault::new("WASM_TRAP","invalid memory").into()),
-        _=>{s.value+=delta;Ok(s.value)}
+fn add(s: &mut Instance, delta: u8) -> Result<u8, WasmError<u8>> {
+    match delta {
+        0 => Err(WasmError::Application(0)),
+        254 => panic!("unexpected exception"),
+        255 => Err(Fault::new("WASM_TRAP", "invalid memory").into()),
+        _ => {
+            s.value += delta;
+            Ok(s.value)
+        }
     }
 }
 
 #[tokio::test]
-async fn code_preparation_is_shared_but_fresh_guests_are_not(){
-    let c=Counts::default();
-    let module=wasm(c.clone());
-    assert_eq!(c.loads.load(SeqCst),0);
-    c.fail_load.store(true,SeqCst);
-    let failure=module.clone().eager().await.err().unwrap();
-    assert_eq!(failure.to_string(),"WASM_LOAD transient");
-    let a=module.fresh();
-    let b=module.clone().fresh();
-    let (one,two)=tokio::join!(a.preload(),b.preload());
-    one.unwrap();two.unwrap();
-    assert_eq!(c.starts.load(SeqCst),0);
-    assert_eq!(c.loads.load(SeqCst),2);
-    let increment=a.step("increment",add);
-    let observed=c.clone();
-    let version=increment.with_plugin(plugin().on_finally(move||{
-        assert!(observed.disposals.load(SeqCst)<observed.starts.load(SeqCst))
+async fn code_preparation_is_shared_but_fresh_guests_are_not() {
+    let c = Counts::default();
+    let module = wasm(c.clone());
+    assert_eq!(c.loads.load(SeqCst), 0);
+    c.fail_load.store(true, SeqCst);
+    let failure = module.clone().eager().await.err().unwrap();
+    assert_eq!(failure.to_string(), "WASM_LOAD transient");
+    let a = module.fresh();
+    let b = module.clone().fresh();
+    let (one, two) = tokio::join!(a.preload(), b.preload());
+    one.unwrap();
+    two.unwrap();
+    assert_eq!(c.starts.load(SeqCst), 0);
+    assert_eq!(c.loads.load(SeqCst), 2);
+    let increment = a.step("increment", add);
+    let observed = c.clone();
+    let version = increment.with_plugin(plugin().on_finally(move || {
+        assert!(observed.disposals.load(SeqCst) < observed.starts.load(SeqCst))
     }));
-    for n in 1..=5{
-        assert_eq!(version(n).await.unwrap(),n);
-        assert_eq!(c.disposals.load(SeqCst),usize::from(n));
+    for n in 1..=5 {
+        assert_eq!(version(n).await.unwrap(), n);
+        assert_eq!(c.disposals.load(SeqCst), usize::from(n));
     }
-    let trap=b.step("trap",add);
-    assert_eq!(trap(255).await.unwrap_err().domain().unwrap().code(),"WASM_TRAP");
-    assert_eq!(c.disposals.load(SeqCst),6);
-    assert_eq!(c.loads.load(SeqCst),2);
+    let trap = b.step("trap", add);
+    assert_eq!(
+        trap(255).await.unwrap_err().domain().unwrap().code(),
+        "WASM_TRAP"
+    );
+    assert_eq!(c.disposals.load(SeqCst), 6);
+    assert_eq!(c.loads.load(SeqCst), 2);
 }
 
 #[tokio::test]
-async fn persistent_guest_uses_typed_application_errors_and_finite_restart_budget(){
-    let c=Counts::default();
-    let owner=wasm(c.clone()).max_restarts(2).persistent(Policy::default().reopen_on_use(true));
+async fn persistent_guest_uses_typed_application_errors_and_finite_restart_budget() {
+    let c = Counts::default();
+    let owner = wasm(c.clone())
+        .max_restarts(2)
+        .persistent(Policy::default().reopen_on_use(true));
     owner.ready().await.unwrap();
-    let inc=owner.step("add",add);
-    let second=owner.step("second",add);
-    assert_eq!(inc(2).await.unwrap(),2);
-    assert_eq!(second(1).await.unwrap(),3);
-    assert_eq!(inc(0).await.unwrap_err().domain(),Some(&WasmError::Application(0)));
-    assert_eq!(inc(0).await.unwrap_err().domain().unwrap().code(),"WASM_APPLICATION");
-    assert_eq!(inc(1).await.unwrap(),4);
-    let recovered=inc.with_plugin(plugin().recover(|_:WasmError<u8>|42));
-    assert_eq!(recovered(254).await.unwrap(),42);
-    assert_eq!(c.disposals.load(SeqCst),1);
-    c.fail_start.store(true,SeqCst);
+    let inc = owner.step("add", add);
+    let second = owner.step("second", add);
+    assert_eq!(inc(2).await.unwrap(), 2);
+    assert_eq!(second(1).await.unwrap(), 3);
+    assert_eq!(
+        inc(0).await.unwrap_err().domain(),
+        Some(&WasmError::Application(0))
+    );
+    assert_eq!(
+        inc(0).await.unwrap_err().domain().unwrap().code(),
+        "WASM_APPLICATION"
+    );
+    assert_eq!(inc(1).await.unwrap(), 4);
+    let recovered = inc.with_plugin(plugin().recover(|_: WasmError<u8>| 42));
+    assert_eq!(recovered(254).await.unwrap(), 42);
+    assert_eq!(c.disposals.load(SeqCst), 1);
+    c.fail_start.store(true, SeqCst);
     // A failed replacement consumes a start, with no replay of the failed export.
-    assert_eq!(inc(1).await.unwrap(),1);
-    assert_eq!(c.starts.load(SeqCst),3);
-    assert_eq!(inc(255).await.unwrap_err().domain().unwrap().code(),"WASM_TRAP");
-    assert_eq!(inc(1).await.unwrap_err().domain().unwrap().code(),"WASM_UNAVAILABLE");
-    assert_eq!(inc(1).await.unwrap_err().domain().unwrap().code(),"WASM_UNAVAILABLE");
+    assert_eq!(inc(1).await.unwrap(), 1);
+    assert_eq!(c.starts.load(SeqCst), 3);
+    assert_eq!(
+        inc(255).await.unwrap_err().domain().unwrap().code(),
+        "WASM_TRAP"
+    );
+    assert_eq!(
+        inc(1).await.unwrap_err().domain().unwrap().code(),
+        "WASM_UNAVAILABLE"
+    );
+    assert_eq!(
+        inc(1).await.unwrap_err().domain().unwrap().code(),
+        "WASM_UNAVAILABLE"
+    );
     owner.close().await.unwrap();
-    assert_eq!(inc(1).await.unwrap(),1);
-    assert_eq!(owner.status().generation,2);
+    assert_eq!(inc(1).await.unwrap(), 1);
+    assert_eq!(owner.status().generation, 2);
     owner.dispose().await.unwrap();
-    assert_eq!(inc(1).await.unwrap_err().domain().unwrap().code(),"WASM_CLOSED");
-    assert_eq!(owner.preload().await.unwrap_err().code,"WASM_CLOSED");
-    assert_eq!(owner.ready().await.unwrap_err().code,"WASM_CLOSED");
+    assert_eq!(
+        inc(1).await.unwrap_err().domain().unwrap().code(),
+        "WASM_CLOSED"
+    );
+    assert_eq!(owner.preload().await.unwrap_err().code, "WASM_CLOSED");
+    assert_eq!(owner.ready().await.unwrap_err().code, "WASM_CLOSED");
 }
 
 #[tokio::test]
-async fn startup_failure_cleanup_and_terminal_disposal(){
-    let c=Counts::default();
-    let module=wasm(c.clone());
-    c.fail_start.store(true,SeqCst);
-    let owner=module.persistent(Policy::default().reopen_on_use(true));
-    assert_eq!(owner.ready().await.unwrap_err().code,"WASM_STARTUP");
-    assert_eq!(owner.ready().await.unwrap_err().code,"WASM_UNAVAILABLE");
+async fn startup_failure_cleanup_and_terminal_disposal() {
+    let c = Counts::default();
+    let module = wasm(c.clone());
+    c.fail_start.store(true, SeqCst);
+    let owner = module.persistent(Policy::default().reopen_on_use(true));
+    assert_eq!(owner.ready().await.unwrap_err().code, "WASM_STARTUP");
+    assert_eq!(owner.ready().await.unwrap_err().code, "WASM_UNAVAILABLE");
     owner.close().await.unwrap();
-    let call=owner.step("increment",add);
-    assert_eq!(call(1).await.unwrap(),1);
-    c.fail_release.store(true,SeqCst);
-    let err=call(255).await.unwrap_err();
-    let WasmError::Fault(failure)=err.domain().unwrap() else{panic!()};
-    assert_eq!(failure.code,"WASM_CLEANUP");
-    assert_eq!(failure.causes[0].code,"WASM_TRAP");
-    assert_eq!(failure.causes[1].code,"WASM_CLEANUP");
-    assert_eq!(owner.close().await.unwrap_err().code,"WASM_CLEANUP");
-    assert_eq!(call(1).await.unwrap_err().domain().unwrap().code(),"WASM_CLEANUP");
-    let fresh=module.fresh().step("increment",add);
-    assert_eq!(fresh(1).await.unwrap_err().code(),"RT_000");
-    assert_eq!(fresh(255).await.unwrap_err().code(),"RT_000");
-    let invalid=module.max_pending(0).persistent(Policy::default());
-    assert_eq!(invalid.ready().await.unwrap_err().code,"WASM_CONFIG");
+    let call = owner.step("increment", add);
+    assert_eq!(call(1).await.unwrap(), 1);
+    c.fail_release.store(true, SeqCst);
+    let err = call(255).await.unwrap_err();
+    let WasmError::Fault(failure) = err.domain().unwrap() else {
+        panic!()
+    };
+    assert_eq!(failure.code, "WASM_CLEANUP");
+    assert_eq!(failure.causes[0].code, "WASM_TRAP");
+    assert_eq!(failure.causes[1].code, "WASM_CLEANUP");
+    assert_eq!(owner.close().await.unwrap_err().code, "WASM_CLEANUP");
+    assert_eq!(
+        call(1).await.unwrap_err().domain().unwrap().code(),
+        "WASM_CLEANUP"
+    );
+    let fresh = module.fresh().step("increment", add);
+    assert_eq!(fresh(1).await.unwrap_err().code(), "RT_000");
+    assert_eq!(fresh(255).await.unwrap_err().code(), "RT_000");
+    let invalid = module.max_pending(0).persistent(Policy::default());
+    assert_eq!(invalid.ready().await.unwrap_err().code, "WASM_CONFIG");
 }
 
 #[tokio::test]
-async fn own_host_callbacks_cannot_reenter_guest(){
-    let owner=Arc::new(wasm(Counts::default()).persistent(Policy::default()));
-    let other=owner.clone();
-    let nested=owner.step("nested",add);
-    let outer=owner.step("reentry",move|_:&mut Instance,_:()|{
-        let fail=nested(1).now_or_never().unwrap().unwrap_err();
-        assert_eq!(fail.domain().unwrap().code(),"WASM_REENTRANT");
-        assert_eq!(other.ready().now_or_never().unwrap().unwrap_err().code,"WASM_REENTRANT");
-        assert_eq!(other.close().now_or_never().unwrap().unwrap_err().code,"WASM_REENTRANT");
-        assert_eq!(other.dispose().now_or_never().unwrap().unwrap_err().code,"WASM_REENTRANT");
-        assert_eq!(other.preload().now_or_never().unwrap().unwrap_err().code,"WASM_REENTRANT");
-        Ok::<_,WasmError<u8>>(1)
+async fn own_host_callbacks_cannot_reenter_guest() {
+    let owner = Arc::new(wasm(Counts::default()).persistent(Policy::default()));
+    let other = owner.clone();
+    let nested = owner.step("nested", add);
+    let outer = owner.step("reentry", move |_: &mut Instance, _: ()| {
+        let fail = nested(1).now_or_never().unwrap().unwrap_err();
+        assert_eq!(fail.domain().unwrap().code(), "WASM_REENTRANT");
+        assert_eq!(
+            other.ready().now_or_never().unwrap().unwrap_err().code,
+            "WASM_REENTRANT"
+        );
+        assert_eq!(
+            other.close().now_or_never().unwrap().unwrap_err().code,
+            "WASM_REENTRANT"
+        );
+        assert_eq!(
+            other.dispose().now_or_never().unwrap().unwrap_err().code,
+            "WASM_REENTRANT"
+        );
+        assert_eq!(
+            other.preload().now_or_never().unwrap().unwrap_err().code,
+            "WASM_REENTRANT"
+        );
+        Ok::<_, WasmError<u8>>(1)
     });
-    assert_eq!(outer(()).await.unwrap(),1);
+    assert_eq!(outer(()).await.unwrap(), 1);
     owner.dispose().await.unwrap();
 }
 
 #[tokio::test]
-async fn shared_capacity_spans_outer_hooks_and_close_waits_for_finalizers(){
-    let owner=wasm(Counts::default()).max_pending(1).persistent(Policy::default());
-    let ready=Arc::new(tokio::sync::Notify::new());
-    let gate=Arc::new(tokio::sync::Notify::new());
-    let (entered,proceed)=(ready.clone(),gate.clone());
-    let other=owner.step("other",add);
-    let blocked=owner.step("blocked",add).with_plugin(plugin().async_finally(move |_:Context|{
-        let (a,b)=(entered.clone(),proceed.clone());
-        async move{a.notify_one();b.notified().await;Ok::<_,()>(())}
-    }));
-    let running=tokio::spawn(blocked(1));
+async fn shared_capacity_spans_outer_hooks_and_close_waits_for_finalizers() {
+    let owner = wasm(Counts::default())
+        .max_pending(1)
+        .persistent(Policy::default());
+    let ready = Arc::new(tokio::sync::Notify::new());
+    let gate = Arc::new(tokio::sync::Notify::new());
+    let (entered, proceed) = (ready.clone(), gate.clone());
+    let other = owner.step("other", add);
+    let blocked = owner
+        .step("blocked", add)
+        .with_plugin(plugin().async_finally(move |_: Context| {
+            let (a, b) = (entered.clone(), proceed.clone());
+            async move {
+                a.notify_one();
+                b.notified().await;
+                Ok::<_, ()>(())
+            }
+        }));
+    let running = tokio::spawn(blocked(1));
     ready.notified().await;
-    assert_eq!(other(2).await.unwrap_err().domain().unwrap().code(),"WASM_CAPACITY");
-    let mut close=Box::pin(owner.close());
+    assert_eq!(
+        other(2).await.unwrap_err().domain().unwrap().code(),
+        "WASM_CAPACITY"
+    );
+    let mut close = Box::pin(owner.close());
     assert!(futures::poll!(&mut close).is_pending());
-    assert_eq!(other(1).await.unwrap_err().domain().unwrap().code(),"WASM_CLOSED");
+    assert_eq!(
+        other(1).await.unwrap_err().domain().unwrap().code(),
+        "WASM_CLOSED"
+    );
     gate.notify_one();
-    assert_eq!(running.await.unwrap().unwrap(),1);
+    assert_eq!(running.await.unwrap().unwrap(), 1);
     close.await.unwrap();
-    assert_eq!(owner.status().active,0);
+    assert_eq!(owner.status().active, 0);
 }
 
 #[test]
-fn retained_step_observes_drop_without_reopening(){
-    let retained={
-        let owner=wasm(Counts::default()).persistent(Policy::default().reopen_on_use(true));
-        owner.step("run",add)
+fn retained_step_observes_drop_without_reopening() {
+    let retained = {
+        let owner = wasm(Counts::default()).persistent(Policy::default().reopen_on_use(true));
+        owner.step("run", add)
     };
-    let e=retained(1).now_or_never().unwrap().unwrap_err();
-    assert_eq!(e.domain().unwrap().code(),"WASM_CLOSED");
+    let e = retained(1).now_or_never().unwrap().unwrap_err();
+    assert_eq!(e.domain().unwrap().code(), "WASM_CLOSED");
 }
 
 #[tokio::test]
-async fn first_call_load_and_startup_errors_preserve_recovery_boundary(){
-    let c=Counts::default();
-    let module=wasm(c.clone());
-    c.fail_load.store(true,SeqCst);
-    let owner=module.persistent(Policy::default().reopen_on_use(true));
-    let inc=owner.step("add",add);
-    assert_eq!(inc(1).await.unwrap_err().domain().unwrap().code(),"WASM_LOAD");
+async fn first_call_load_and_startup_errors_preserve_recovery_boundary() {
+    let c = Counts::default();
+    let module = wasm(c.clone());
+    c.fail_load.store(true, SeqCst);
+    let owner = module.persistent(Policy::default().reopen_on_use(true));
+    let inc = owner.step("add", add);
+    assert_eq!(
+        inc(1).await.unwrap_err().domain().unwrap().code(),
+        "WASM_LOAD"
+    );
     module.eager().await.unwrap();
-    c.fail_start.store(true,SeqCst);
-    assert_eq!(inc(1).await.unwrap_err().domain().unwrap().code(),"WASM_STARTUP");
-    assert_eq!(inc(2).await.unwrap_err().domain().unwrap().code(),"WASM_UNAVAILABLE");
+    c.fail_start.store(true, SeqCst);
+    assert_eq!(
+        inc(1).await.unwrap_err().domain().unwrap().code(),
+        "WASM_STARTUP"
+    );
+    assert_eq!(
+        inc(2).await.unwrap_err().domain().unwrap().code(),
+        "WASM_UNAVAILABLE"
+    );
     owner.close().await.unwrap();
-    assert_eq!(inc(2).await.unwrap(),2);
+    assert_eq!(inc(2).await.unwrap(), 2);
 }
 
 #[tokio::test]
-async fn idle_timer_failure_during_ready_retires_the_guest(){
+async fn idle_timer_failure_during_ready_retires_the_guest() {
     struct Broken;
     impl Runtime for Broken {
-        fn spawn(&self,_:convee::runtime::Task)->Result<(),convee::RuntimeError>{
+        fn spawn(&self, _: convee::runtime::Task) -> Result<(), convee::RuntimeError> {
             Err(convee::RuntimeError::Shutdown)
         }
-        fn sleep(&self,_:std::time::Duration)->convee::runtime::Task{
+        fn sleep(&self, _: std::time::Duration) -> convee::runtime::Task {
             Box::pin(std::future::pending())
         }
     }
-    let c=Counts::default();
-    let owner=wasm(c.clone()).persistent(Policy::default().idle_timeout(std::time::Duration::from_secs(1)));
-    let err=owner.ready_with(&Context::new(()).with_runtime(Broken)).await.unwrap_err();
-    assert_eq!(err.code,"WASM_CONFIG");
-    assert_eq!(c.disposals.load(SeqCst),1);
-    assert_eq!(owner.ready().await.unwrap_err().code,"WASM_CLOSED");
+    let c = Counts::default();
+    let owner = wasm(c.clone())
+        .persistent(Policy::default().idle_timeout(std::time::Duration::from_secs(1)));
+    let err = owner
+        .ready_with(&Context::new(()).with_runtime(Broken))
+        .await
+        .unwrap_err();
+    assert_eq!(err.code, "WASM_CONFIG");
+    assert_eq!(c.disposals.load(SeqCst), 1);
+    assert_eq!(owner.ready().await.unwrap_err().code, "WASM_CLOSED");
 }
 
 #[test]
-fn preparation_callback_cannot_wait_on_its_own_loader_or_owner(){
-    type Owner=convee::wasm::Persistent<Counts>;
-    let handle=Arc::new(std::sync::OnceLock::<std::sync::Weak<Owner>>::new());
-    let observe=handle.clone();
-    let load=Counts{during_load:Some(Arc::new(move||{
-        let o=observe.get().unwrap().upgrade().unwrap();
-        assert_eq!(o.close().now_or_never().unwrap().unwrap_err().code,"WASM_REENTRANT");
-        assert_eq!(o.dispose().now_or_never().unwrap().unwrap_err().code,"WASM_REENTRANT");
-        assert_eq!(o.preload().now_or_never().unwrap().unwrap_err().code,"WASM_REENTRANT");
-    })),..Counts::default()};
-    let module=wasm(load);
-    let owner=Arc::new(module.persistent(Policy::default()));
+fn preparation_callback_cannot_wait_on_its_own_loader_or_owner() {
+    type Owner = convee::wasm::Persistent<Counts>;
+    let handle = Arc::new(std::sync::OnceLock::<std::sync::Weak<Owner>>::new());
+    let observe = handle.clone();
+    let load = Counts {
+        during_load: Some(Arc::new(move || {
+            let o = observe.get().unwrap().upgrade().unwrap();
+            assert_eq!(
+                o.close().now_or_never().unwrap().unwrap_err().code,
+                "WASM_REENTRANT"
+            );
+            assert_eq!(
+                o.dispose().now_or_never().unwrap().unwrap_err().code,
+                "WASM_REENTRANT"
+            );
+            assert_eq!(
+                o.preload().now_or_never().unwrap().unwrap_err().code,
+                "WASM_REENTRANT"
+            );
+        })),
+        ..Counts::default()
+    };
+    let module = wasm(load);
+    let owner = Arc::new(module.persistent(Policy::default()));
     handle.set(Arc::downgrade(&owner)).unwrap();
     owner.ready().now_or_never().unwrap().unwrap();
 }
 
 #[tokio::test]
-async fn overlapping_preloads_share_both_success_and_error_and_can_retry(){
+async fn overlapping_preloads_share_both_success_and_error_and_can_retry() {
     use std::sync::Barrier;
-    for fail in [false,true]{
-        let barrier=Arc::new(Barrier::new(2));
-        let b=barrier.clone();
-        let once=AtomicBool::new(true);
-        let c=Counts{during_load:Some(Arc::new(move||{
-            if once.swap(false,SeqCst){b.wait();b.wait();}
-        })),..Counts::default()};
-        c.fail_load.store(fail,SeqCst);
-        let module=wasm(c.clone());
-        let first=module.clone();
-        let handle=std::thread::spawn(move||first.preload().now_or_never().unwrap());
+    for fail in [false, true] {
+        let barrier = Arc::new(Barrier::new(2));
+        let b = barrier.clone();
+        let once = AtomicBool::new(true);
+        let c = Counts {
+            during_load: Some(Arc::new(move || {
+                if once.swap(false, SeqCst) {
+                    b.wait();
+                    b.wait();
+                }
+            })),
+            ..Counts::default()
+        };
+        c.fail_load.store(fail, SeqCst);
+        let module = wasm(c.clone());
+        let first = module.clone();
+        let handle = std::thread::spawn(move || first.preload().now_or_never().unwrap());
         barrier.wait();
-        let mut second=Box::pin(module.preload());
+        let mut second = Box::pin(module.preload());
         assert!(futures::poll!(&mut second).is_pending());
         barrier.wait();
-        let result=handle.join().unwrap();
-        assert_eq!(result.is_err(),fail);
-        assert_eq!(second.await,result);
-        assert_eq!(c.loads.load(SeqCst),1);
+        let result = handle.join().unwrap();
+        assert_eq!(result.is_err(), fail);
+        assert_eq!(second.await, result);
+        assert_eq!(c.loads.load(SeqCst), 1);
         module.preload().await.unwrap();
-        assert_eq!(c.loads.load(SeqCst),if fail{2}else{1});
+        assert_eq!(c.loads.load(SeqCst), if fail { 2 } else { 1 });
     }
 }
 
 #[tokio::test]
-async fn a_failed_last_replacement_exhausts_the_budget(){
-    let c=Counts::default();
-    let owner=wasm(c.clone()).max_restarts(1).persistent(Policy::default());
-    let run=owner.step("increment",add);
-    assert_eq!(run(255).await.unwrap_err().domain().unwrap().code(),"WASM_TRAP");
-    c.fail_start.store(true,SeqCst);
-    let err=run(1).await.unwrap_err();
-    let WasmError::Fault(failure)=err.domain().unwrap() else {panic!()};
-    assert_eq!(failure.code,"WASM_UNAVAILABLE");
-    assert_eq!(failure.causes[0].code,"WASM_STARTUP");
-    assert_eq!(run(2).await.unwrap_err().domain().unwrap().code(),"WASM_UNAVAILABLE");
-    assert_eq!(c.starts.load(SeqCst),2);
+async fn a_failed_last_replacement_exhausts_the_budget() {
+    let c = Counts::default();
+    let owner = wasm(c.clone())
+        .max_restarts(1)
+        .persistent(Policy::default());
+    let run = owner.step("increment", add);
+    assert_eq!(
+        run(255).await.unwrap_err().domain().unwrap().code(),
+        "WASM_TRAP"
+    );
+    c.fail_start.store(true, SeqCst);
+    let err = run(1).await.unwrap_err();
+    let WasmError::Fault(failure) = err.domain().unwrap() else {
+        panic!()
+    };
+    assert_eq!(failure.code, "WASM_UNAVAILABLE");
+    assert_eq!(failure.causes[0].code, "WASM_STARTUP");
+    assert_eq!(
+        run(2).await.unwrap_err().domain().unwrap().code(),
+        "WASM_UNAVAILABLE"
+    );
+    assert_eq!(c.starts.load(SeqCst), 2);
     owner.close().await.unwrap();
 }
 
 #[tokio::test]
-async fn a_failed_call_budget_retires_before_entering_the_guest(){
-    let c=Counts::default();
-    let owner=wasm(c.clone()).persistent(Policy::default());
-    let inc=owner.step("inc",add);
-    assert_eq!(inc(4).await.unwrap(),4);
-    c.fail_begin.store(true,SeqCst);
+async fn a_failed_call_budget_retires_before_entering_the_guest() {
+    let c = Counts::default();
+    let owner = wasm(c.clone()).persistent(Policy::default());
+    let inc = owner.step("inc", add);
+    assert_eq!(inc(4).await.unwrap(), 4);
+    c.fail_begin.store(true, SeqCst);
     // Readiness only establishes a session. It must never spend a call's budget.
     owner.ready().await.unwrap();
-    assert_eq!(inc(3).await.unwrap_err().domain().unwrap().code(),"WASM_BUDGET");
-    assert_eq!(c.disposals.load(SeqCst),1);
-    assert_eq!(inc(3).await.unwrap(),3);
+    assert_eq!(
+        inc(3).await.unwrap_err().domain().unwrap().code(),
+        "WASM_BUDGET"
+    );
+    assert_eq!(c.disposals.load(SeqCst), 1);
+    assert_eq!(inc(3).await.unwrap(), 3);
     owner.dispose().await.unwrap();
-    assert_eq!(c.disposals.load(SeqCst),2);
+    assert_eq!(c.disposals.load(SeqCst), 2);
 }
 
 #[test]
-fn a_custom_session_needs_no_metering_adapter(){
+fn a_custom_session_needs_no_metering_adapter() {
     struct Host;
-    impl Session for Host{
-        fn dispose(self)->Result<(),Fault>{Ok(())}
+    impl Session for Host {
+        fn dispose(self) -> Result<(), Fault> {
+            Ok(())
+        }
     }
-    let mut host=Host;
+    let mut host = Host;
     host.begin_call().unwrap();
     host.dispose().unwrap();
 }
 
-
 #[tokio::test]
-async fn failed_startup_rollback_prevents_every_future_generation(){
-    let c=Counts::default();
-    for after_trap in [false,true]{
-        let owner=wasm(c.clone()).persistent(Policy::default().reopen_on_use(true));
-        let run=owner.step("increment",add);
+async fn failed_startup_rollback_prevents_every_future_generation() {
+    let c = Counts::default();
+    for after_trap in [false, true] {
+        let owner = wasm(c.clone()).persistent(Policy::default().reopen_on_use(true));
+        let run = owner.step("increment", add);
         if after_trap {
-            assert_eq!(run(255).await.unwrap_err().domain().unwrap().code(),"WASM_TRAP");
+            assert_eq!(
+                run(255).await.unwrap_err().domain().unwrap().code(),
+                "WASM_TRAP"
+            );
         }
-        c.fail_cleanup.store(true,SeqCst);
-        let err=run(1).await.unwrap_err();
-        let WasmError::Fault(failure)=err.domain().unwrap() else {panic!()};
-        assert_eq!(failure.code,"WASM_CLEANUP");
-        assert_eq!(failure.causes[0].code,"START");
-        assert_eq!(failure.causes[1].code,"ROLLBACK");
-        assert_eq!(owner.close().await.unwrap_err().code,"WASM_CLEANUP");
-        assert_eq!(owner.status().phase,convee::ownership::Phase::Closed);
-        assert_eq!(owner.ready().await.unwrap_err().code,"WASM_CLEANUP");
+        c.fail_cleanup.store(true, SeqCst);
+        let err = run(1).await.unwrap_err();
+        let WasmError::Fault(failure) = err.domain().unwrap() else {
+            panic!()
+        };
+        assert_eq!(failure.code, "WASM_CLEANUP");
+        assert_eq!(failure.causes[0].code, "START");
+        assert_eq!(failure.causes[1].code, "ROLLBACK");
+        assert_eq!(owner.close().await.unwrap_err().code, "WASM_CLEANUP");
+        assert_eq!(owner.status().phase, convee::ownership::Phase::Closed);
+        assert_eq!(owner.ready().await.unwrap_err().code, "WASM_CLEANUP");
     }
-    assert_eq!(c.starts.load(SeqCst),3);
+    assert_eq!(c.starts.load(SeqCst), 3);
 }

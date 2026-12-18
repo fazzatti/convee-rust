@@ -41,7 +41,7 @@ pub trait Chain: Data {
     type Error: Domain;
     type Mode: Mode;
     fn children(&self, ids: &mut Vec<(Arc<str>, String)>);
-    fn supervises(&self)->bool;
+    fn supervises(&self) -> bool;
 }
 
 #[doc(hidden)]
@@ -58,7 +58,9 @@ impl<D: Unit> Chain for First<D> {
     type Output = D::Output;
     type Error = D::Error;
     type Mode = D::Mode;
-    fn supervises(&self)->bool{self.0.supervises()}
+    fn supervises(&self) -> bool {
+        self.0.supervises()
+    }
     fn children(&self, ids: &mut Vec<(Arc<str>, String)>) {
         ids.push((self.0.id(), self.0.identity()));
     }
@@ -82,7 +84,9 @@ where
     type Output = B::Output;
     type Error = Either<A::Error, B::Error>;
     type Mode = <A::Mode as Merge<B::Mode>>::Output;
-    fn supervises(&self)->bool{self.0.supervises()||self.1.supervises()}
+    fn supervises(&self) -> bool {
+        self.0.supervises() || self.1.supervises()
+    }
     fn children(&self, ids: &mut Vec<(Arc<str>, String)>) {
         self.0.children(ids);
         ids.push((self.1.id(), self.1.identity()));
@@ -101,11 +105,15 @@ where
         let first = self.0.sequence(ctx.clone(), input);
         let next = self.1.clone();
         crate::core::advance(
-            async move {first.await.map_err(|e|e.map(Either::Left))},
-            move |value|async move{
-                next.plan().execute(ctx,value).await.map_err(|e|e.map(Either::Right))
-            }
-        ).boxed()
+            async move { first.await.map_err(|e| e.map(Either::Left)) },
+            move |value| async move {
+                next.plan()
+                    .execute(ctx, value)
+                    .await
+                    .map_err(|e| e.map(Either::Right))
+            },
+        )
+        .boxed()
     }
 }
 
@@ -113,20 +121,24 @@ where
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DuplicateId(pub Arc<str>);
 
-impl std::fmt::Display for DuplicateId{
-    fn fmt(&self,f:&mut std::fmt::Formatter<'_>)->std::fmt::Result{
-        write!(f,"ambiguous pipeline identifier '{}'",self.0)
+impl std::fmt::Display for DuplicateId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "ambiguous pipeline identifier '{}'", self.0)
     }
 }
-impl std::error::Error for DuplicateId{}
+impl std::error::Error for DuplicateId {}
 
 mod selection;
 pub use selection::*;
 
 impl<C: Chain> Pipe<C> {
     #[doc(hidden)]
-    pub fn from_chain(name:&'static str, chain:C)->Self{
-        Self{chain,id:name.into(),identity:crate::context::unique()}
+    pub fn from_chain(name: &'static str, chain: C) -> Self {
+        Self {
+            chain,
+            id: name.into(),
+            identity: crate::context::unique(),
+        }
     }
     fn validate(&self) -> Result<(), DuplicateId> {
         let mut ids = vec![];
@@ -153,7 +165,9 @@ impl<C: Chain> Unit for Pipe<C> {
     type Gates = ::std::convert::Infallible;
     type Error = C::Error;
     type Mode = C::Mode;
-    fn supervises(&self)->bool{self.chain.supervises()}
+    fn supervises(&self) -> bool {
+        self.chain.supervises()
+    }
     fn id(&self) -> Arc<str> {
         self.id.clone()
     }
@@ -162,12 +176,12 @@ impl<C: Chain> Unit for Pipe<C> {
     }
 }
 
-impl<C: Chain> crate::step::Base for Pipe<C>{}
+impl<C: Chain> crate::step::Base for Pipe<C> {}
 impl<C: Execute<S>, S: State> Process<S> for Pipe<C> {
     fn plan(&self) -> Plan<Self::Input, Self::Output, Self::Error, S> {
         let chain = self.chain.clone();
         let mut p = Plan::new(self.id(), move |i, c| chain.sequence(c, i));
-        p.supervised=self.supervises();
+        p.supervised = self.supervises();
         p.invalid = self.validate().err().map(|e| e.0);
         p
     }

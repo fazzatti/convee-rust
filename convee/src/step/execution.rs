@@ -1,23 +1,23 @@
 //! One driver for synchronous, asynchronous, nested and recovered invocations.
 use super::{Data, State};
-use crate::{Either,plugin::Gates};
 use crate::{Cause, Context, ConveeError, Diagnostic, Domain, Outcome, Phase};
+use crate::{Either, plugin::Gates};
 use futures::{FutureExt, future::BoxFuture};
 use std::{panic::AssertUnwindSafe, sync::Arc};
 
 pub(crate) type Hook<I, O, S> = Box<dyn FnOnce(I, Context<S>) -> BoxFuture<'static, O> + Send>;
-pub(crate) type Transform<T,S,G> = (Arc<str>,Hook<T,Result<T,G>,S>);
+pub(crate) type Transform<T, S, G> = (Arc<str>, Hook<T, Result<T, G>, S>);
 pub(crate) type Finalizer<S> = (Arc<str>, Hook<(), Result<(), Diagnostic>, S>);
-type Release<S>=Hook<(),Result<(),Diagnostic>,S>;
-type Admission<S>=Box<dyn FnOnce(&Context<S>)+Send>;
-type RecoveryHook<I,O,E,N,S>=Hook<(ConveeError<E>, Arc<I>), Outcome<O, N>, S>;
+type Release<S> = Hook<(), Result<(), Diagnostic>, S>;
+type Admission<S> = Box<dyn FnOnce(&Context<S>) + Send>;
+type RecoveryHook<I, O, E, N, S> = Hook<(ConveeError<E>, Arc<I>), Outcome<O, N>, S>;
 type Body<I, O, E, S> = Hook<I, Outcome<O, E>, S>;
 
 /// A single invocation's private lifecycle. The runtime consumes the plan exactly once.
 #[doc(hidden)]
-pub struct Plan<I,O,E,S,G=std::convert::Infallible>{
-    pub(crate) inputs: Vec<Transform<I,S,G>>,
-    pub(crate) outputs: Vec<Transform<O,S,G>>,
+pub struct Plan<I, O, E, S, G = std::convert::Infallible> {
+    pub(crate) inputs: Vec<Transform<I, S, G>>,
+    pub(crate) outputs: Vec<Transform<O, S, G>>,
     pub(crate) finally: Vec<Finalizer<S>>,
     enter: Option<Admission<S>>,
     release: Option<Release<S>>,
@@ -72,7 +72,7 @@ impl<I: Data, O: Data, E: Domain, S: State> Plan<I, O, E, S> {
                     let task = async { f(v, ctx.clone()).await };
                     let result = guarded(&ctx, task).await.map_err(ConveeError::fault)?;
                     if let Err(e) = &result {
-                        ctx.record_error(crate::error::bounded(format_args!("{}",e)));
+                        ctx.record_error(crate::error::bounded(format_args!("{}", e)));
                     }
                     result
                 }
@@ -80,24 +80,34 @@ impl<I: Data, O: Data, E: Domain, S: State> Plan<I, O, E, S> {
             }),
         }
     }
-
 }
 
-fn widen<T:Data,S:State,H:Domain,G:Gates>(hooks:Vec<Transform<T,S,G>>)->Vec<Transform<T,S,Either<H,G>>>{
-    hooks.into_iter().map(|(id,hook)|{
-        let widened:Hook<T,Result<T,Either<H,G>>,S>=Box::new(move |v,c|async move {
-            hook(v,c).await.map_err(Either::Right)
-        }.boxed());
-        (id,widened)
-    }).collect()
+fn widen<T: Data, S: State, H: Domain, G: Gates>(
+    hooks: Vec<Transform<T, S, G>>,
+) -> Vec<Transform<T, S, Either<H, G>>> {
+    hooks
+        .into_iter()
+        .map(|(id, hook)| {
+            let widened: Hook<T, Result<T, Either<H, G>>, S> = Box::new(move |v, c| {
+                async move { hook(v, c).await.map_err(Either::Right) }.boxed()
+            });
+            (id, widened)
+        })
+        .collect()
 }
 
-impl<I:Data,O:Data,E:Domain,S:State,G:Gates> Plan<I,O,E,S,G>{
-    pub(crate) fn widen<H:Domain>(self)->Plan<I,O,E,S,Either<H,G>>{
+impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
+    pub(crate) fn widen<H: Domain>(self) -> Plan<I, O, E, S, Either<H, G>> {
         Plan {
-            inputs:widen(self.inputs),outputs:widen(self.outputs),
-            finally:self.finally,enter:self.enter,release:self.release,
-            supervised:self.supervised,invalid:self.invalid,body:self.body,id:self.id,
+            inputs: widen(self.inputs),
+            outputs: widen(self.outputs),
+            finally: self.finally,
+            enter: self.enter,
+            release: self.release,
+            supervised: self.supervised,
+            invalid: self.invalid,
+            body: self.body,
+            id: self.id,
         }
     }
 
@@ -106,8 +116,8 @@ impl<I:Data,O:Data,E:Domain,S:State,G:Gates> Plan<I,O,E,S,G>{
     pub fn recover<N: Domain>(
         self,
         id: Arc<str>,
-        hook: RecoveryHook<I,O,E,N,S>,
-    ) -> Plan<I,O,N,S,G> {
+        hook: RecoveryHook<I, O, E, N, S>,
+    ) -> Plan<I, O, N, S, G> {
         let Plan {
             enter,
             release,
@@ -142,25 +152,23 @@ impl<I:Data,O:Data,E:Domain,S:State,G:Gates> Plan<I,O,E,S,G>{
                     }
                     let error = result.err().expect("checked failure");
                     let frame = ctx.hook(&id, Phase::Error);
-        let _guard=frame.scope();
+                    let _guard = frame.scope();
                     // Recovery consumes the typed cause. If the hook unwinds,
                     // keep the existing cleanup evidence and child frames.
-                    let cleanup=error.cleanup.clone();
-                    let trace=error.trace.clone();
+                    let cleanup = error.cleanup.clone();
+                    let trace = error.trace.clone();
                     let call = async { hook((error, input), frame.clone()).await };
-                    let recovered = guarded(&frame, call)
-                        .await
-                        .unwrap_or_else(|d| {
-                            let mut failure=ConveeError::fault(d);
-                            failure.cleanup=cleanup;
-                            failure.trace.extend(trace);
-                            Err(failure)
-                        });
+                    let recovered = guarded(&frame, call).await.unwrap_or_else(|d| {
+                        let mut failure = ConveeError::fault(d);
+                        failure.cleanup = cleanup;
+                        failure.trace.extend(trace);
+                        Err(failure)
+                    });
                     if let Err(e) = &recovered {
                         if matches!(&e.cause,Some(Cause::Runtime(d)) if d.frame==frame.frame) {
                             ctx.fail_recovery();
                         }
-                        ctx.record_error(crate::error::bounded(format_args!("{}",e)));
+                        ctx.record_error(crate::error::bounded(format_args!("{}", e)));
                     }
                     frame.finish();
                     recovered
@@ -170,29 +178,49 @@ impl<I:Data,O:Data,E:Domain,S:State,G:Gates> Plan<I,O,E,S,G>{
         }
     }
 
-    pub fn add_input<F:Future<Output=I>+Send+'static>(
-        &mut self,id:Arc<str>,hook:impl FnOnce(I,Context<S>)->F+Send+'static,
-    ){
-        self.inputs.push((id,Box::new(move|v,c|async move{Ok(hook(v,c).await)}.boxed())));
+    pub fn add_input<F: Future<Output = I> + Send + 'static>(
+        &mut self,
+        id: Arc<str>,
+        hook: impl FnOnce(I, Context<S>) -> F + Send + 'static,
+    ) {
+        self.inputs.push((
+            id,
+            Box::new(move |v, c| async move { Ok(hook(v, c).await) }.boxed()),
+        ));
     }
 
-    pub fn add_output<F:Future<Output=O>+Send+'static>(
-        &mut self,id:Arc<str>,hook:impl FnOnce(O,Context<S>)->F+Send+'static,
-    ){
-        self.outputs.push((id,Box::new(move|v,c|async move{Ok(hook(v,c).await)}.boxed())));
+    pub fn add_output<F: Future<Output = O> + Send + 'static>(
+        &mut self,
+        id: Arc<str>,
+        hook: impl FnOnce(O, Context<S>) -> F + Send + 'static,
+    ) {
+        self.outputs.push((
+            id,
+            Box::new(move |v, c| async move { Ok(hook(v, c).await) }.boxed()),
+        ));
     }
-    pub fn try_input<H:Domain,F:Future<Output=Result<I,H>>+Send+'static>(
-        self,id:Arc<str>,hook:impl FnOnce(I,Context<S>)->F+Send+'static,
-    )->Plan<I,O,E,S,Either<H,G>>{
-        let mut p=self.widen();
-        p.inputs.push((id,Box::new(move |v,c|async move{hook(v,c).await.map_err(Either::Left)}.boxed())));
+    pub fn try_input<H: Domain, F: Future<Output = Result<I, H>> + Send + 'static>(
+        self,
+        id: Arc<str>,
+        hook: impl FnOnce(I, Context<S>) -> F + Send + 'static,
+    ) -> Plan<I, O, E, S, Either<H, G>> {
+        let mut p = self.widen();
+        p.inputs.push((
+            id,
+            Box::new(move |v, c| async move { hook(v, c).await.map_err(Either::Left) }.boxed()),
+        ));
         p
     }
-    pub fn try_output<H:Domain,F:Future<Output=Result<O,H>>+Send+'static>(
-        self,id:Arc<str>,hook:impl FnOnce(O,Context<S>)->F+Send+'static,
-    )->Plan<I,O,E,S,Either<H,G>>{
-        let mut p=self.widen();
-        p.outputs.push((id,Box::new(move |v,c|async move{hook(v,c).await.map_err(Either::Left)}.boxed())));
+    pub fn try_output<H: Domain, F: Future<Output = Result<O, H>> + Send + 'static>(
+        self,
+        id: Arc<str>,
+        hook: impl FnOnce(O, Context<S>) -> F + Send + 'static,
+    ) -> Plan<I, O, E, S, Either<H, G>> {
+        let mut p = self.widen();
+        p.outputs.push((
+            id,
+            Box::new(move |v, c| async move { hook(v, c).await.map_err(Either::Left) }.boxed()),
+        ));
         p
     }
 
@@ -204,10 +232,9 @@ impl<I:Data,O:Data,E:Domain,S:State,G:Gates> Plan<I,O,E,S,G>{
         self.finally
             .push((id, Box::new(move |(), c| hook(c).boxed())));
     }
-
 }
 
-impl<I:Data,O:Data,E:Domain,S:State> Plan<I,O,E,S>{
+impl<I: Data, O: Data, E: Domain, S: State> Plan<I, O, E, S> {
     pub(crate) fn leased<R: crate::ownership::Resource, F>(
         id: impl Into<Arc<str>>,
         pool: Arc<crate::ownership::Pool<R>>,
@@ -236,40 +263,45 @@ impl<I:Data,O:Data,E:Domain,S:State> Plan<I,O,E,S>{
         p.enter = Some(Box::new(move |ctx| {
             *lock(&entry) = Some(pool.enter(ctx.runtime().ok()))
         }));
-        p.release = Some(
-            Box::new(move |(), ctx| {
-                async move {
-                    if let Some(Ok(ticket)) = lock(&exit).take() {
-                        ticket
-                            .finish()
-                            .map_err(|e| Diagnostic::new("RT_RELEASE", e, ctx.frame))?;
-                    }
-                    Ok(())
+        p.release = Some(Box::new(move |(), ctx| {
+            async move {
+                if let Some(Ok(ticket)) = lock(&exit).take() {
+                    ticket
+                        .finish()
+                        .map_err(|e| Diagnostic::new("RT_RELEASE", e, ctx.frame))?;
                 }
-                .boxed()
-            }),
-        );
+                Ok(())
+            }
+            .boxed()
+        }));
         p
     }
-
 }
 
-impl<I:Data,O:Data,E:Domain,S:State,G:Gates> Plan<I,O,E,S,G>{
+impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
     /// Request an independent task to drain this entire lifecycle on caller cancellation.
     pub fn supervised(mut self) -> Self {
         self.supervised = true;
         self
     }
 
-    pub fn execute(self, parent: Context<S>, input: I) -> BoxFuture<'static, Outcome<O,G::Combined<E>>> {
-        if crate::core::needs_task(self.supervised,parent.supervised) {
+    pub fn execute(
+        self,
+        parent: Context<S>,
+        input: I,
+    ) -> BoxFuture<'static, Outcome<O, G::Combined<E>>> {
+        if crate::core::needs_task(self.supervised, parent.supervised) {
             return crate::runtime::supervise(parent, move |ctx| self.execute_inner(ctx, input))
                 .boxed();
         }
         self.execute_inner(parent, input)
     }
 
-    fn execute_inner(self, parent: Context<S>, input: I) -> BoxFuture<'static, Outcome<O,G::Combined<E>>> {
+    fn execute_inner(
+        self,
+        parent: Context<S>,
+        input: I,
+    ) -> BoxFuture<'static, Outcome<O, G::Combined<E>>> {
         async move {
             let ctx = parent.enter(self.id);
             if let Some(id) = self.invalid {
@@ -279,15 +311,22 @@ impl<I:Data,O:Data,E:Domain,S:State,G:Gates> Plan<I,O,E,S,G>{
                     ctx.frame,
                 )));
             }
-            let _scope=ctx.scope();
+            let _scope = ctx.scope();
             let lifecycle = async {
-                if let Some(enter)=self.enter{enter(&ctx)}
-                let view=&ctx;
+                if let Some(enter) = self.enter {
+                    enter(&ctx)
+                }
+                let view = &ctx;
                 crate::core::run_gates(
-                    transform::<_,_,E,_>(view,Phase::Input,input,self.inputs),
-                    |input|async move{(self.body)(input,view.clone()).await.map_err(|e|e.map(|v|G::combine(Ok(v))))},
-                    |output|transform::<_,_,E,_>(view,Phase::Output,output,self.outputs)
-                ).await
+                    transform::<_, _, E, _>(view, Phase::Input, input, self.inputs),
+                    |input| async move {
+                        (self.body)(input, view.clone())
+                            .await
+                            .map_err(|e| e.map(|v| G::combine(Ok(v))))
+                    },
+                    |output| transform::<_, _, E, _>(view, Phase::Output, output, self.outputs),
+                )
+                .await
             };
             let mut result = guarded(&ctx, lifecycle)
                 .await
@@ -299,32 +338,39 @@ impl<I:Data,O:Data,E:Domain,S:State,G:Gates> Plan<I,O,E,S,G>{
                 {
                     e.trace.push(ctx.frame.clone());
                 }
-                ctx.record_error(crate::error::bounded(format_args!("{}",e)));
+                ctx.record_error(crate::error::bounded(format_args!("{}", e)));
             }
             let mut failures = vec![];
-            let view=&ctx;
-            crate::core::finalize(self.finally, |(id,hook)|async move{
-                let frame=view.hook(&id,Phase::Finally);
-                let _guard=frame.scope();
-                let task=async{hook((),frame.clone()).await};
-                let result=guarded(&frame,task).await.and_then(|r|r);
-                frame.finish();
-                result
-            },|error|failures.push(error)).await;
-            if let Some(release)=self.release{
-                let mut end=ctx.clone();
-                end.frame.phase=Phase::Finally;
-                let task=async{release((),end.clone()).await};
-                if let Err(error)=guarded(&end,task).await.and_then(|r|r){failures.push(error)}
+            let view = &ctx;
+            crate::core::finalize(
+                self.finally,
+                |(id, hook)| async move {
+                    let frame = view.hook(&id, Phase::Finally);
+                    let _guard = frame.scope();
+                    let task = async { hook((), frame.clone()).await };
+                    let result = guarded(&frame, task).await.and_then(|r| r);
+                    frame.finish();
+                    result
+                },
+                |error| failures.push(error),
+            )
+            .await;
+            if let Some(release) = self.release {
+                let mut end = ctx.clone();
+                end.frame.phase = Phase::Finally;
+                let task = async { release((), end.clone()).await };
+                if let Err(error) = guarded(&end, task).await.and_then(|r| r) {
+                    failures.push(error)
+                }
             }
-            let result=crate::core::completed(result,failures,|earlier,failures|{
+            let result = crate::core::completed(result, failures, |earlier, failures| {
                 let mut error = earlier.unwrap_or_else(|| ConveeError {
                     cause: None,
                     trace: vec![ctx.frame.clone()],
                     cleanup: vec![],
                 });
                 error.cleanup.extend(failures);
-                ctx.record_error(crate::error::bounded(format_args!("{}",error)));
+                ctx.record_error(crate::error::bounded(format_args!("{}", error)));
                 error
             });
             ctx.finish();
@@ -334,12 +380,12 @@ impl<I:Data,O:Data,E:Domain,S:State,G:Gates> Plan<I,O,E,S,G>{
     }
 }
 
-async fn transform<T: Data,S: State,E: Domain,G:Gates>(
+async fn transform<T: Data, S: State, E: Domain, G: Gates>(
     ctx: &Context<S>,
     phase: Phase,
     mut value: T,
-    hooks:Vec<Transform<T,S,G>>,
-)->Outcome<T,G::Combined<E>> {
+    hooks: Vec<Transform<T, S, G>>,
+) -> Outcome<T, G::Combined<E>> {
     let record = |v: &T| match phase {
         Phase::Input => ctx.input(Arc::new(v.clone())),
         _ => ctx.output(Arc::new(v.clone())),
@@ -347,13 +393,16 @@ async fn transform<T: Data,S: State,E: Domain,G:Gates>(
     record(&value);
     for (id, hook) in hooks {
         let frame = ctx.hook(&id, phase);
-        let _guard=frame.scope();
+        let _guard = frame.scope();
         let call = async { hook(value, frame.clone()).await };
-        let result=guarded(&frame,call).await.map_err(ConveeError::fault).and_then(|r|{
-            r.map_err(|e|ConveeError::application(G::combine(Err(e)),frame.frame.clone()))
-        });
+        let result = guarded(&frame, call)
+            .await
+            .map_err(ConveeError::fault)
+            .and_then(|r| {
+                r.map_err(|e| ConveeError::application(G::combine(Err(e)), frame.frame.clone()))
+            });
         frame.finish();
-        value=result?;
+        value = result?;
         record(&value);
     }
     Ok(value)

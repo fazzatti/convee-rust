@@ -1,16 +1,16 @@
 #![doc = include_str!("README.md")]
 
 mod store;
-pub use store::Store;
 use crate::{Frame, Phase, Step, Unit};
 use std::{
     any::Any,
     collections::BTreeMap,
     sync::{
         Arc, Mutex, MutexGuard,
-        atomic::{AtomicBool,AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
 };
+pub use store::Store;
 
 static SERIAL: AtomicU64 = AtomicU64::new(1);
 pub(crate) fn unique() -> u64 {
@@ -48,13 +48,15 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
-    fn retain(&mut self,policy:Capture){
-        let (input,output)=crate::core::retain(policy as u8);
-        if !input{
-            self.input=None;
-            self.error=None;
+    fn retain(&mut self, policy: Capture) {
+        let (input, output) = crate::core::retain(policy as u8);
+        if !input {
+            self.input = None;
+            self.error = None;
         }
-        if !output{self.output=None}
+        if !output {
+            self.output = None
+        }
     }
 
     /// Return the captured input when present and of type T.
@@ -73,8 +75,8 @@ struct History {
     steps: BTreeMap<Arc<str>, Snapshot>,
     plugins: BTreeMap<Arc<str>, Snapshot>,
     last: Option<Snapshot>,
-    step_stores:BTreeMap<Arc<str>,Store>,
-    plugin_stores:BTreeMap<Arc<str>,Store>,
+    step_stores: BTreeMap<Arc<str>, Store>,
+    plugin_stores: BTreeMap<Arc<str>, Store>,
 }
 
 struct Root<S> {
@@ -93,8 +95,8 @@ pub struct Context<S = ()> {
     root: Arc<Root<S>>,
     pub(crate) frame: Frame,
     live: Arc<Mutex<Snapshot>>,
-    active:Arc<AtomicBool>,
-    scoped:Store,
+    active: Arc<AtomicBool>,
+    scoped: Store,
     pub(crate) cancel: crate::runtime::Cancellation,
     pub(crate) supervised: bool,
     pub(crate) timeout: Option<std::time::Duration>,
@@ -110,8 +112,8 @@ impl<S> Clone for Context<S> {
             root: self.root.clone(),
             frame: self.frame.clone(),
             live: self.live.clone(),
-            active:self.active.clone(),
-            scoped:self.scoped.clone(),
+            active: self.active.clone(),
+            scoped: self.scoped.clone(),
             cancel: self.cancel.clone(),
             supervised: self.supervised,
             timeout: self.timeout,
@@ -131,7 +133,7 @@ impl<S> Context<S> {
         let id = unique();
         let frame = Frame {
             run_id: id,
-            invocation_id:id,
+            invocation_id: id,
             step: "root".into(),
             phase: Phase::Run,
             plugin: None,
@@ -144,8 +146,8 @@ impl<S> Context<S> {
                 root: id,
                 history: Mutex::default(),
             }),
-            active:Arc::new(AtomicBool::new(false)),
-            scoped:Store::default(),
+            active: Arc::new(AtomicBool::new(false)),
+            scoped: Store::default(),
             live: Arc::new(Mutex::new(Snapshot {
                 frame: frame.clone(),
                 recovery_failed: false,
@@ -163,11 +165,11 @@ impl<S> Context<S> {
 
     /// Create an isolated child run. State, history and capture are independent.
     /// Only the root ID, adapter and parent cancellation are linked.
-    pub fn fork<T>(&self,state:T,capture:Capture)->Context<T>{
-        let mut child=Context::with_capture(state,capture);
-        Arc::get_mut(&mut child.root).expect("new child").root=self.root_run_id();
-        child.cancel=self.cancel.child();
-        child.runtime=self.runtime.clone();
+    pub fn fork<T>(&self, state: T, capture: Capture) -> Context<T> {
+        let mut child = Context::with_capture(state, capture);
+        Arc::get_mut(&mut child.root).expect("new child").root = self.root_run_id();
+        child.cancel = self.cancel.child();
+        child.runtime = self.runtime.clone();
         child
     }
 
@@ -192,40 +194,50 @@ impl<S> Context<S> {
     }
 
     /// Per-step state, shared across invocations of this ID in this run.
-    pub fn step_state(&self,id:impl Into<Arc<str>>)->Store{
-        let id=id.into();
-        lock(&self.root.history).step_stores.entry(id).or_default().clone()
+    pub fn step_state(&self, id: impl Into<Arc<str>>) -> Store {
+        let id = id.into();
+        lock(&self.root.history)
+            .step_stores
+            .entry(id)
+            .or_default()
+            .clone()
     }
 
     /// Per-plugin state, shared across steps with this registration ID.
-    pub fn plugin_state(&self,id:impl Into<Arc<str>>)->Store{
-        let id=id.into();
-        lock(&self.root.history).plugin_stores.entry(id).or_default().clone()
+    pub fn plugin_state(&self, id: impl Into<Arc<str>>) -> Store {
+        let id = id.into();
+        lock(&self.root.history)
+            .plugin_stores
+            .entry(id)
+            .or_default()
+            .clone()
     }
 
     /// State for the current plugin or, in a body, the current step.
-    pub fn local(&self)->Store{
-        match &self.frame.plugin{
-            Some(id)=>self.plugin_state(id.clone()),
-            None=>self.step_state(self.frame.step.clone()),
+    pub fn local(&self) -> Store {
+        match &self.frame.plugin {
+            Some(id) => self.plugin_state(id.clone()),
+            None => self.step_state(self.frame.step.clone()),
         }
     }
 
     /// One private store for this invocation's input, body, recovery, output and
     /// cleanup. Concurrent calls never share it. It is cleared on scope exit.
-    pub fn invocation(&self)->&Store{&self.scoped}
+    pub fn invocation(&self) -> &Store {
+        &self.scoped
+    }
 
     /// Live frame of an executing body or hook. Returns None for a root view
     /// or after this callback or invocation has completed.
-    pub fn try_current(&self)->Option<Snapshot>{
-        self.active.load(Ordering::Acquire).then(||self.current())
+    pub fn try_current(&self) -> Option<Snapshot> {
+        self.active.load(Ordering::Acquire).then(|| self.current())
     }
 
     /// Current metadata. Outside execution, data obeys the run capture policy.
     pub fn current(&self) -> Snapshot {
         let mut snap = lock(&self.live).clone();
         snap.frame = self.frame.clone();
-        if !self.active.load(Ordering::Acquire){
+        if !self.active.load(Ordering::Acquire) {
             snap.retain(self.capture());
         }
         snap
@@ -319,8 +331,8 @@ impl<S> Context<S> {
             plugin: None,
         };
         Self {
-            active:Arc::new(AtomicBool::new(true)),
-            scoped:Store::default(),
+            active: Arc::new(AtomicBool::new(true)),
+            scoped: Store::default(),
             live: Arc::new(Mutex::new(Snapshot {
                 recovery_failed: false,
                 input: None,
@@ -335,7 +347,7 @@ impl<S> Context<S> {
 
     pub(crate) fn hook(&self, id: &Arc<str>, phase: Phase) -> Self {
         let mut ctx = self.clone();
-        ctx.active=Arc::new(AtomicBool::new(true));
+        ctx.active = Arc::new(AtomicBool::new(true));
         ctx.frame.phase = phase;
         ctx.frame.plugin = Some(id.clone());
         ctx
@@ -357,45 +369,54 @@ impl<S> Context<S> {
     }
 
     pub(crate) fn input(&self, v: Value) {
-        let old=lock(&self.live).input.replace(v);
+        let old = lock(&self.live).input.replace(v);
         drop(old);
     }
     pub(crate) fn output(&self, v: Value) {
-        let old=lock(&self.live).output.replace(v);
+        let old = lock(&self.live).output.replace(v);
         drop(old);
     }
     pub(crate) fn record_error(&self, e: String) {
         lock(&self.live).error = Some(e);
     }
 
-    pub(crate) fn scope(&self)->Scope<'_,S>{Scope(self)}
+    pub(crate) fn scope(&self) -> Scope<'_, S> {
+        Scope(self)
+    }
 
     pub(crate) fn finish(&self) {
-        let mut snap=self.current();
+        let mut snap = self.current();
         snap.retain(self.capture());
-        let mut h=lock(&self.root.history);
-        let (old,last)=if let Some(id)=&self.frame.plugin{
-            (h.plugins.insert(id.clone(),snap),None)
-        }else{
-            let last=h.last.replace(snap.clone());
-            (h.steps.insert(self.frame.step.clone(),snap),last)
+        let mut h = lock(&self.root.history);
+        let (old, last) = if let Some(id) = &self.frame.plugin {
+            (h.plugins.insert(id.clone(), snap), None)
+        } else {
+            let last = h.last.replace(snap.clone());
+            (h.steps.insert(self.frame.step.clone(), snap), last)
         };
         drop(h);
-        drop((old,last));
+        drop((old, last));
     }
 }
 
 /// Even when an unsupervised future is abandoned, a leaked context clone
 /// cannot keep its invocation's live values available against capture policy.
-pub(crate) struct Scope<'a,S>(&'a Context<S>);
-impl<S> Drop for Scope<'_,S>{
-    fn drop(&mut self){
-        let ctx=self.0;
-        ctx.active.store(false,Ordering::Release);
-        if ctx.frame.plugin.is_none(){
-            let old=std::mem::replace(&mut *lock(&ctx.live),Snapshot{
-                frame:ctx.frame.clone(),input:None,output:None,error:None,recovery_failed:false,
-            });
+pub(crate) struct Scope<'a, S>(&'a Context<S>);
+impl<S> Drop for Scope<'_, S> {
+    fn drop(&mut self) {
+        let ctx = self.0;
+        ctx.active.store(false, Ordering::Release);
+        if ctx.frame.plugin.is_none() {
+            let old = std::mem::replace(
+                &mut *lock(&ctx.live),
+                Snapshot {
+                    frame: ctx.frame.clone(),
+                    input: None,
+                    output: None,
+                    error: None,
+                    recovery_failed: false,
+                },
+            );
             ctx.scoped.clear();
             drop(old);
         }

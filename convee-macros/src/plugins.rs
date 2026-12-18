@@ -17,7 +17,7 @@ fn parse(attr: Tokens, item: Item) -> syn::Result<Hooks> {
             let marker = format_ident!("__Plugin_{}", name);
             let body = format_ident!("__plugin_body_{}", name);
             f.sig.ident = body.clone();
-            f.vis=syn::Visibility::Inherited;
+            f.vis = syn::Visibility::Inherited;
             let def = quote! {
                 #f
                 #[derive(Clone,Copy)]
@@ -36,26 +36,38 @@ fn parse(attr: Tokens, item: Item) -> syn::Result<Hooks> {
             })
         }
         Item::Impl(mut block) => {
-            if !attr.is_empty() || block.trait_.is_some() || !block.generics.params.is_empty() || block.generics.where_clause.is_some(){
-                return Err(Error::new_spanned(&block.self_ty,"use #[plugin] on a concrete inherent impl"));
+            if !attr.is_empty()
+                || block.trait_.is_some()
+                || !block.generics.params.is_empty()
+                || block.generics.where_clause.is_some()
+            {
+                return Err(Error::new_spanned(
+                    &block.self_ty,
+                    "use #[plugin] on a concrete inherent impl",
+                ));
             }
             let ty = (*block.self_ty).clone();
             let mut methods = vec![];
             for item in &mut block.items {
                 let ImplItem::Fn(m) = item else { continue };
-                let mut phases=m.attrs.iter().enumerate().filter(|(_,a)| {
+                let mut phases = m.attrs.iter().enumerate().filter(|(_, a)| {
                     ["input", "output", "error", "finally"]
                         .iter()
                         .any(|s| a.path().is_ident(s))
                 });
-                if let Some((ix,phase))=phases.next(){
+                if let Some((ix, phase)) = phases.next() {
                     phase.meta.require_path_only()?;
-                    if phases.next().is_some(){
-                        return Err(Error::new_spanned(&m.sig,"mark each method with one lifecycle phase"));
+                    if phases.next().is_some() {
+                        return Err(Error::new_spanned(
+                            &m.sig,
+                            "mark each method with one lifecycle phase",
+                        ));
                     }
-                    let receiver=m.sig.receiver().ok_or_else(||Error::new_spanned(&m.sig,"plugin methods require &self"))?;
-                    if receiver.reference.is_none()||receiver.mutability.is_some(){
-                        return Err(Error::new_spanned(receiver,"plugin methods require &self"));
+                    let receiver = m.sig.receiver().ok_or_else(|| {
+                        Error::new_spanned(&m.sig, "plugin methods require &self")
+                    })?;
+                    if receiver.reference.is_none() || receiver.mutability.is_some() {
+                        return Err(Error::new_spanned(receiver, "plugin methods require &self"));
                     }
                     let a = m.attrs.remove(ix);
                     let name = &m.sig.ident;
@@ -96,42 +108,48 @@ pub(crate) fn expand(attr: Tokens, item: Item) -> syn::Result<Tokens> {
     let mut async_hook = false;
     let mut phases = vec![];
     let mut callbacks = vec![];
-    let mut error=quote!(__D::BodyError);
-    let mut gates=quote!(__D::Gates);
+    let mut error = quote!(__D::BodyError);
+    let mut gates = quote!(__D::Gates);
     let mut recovery = quote!(__plan);
     let mut seen = std::collections::HashSet::new();
     let mut state = None;
-    let mut extra_params=std::collections::BTreeMap::new();
-    let mut requirements=Vec::new();
+    let mut extra_params = std::collections::BTreeMap::new();
+    let mut requirements = Vec::new();
     for (kind, sig, method) in methods {
         if !seen.insert(kind.clone()) {
             return Err(Error::new_spanned(sig, "duplicate hook"));
         }
-        for parameter in &sig.generics.params{
-            let syn::GenericParam::Type(t)=parameter else{
-                return Err(Error::new_spanned(parameter,"expected a state type parameter"));
+        for parameter in &sig.generics.params {
+            let syn::GenericParam::Type(t) = parameter else {
+                return Err(Error::new_spanned(
+                    parameter,
+                    "expected a state type parameter",
+                ));
             };
-            let name=&t.ident;
-            let bounds=&t.bounds;
-            extra_params.insert(name.to_string(),quote!(#name));
-            if !bounds.is_empty(){
+            let name = &t.ident;
+            let bounds = &t.bounds;
+            extra_params.insert(name.to_string(), quote!(#name));
+            if !bounds.is_empty() {
                 requirements.push(quote!(#name: #bounds));
             }
         }
-        if let Some(clause)=&sig.generics.where_clause{
-            requirements.extend(clause.predicates.iter().map(|p|quote!(#p)));
+        if let Some(clause) = &sig.generics.where_clause {
+            requirements.extend(clause.predicates.iter().map(|p| quote!(#p)));
         }
-        let mut injected=false;
+        let mut injected = false;
         let mut args = vec![];
         let mut values = vec![];
         for arg in &sig.inputs {
             if let FnArg::Typed(p) = arg {
                 let t = payload(&p.ty);
                 if let Some(ctx) = params(&t, "Context") {
-                    if injected{
-                        return Err(Error::new_spanned(p,"only one context can be injected per hook"));
+                    if injected {
+                        return Err(Error::new_spanned(
+                            p,
+                            "only one context can be injected per hook",
+                        ));
                     }
-                    injected=true;
+                    injected = true;
                     state = Some(ctx.into_iter().next().unwrap_or_else(|| parse_quote!(())));
                     args.push(inject_context(&p.ty)?);
                 } else {
@@ -149,9 +167,16 @@ pub(crate) fn expand(attr: Tokens, item: Item) -> syn::Result<Tokens> {
                 }
             }
         }
-        let max_values=match kind.as_str(){"finally"=>0,"error"=>2,_=>1};
-        if values.len()>max_values{
-            return Err(Error::new_spanned(&sig,"too many value parameters for this hook"));
+        let max_values = match kind.as_str() {
+            "finally" => 0,
+            "error" => 2,
+            _ => 1,
+        };
+        if values.len() > max_values {
+            return Err(Error::new_spanned(
+                &sig,
+                "too many value parameters for this hook",
+            ));
         }
         let wait = if sig.asyncness.is_some() {
             async_hook = true;
@@ -180,24 +205,32 @@ pub(crate) fn expand(attr: Tokens, item: Item) -> syn::Result<Tokens> {
                     }
                     quote!(mut __v,)
                 };
-                let unit=matches!(&output,Type::Tuple(t) if t.elems.is_empty());
-                if kind=="finally"{
-                    let out=if fallible{quote!(#call.map_err(|e|__ctx.failure(e)))}else{quote!(Ok(#call))};
-                    callbacks.push(quote!{
+                let unit = matches!(&output,Type::Tuple(t) if t.elems.is_empty());
+                if kind == "finally" {
+                    let out = if fallible {
+                        quote!(#call.map_err(|e|__ctx.failure(e)))
+                    } else {
+                        quote!(Ok(#call))
+                    };
+                    callbacks.push(quote! {
                         let __config=self.clone();
                         __plan.#add(#id.into(),move |__ctx|async move{#out});
                     });
-                }else if fallible{
-                    gates=quote!(::convee::Either<#next,#gates>);
-                    let attach=format_ident!("try_{}",kind);
-                    let out=if unit{quote!(#call.map(|()|__v))}else{call};
-                    callbacks.push(quote!{
+                } else if fallible {
+                    gates = quote!(::convee::Either<#next,#gates>);
+                    let attach = format_ident!("try_{}", kind);
+                    let out = if unit {
+                        quote!(#call.map(|()|__v))
+                    } else {
+                        call
+                    };
+                    callbacks.push(quote! {
                         let __config=self.clone();
                         let mut __plan=__plan.#attach(#id.into(),move |#arg __ctx|async move{#out});
                     });
-                }else{
-                    let out=if unit{quote!(#call;__v)}else{call};
-                    callbacks.push(quote!{
+                } else {
+                    let out = if unit { quote!(#call;__v) } else { call };
+                    callbacks.push(quote! {
                         let __config=self.clone();
                         __plan.#add(#id.into(),move |#arg __ctx|async move { #out });
                     });
@@ -243,7 +276,7 @@ pub(crate) fn expand(attr: Tokens, item: Item) -> syn::Result<Tokens> {
         Some(s) => (quote!(#s), quote!()),
         None => (quote!(__S), quote!(,__S: ::convee::State)),
     };
-    let extra_params=extra_params.into_values();
+    let extra_params = extra_params.into_values();
     let bound = quote!(__D: ::convee::Unit<#(#constraints),*>);
     Ok(quote! {
         #def

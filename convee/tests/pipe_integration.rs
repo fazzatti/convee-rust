@@ -35,33 +35,61 @@ async fn mixed_mode_chain() {
 }
 
 #[test]
-fn each_position_rebuilds_the_chain_and_preserves_outer_configuration(){
-    let a=step(|n:u32|n+1).named("a");
-    let b=step(|n:u32|n*2).named("b");
-    let c=step(|n:u32|n.to_string()).named("c");
-    let version=pipe(a).then(b).then(c).named("flow")
-        .with_plugin(plugin().on_input(|n:u32|n+1))
-        .with_plugin(plugin().on_output(|s:String|format!("amount {s}")));
-    assert_eq!(version.steps().last().get().id().as_ref(),"c");
-    assert_eq!(version.steps().last().previous().get().id().as_ref(),"b");
-    assert_eq!(version.steps().last().previous().previous().get().id().as_ref(),"a");
-    let edited=version.steps().last().previous().previous().with_plugin(plugin().on_output(|n:u32|n+2))
-        .steps().last().previous().with_plugin(plugin().on_output(|n:u32|n+3))
-        .steps().last().with_plugin(plugin().on_output(|s:String|s+"!"));
-    assert_eq!(version(1).unwrap(),"amount 6");
-    assert_eq!(edited(1).unwrap(),"amount 13!");
-    assert_eq!(edited.id().as_ref(),"flow");
-    assert_eq!(edited.plugins().len(),2);
-    assert_eq!(edited.steps().last().previous().get()(3).unwrap(),9);
+fn each_position_rebuilds_the_chain_and_preserves_outer_configuration() {
+    let a = step(|n: u32| n + 1).named("a");
+    let b = step(|n: u32| n * 2).named("b");
+    let c = step(|n: u32| n.to_string()).named("c");
+    let version = pipe(a)
+        .then(b)
+        .then(c)
+        .named("flow")
+        .with_plugin(plugin().on_input(|n: u32| n + 1))
+        .with_plugin(plugin().on_output(|s: String| format!("amount {s}")));
+    assert_eq!(version.steps().last().get().id().as_ref(), "c");
+    assert_eq!(version.steps().last().previous().get().id().as_ref(), "b");
+    assert_eq!(
+        version
+            .steps()
+            .last()
+            .previous()
+            .previous()
+            .get()
+            .id()
+            .as_ref(),
+        "a"
+    );
+    let edited = version
+        .steps()
+        .last()
+        .previous()
+        .previous()
+        .with_plugin(plugin().on_output(|n: u32| n + 2))
+        .steps()
+        .last()
+        .previous()
+        .with_plugin(plugin().on_output(|n: u32| n + 3))
+        .steps()
+        .last()
+        .with_plugin(plugin().on_output(|s: String| s + "!"));
+    assert_eq!(version(1).unwrap(), "amount 6");
+    assert_eq!(edited(1).unwrap(), "amount 13!");
+    assert_eq!(edited.id().as_ref(), "flow");
+    assert_eq!(edited.plugins().len(), 2);
+    assert_eq!(edited.steps().last().previous().get()(3).unwrap(), 9);
 }
 
 #[tokio::test]
-async fn filtered_and_promoted_pipes_retain_both_layers_around_a_child_edit(){
-    let base=pipe(step(|s:String|s)).with_plugin(plugin().named("omit").on_input(|s:String|s+" no"))
-        .without_plugin("omit").as_async();
-    let edited=base.steps().last().with_plugin(plugin().on_output(|s:String|s+" yes"));
-    assert_eq!(base("ok".into()).await.unwrap(),"ok");
-    assert_eq!(edited("ok".into()).await.unwrap(),"ok yes");
+async fn filtered_and_promoted_pipes_retain_both_layers_around_a_child_edit() {
+    let base = pipe(step(|s: String| s))
+        .with_plugin(plugin().named("omit").on_input(|s: String| s + " no"))
+        .without_plugin("omit")
+        .as_async();
+    let edited = base
+        .steps()
+        .last()
+        .with_plugin(plugin().on_output(|s: String| s + " yes"));
+    assert_eq!(base("ok".into()).await.unwrap(), "ok");
+    assert_eq!(edited("ok".into()).await.unwrap(), "ok yes");
     assert!(edited.plugins().is_empty());
     assert!(!edited.is_sync());
 }

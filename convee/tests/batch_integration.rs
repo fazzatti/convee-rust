@@ -296,165 +296,307 @@ async fn job_construction_panic_is_local_and_releases_the_slot() {
     assert_eq!(b.unwrap(), 3);
 }
 
-#[derive(Clone,Copy)]
-enum Action { Ok, Fail, CancelSplit, AwaitCancel, SplitFail, TooMany, Hold, CancelActive }
+#[derive(Clone, Copy)]
+enum Action {
+    Ok,
+    Fail,
+    CancelSplit,
+    AwaitCancel,
+    SplitFail,
+    TooMany,
+    Hold,
+    CancelActive,
+}
 
-struct Scenario{
-    start:Arc<tokio::sync::Notify>,release:Arc<tokio::sync::Notify>,
+struct Scenario {
+    start: Arc<tokio::sync::Notify>,
+    release: Arc<tokio::sync::Notify>,
 }
 
 /// Keep the same job signature across success, overload, cancellation and failure.
-fn simulation(cap:usize,control:Arc<Scenario>)->Step<impl convee::Process<(),Input=Action,Output=u32,Error=BatchError,Mode=convee::Async>>{
-    simulation_with_limits(cap,8,8,control)
+fn simulation(
+    cap: usize,
+    control: Arc<Scenario>,
+) -> Step<
+    impl convee::Process<(), Input = Action, Output = u32, Error = BatchError, Mode = convee::Async>,
+> {
+    simulation_with_limits(cap, 8, 8, control)
 }
-fn simulation_with_limits(cap:usize,global:usize,local:usize,control:Arc<Scenario>)->Step<impl convee::Process<(),Input=Action,Output=u32,Error=BatchError,Mode=convee::Async>>{
-    let work=async_step(move|(action,signal):(Action,Cancellation)|{
-        let control=control.clone();
+fn simulation_with_limits(
+    cap: usize,
+    global: usize,
+    local: usize,
+    control: Arc<Scenario>,
+) -> Step<
+    impl convee::Process<(), Input = Action, Output = u32, Error = BatchError, Mode = convee::Async>,
+> {
+    let work = async_step(move |(action, signal): (Action, Cancellation)| {
+        let control = control.clone();
         async move {
             match action {
-                Action::Fail=>Err("task"),
-                Action::AwaitCancel=>{signal.cancelled().await;Ok(7)},
-                Action::Hold=>{control.start.notify_one();control.release.notified().await;Ok(3)},
-                Action::CancelActive=>{signal.cancel();Ok(4)},
-                _=>Ok(1),
+                Action::Fail => Err("task"),
+                Action::AwaitCancel => {
+                    signal.cancelled().await;
+                    Ok(7)
+                }
+                Action::Hold => {
+                    control.start.notify_one();
+                    control.release.notified().await;
+                    Ok(3)
+                }
+                Action::CancelActive => {
+                    signal.cancel();
+                    Ok(4)
+                }
+                _ => Ok(1),
             }
         }
     });
-    concurrent(task(work).concurrency(local)).concurrency(global).supervision(false).max_pending(cap).capacity_scope(CapacityScope::Shared)
-        .try_split(|w,action:Action|{
-            if matches!(action,Action::CancelSplit){w.signal().cancel()}
-            if matches!(action,Action::SplitFail){return Err(BatchError::new("SPLIT","invalid"))}
-            let job=w.job((action,w.signal()));
-            let n=if matches!(action,Action::TooMany){3}else{1};
-            Ok(vec![([job.clone()],job);n])
-        }).join(|r|r[0].0[0])
+    concurrent(task(work).concurrency(local))
+        .concurrency(global)
+        .supervision(false)
+        .max_pending(cap)
+        .capacity_scope(CapacityScope::Shared)
+        .try_split(|w, action: Action| {
+            if matches!(action, Action::CancelSplit) {
+                w.signal().cancel()
+            }
+            if matches!(action, Action::SplitFail) {
+                return Err(BatchError::new("SPLIT", "invalid"));
+            }
+            let job = w.job((action, w.signal()));
+            let n = if matches!(action, Action::TooMany) {
+                3
+            } else {
+                1
+            };
+            Ok(vec![([job.clone()], job); n])
+        })
+        .join(|r| r[0].0[0])
 }
 
 #[test]
-fn deadline_without_an_adapter_is_a_typed_configuration_failure(){
+fn deadline_without_an_adapter_is_a_typed_configuration_failure() {
     use futures::FutureExt;
-    let flow=simulation(2,Arc::new(Scenario{start:Default::default(),release:Default::default()}));
-    let ctx=Context::new(()).with_timeout(Duration::from_millis(1));
-    let e=flow.run_with(&ctx,Action::Ok).now_or_never().unwrap().unwrap_err();
-    assert_eq!(e.domain().unwrap().code,"RT_EXECUTOR");
+    let flow = simulation(
+        2,
+        Arc::new(Scenario {
+            start: Default::default(),
+            release: Default::default(),
+        }),
+    );
+    let ctx = Context::new(()).with_timeout(Duration::from_millis(1));
+    let e = flow
+        .run_with(&ctx, Action::Ok)
+        .now_or_never()
+        .unwrap()
+        .unwrap_err();
+    assert_eq!(e.domain().unwrap().code, "RT_EXECUTOR");
 }
 
 #[tokio::test]
 async fn admission_and_deadlines_across_the_same_definition() {
-    let control=Arc::new(Scenario{start:Default::default(),release:Default::default()});
-    for (cap,global,local) in [(0,2,1),(2,0,1),(2,2,0)]{
-        let invalid=simulation_with_limits(cap,global,local,control.clone());
-        assert_eq!(invalid.run(Action::Ok).await.unwrap_err().domain().unwrap().code,"CNC_CONFIG");
+    let control = Arc::new(Scenario {
+        start: Default::default(),
+        release: Default::default(),
+    });
+    for (cap, global, local) in [(0, 2, 1), (2, 0, 1), (2, 2, 0)] {
+        let invalid = simulation_with_limits(cap, global, local, control.clone());
+        assert_eq!(
+            invalid
+                .run(Action::Ok)
+                .await
+                .unwrap_err()
+                .domain()
+                .unwrap()
+                .code,
+            "CNC_CONFIG"
+        );
     }
-    let flow=simulation(2,control.clone());
-    assert_eq!(flow.run(Action::Ok).await.unwrap(),1);
-    for (action,expected) in [
-        (Action::Fail,"CNC_BATCH"),(Action::CancelSplit,"CNC_ABORTED"),
-        (Action::SplitFail,"SPLIT"),(Action::TooMany,"CNC_CAPACITY"),
-        (Action::CancelActive,"CNC_ABORTED"),
+    let flow = simulation(2, control.clone());
+    assert_eq!(flow.run(Action::Ok).await.unwrap(), 1);
+    for (action, expected) in [
+        (Action::Fail, "CNC_BATCH"),
+        (Action::CancelSplit, "CNC_ABORTED"),
+        (Action::SplitFail, "SPLIT"),
+        (Action::TooMany, "CNC_CAPACITY"),
+        (Action::CancelActive, "CNC_ABORTED"),
     ] {
-        assert_eq!(flow.run(action).await.unwrap_err().domain().unwrap().code,expected);
+        assert_eq!(
+            flow.run(action).await.unwrap_err().domain().unwrap().code,
+            expected
+        );
     }
-    let ctx=Context::new(());
-    let active=tokio::spawn(flow.run_with(&ctx,Action::AwaitCancel));
+    let ctx = Context::new(());
+    let active = tokio::spawn(flow.run_with(&ctx, Action::AwaitCancel));
     tokio::task::yield_now().await;
     ctx.cancellation().cancel();
-    assert_eq!(active.await.unwrap().unwrap_err().domain().unwrap().code,"CNC_ABORTED");
-    assert_eq!(flow.run_with(&ctx,Action::Ok).await.unwrap_err().domain().unwrap().code,"CNC_ABORTED");
-    let ctx=Context::new(()).with_timeout(Duration::from_millis(1));
-    assert_eq!(flow.run_with(&ctx,Action::AwaitCancel).await.unwrap_err().domain().unwrap().code,"CNC_TIMEOUT");
+    assert_eq!(
+        active.await.unwrap().unwrap_err().domain().unwrap().code,
+        "CNC_ABORTED"
+    );
+    assert_eq!(
+        flow.run_with(&ctx, Action::Ok)
+            .await
+            .unwrap_err()
+            .domain()
+            .unwrap()
+            .code,
+        "CNC_ABORTED"
+    );
+    let ctx = Context::new(()).with_timeout(Duration::from_millis(1));
+    assert_eq!(
+        flow.run_with(&ctx, Action::AwaitCancel)
+            .await
+            .unwrap_err()
+            .domain()
+            .unwrap()
+            .code,
+        "CNC_TIMEOUT"
+    );
     struct FailedTimer;
-    impl Runtime for FailedTimer{
-        fn spawn(&self,_:convee::runtime::Task)->Result<(),convee::RuntimeError>{unreachable!()}
-        fn sleep(&self,_:Duration)->convee::runtime::Task{Box::pin(async{panic!("unavailable")})}
+    impl Runtime for FailedTimer {
+        fn spawn(&self, _: convee::runtime::Task) -> Result<(), convee::RuntimeError> {
+            unreachable!()
+        }
+        fn sleep(&self, _: Duration) -> convee::runtime::Task {
+            Box::pin(async { panic!("unavailable") })
+        }
     }
-    let broken=Context::new(()).with_runtime(FailedTimer).with_timeout(Duration::from_secs(1));
-    assert_eq!(flow.run_with(&broken,Action::AwaitCancel).await.unwrap_err().domain().unwrap().code,"RT_EXECUTOR");
-    let ctx=Context::new(()).with_timeout(Duration::ZERO);
-    assert_eq!(flow.run_with(&ctx,Action::Ok).await.unwrap_err().domain().unwrap().code,"CNC_CONFIG");
-    let hold=tokio::spawn(flow.run(Action::Hold));
+    let broken = Context::new(())
+        .with_runtime(FailedTimer)
+        .with_timeout(Duration::from_secs(1));
+    assert_eq!(
+        flow.run_with(&broken, Action::AwaitCancel)
+            .await
+            .unwrap_err()
+            .domain()
+            .unwrap()
+            .code,
+        "RT_EXECUTOR"
+    );
+    let ctx = Context::new(()).with_timeout(Duration::ZERO);
+    assert_eq!(
+        flow.run_with(&ctx, Action::Ok)
+            .await
+            .unwrap_err()
+            .domain()
+            .unwrap()
+            .code,
+        "CNC_CONFIG"
+    );
+    let hold = tokio::spawn(flow.run(Action::Hold));
     // Both jobs are polled on this current-thread runtime before control returns.
     control.start.notified().await;
-    assert_eq!(flow.run(Action::Ok).await.unwrap_err().domain().unwrap().code,"CNC_CAPACITY");
+    assert_eq!(
+        flow.run(Action::Ok)
+            .await
+            .unwrap_err()
+            .domain()
+            .unwrap()
+            .code,
+        "CNC_CAPACITY"
+    );
     control.release.notify_waiters();
-    assert_eq!(hold.await.unwrap().unwrap(),3);
-    let small=simulation(1,control);
-    assert_eq!(small.run(Action::Ok).await.unwrap_err().domain().unwrap().code,"CNC_CAPACITY");
+    assert_eq!(hold.await.unwrap().unwrap(), 3);
+    let small = simulation(1, control);
+    assert_eq!(
+        small
+            .run(Action::Ok)
+            .await
+            .unwrap_err()
+            .domain()
+            .unwrap()
+            .code,
+        "CNC_CAPACITY"
+    );
 }
 
 #[tokio::test]
-async fn first_and_later_children_propagate_supervision_to_the_same_pipeline(){
+async fn first_and_later_children_propagate_supervision_to_the_same_pipeline() {
     use convee::Unit;
-    for enabled in [true,false]{
-        let tasks=concurrent(step(|x:u32|x+1)).supervision(enabled)
-            .split(|g,x:u32|g.job(x)).join(|v|v);
-        let flow=pipe(tasks.clone()).then(step(|x:u32|x*2));
-        assert_eq!(flow.definition().supervises(),enabled);
-        assert_eq!(flow(2).await.unwrap(),6);
-        assert_eq!(flow.supervised(&Context::new(()),2).await.unwrap(),6);
-        let reverse=pipe(step(|x:u32|x*2)).then(tasks);
-        assert_eq!(reverse(2).await.unwrap(),5);
+    for enabled in [true, false] {
+        let tasks = concurrent(step(|x: u32| x + 1))
+            .supervision(enabled)
+            .split(|g, x: u32| g.job(x))
+            .join(|v| v);
+        let flow = pipe(tasks.clone()).then(step(|x: u32| x * 2));
+        assert_eq!(flow.definition().supervises(), enabled);
+        assert_eq!(flow(2).await.unwrap(), 6);
+        assert_eq!(flow.supervised(&Context::new(()), 2).await.unwrap(), 6);
+        let reverse = pipe(step(|x: u32| x * 2)).then(tasks);
+        assert_eq!(reverse(2).await.unwrap(), 5);
     }
 }
 
 #[tokio::test]
-async fn split_or_join_rejection_survives_a_racing_abort(){
-    for fail_split in [true,false]{
-        let entered=Arc::new(tokio::sync::Notify::new());
-        let ctx=Context::new(());
-        let signal=ctx.cancellation().clone();
-        let (first,last)=(entered.clone(),entered.clone());
-        let work=concurrent(step(|i:u8|i))
-            .split_async(move|w,i:u8|{
-                let first=first.clone();
-                async move{
-                    if fail_split{
+async fn split_or_join_rejection_survives_a_racing_abort() {
+    for fail_split in [true, false] {
+        let entered = Arc::new(tokio::sync::Notify::new());
+        let ctx = Context::new(());
+        let signal = ctx.cancellation().clone();
+        let (first, last) = (entered.clone(), entered.clone());
+        let work = concurrent(step(|i: u8| i))
+            .split_async(move |w, i: u8| {
+                let first = first.clone();
+                async move {
+                    if fail_split {
                         first.notify_one();
                         w.signal().cancelled().await;
-                        return Err(BatchError::new("SPLIT","split rejected"));
+                        return Err(BatchError::new("SPLIT", "split rejected"));
                     }
                     Ok(w.job(i))
                 }
             })
-            .join_async(move|_:u8|{
-                let last=last.clone();
-                let signal=signal.clone();
-                async move{
+            .join_async(move |_: u8| {
+                let last = last.clone();
+                let signal = signal.clone();
+                async move {
                     last.notify_one();
                     signal.cancelled().await;
-                    Err::<(),_>(BatchError::new("JOIN","join rejected"))
+                    Err::<(), _>(BatchError::new("JOIN", "join rejected"))
                 }
             });
-        let result=tokio::spawn(work.run_with(&ctx,2));
+        let result = tokio::spawn(work.run_with(&ctx, 2));
         entered.notified().await;
         ctx.cancellation().cancel();
-        let e=result.await.unwrap().unwrap_err();
-        assert_eq!(e.domain().unwrap().code,if fail_split{"SPLIT"}else{"JOIN"});
+        let e = result.await.unwrap().unwrap_err();
+        assert_eq!(
+            e.domain().unwrap().code,
+            if fail_split { "SPLIT" } else { "JOIN" }
+        );
     }
 }
 
-#[tokio::test(start_paused=true)]
-async fn late_join_is_drained_and_preserves_its_failure_over_a_timeout(){
-    for reject in [false,true]{
-        let complete=Arc::new(AtomicUsize::new(0));
-        let (joined,finalized)=(complete.clone(),complete.clone());
-        let work=concurrent(step(|i:u8|i))
+#[tokio::test(start_paused = true)]
+async fn late_join_is_drained_and_preserves_its_failure_over_a_timeout() {
+    for reject in [false, true] {
+        let complete = Arc::new(AtomicUsize::new(0));
+        let (joined, finalized) = (complete.clone(), complete.clone());
+        let work = concurrent(step(|i: u8| i))
             .timeout(Duration::from_secs(1))
-            .split(|h,i:u8|h.job(i))
-            .join_async(move|n:u8|{
-                let joined=joined.clone();
-                async move{
+            .split(|h, i: u8| h.job(i))
+            .join_async(move |n: u8| {
+                let joined = joined.clone();
+                async move {
                     tokio::time::sleep(Duration::from_secs(2)).await;
-                    joined.fetch_add(1,Ordering::SeqCst);
-                    if reject{Err(BatchError::new("JOIN","join rejected"))}else{Ok(n)}
+                    joined.fetch_add(1, Ordering::SeqCst);
+                    if reject {
+                        Err(BatchError::new("JOIN", "join rejected"))
+                    } else {
+                        Ok(n)
+                    }
                 }
             })
-            .with_plugin(plugin().on_finally(move||{
-                assert_eq!(finalized.fetch_add(1,Ordering::SeqCst),1);
+            .with_plugin(plugin().on_finally(move || {
+                assert_eq!(finalized.fetch_add(1, Ordering::SeqCst), 1);
             }));
-        let error=work(1).await.unwrap_err();
+        let error = work(1).await.unwrap_err();
         assert!(error.cleanup.is_empty());
-        assert_eq!(complete.load(Ordering::SeqCst),2);
-        assert_eq!(error.domain().unwrap().code,if reject{"JOIN"}else{"CNC_TIMEOUT"});
+        assert_eq!(complete.load(Ordering::SeqCst), 2);
+        assert_eq!(
+            error.domain().unwrap().code,
+            if reject { "JOIN" } else { "CNC_TIMEOUT" }
+        );
     }
 }

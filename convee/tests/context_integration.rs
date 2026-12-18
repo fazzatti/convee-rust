@@ -1,155 +1,209 @@
-use convee::{prelude::*,Store};
-use std::sync::{Arc, Mutex,atomic::{AtomicUsize,Ordering}};
+use convee::{Store, prelude::*};
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicUsize, Ordering},
+};
 
 #[test]
-fn keyed_state_is_separate_by_type_id_and_name(){
-    let values=Store::default();
+fn keyed_state_is_separate_by_type_id_and_name() {
+    let values = Store::default();
     assert!(values.is_empty());
-    assert_eq!(values.set("counter",7u32),None);
-    assert_eq!(values.get::<u16>("counter"),None);
-    assert_eq!(values.set("counter",9u32).as_deref(),Some(&7));
-    assert_eq!(values.get::<u32>("counter").as_deref(),Some(&9));
-    let copy=values.clone();
-    let get=||copy.get_or_init("counter",||0u16);
-    assert_eq!(get().as_ref(),&0);
-    assert!(Arc::ptr_eq(&get(),&get()));
-    assert_eq!(values.len(),2);
-    assert_eq!(copy.remove::<u16>("counter").as_deref(),Some(&0));
+    assert_eq!(values.set("counter", 7u32), None);
+    assert_eq!(values.get::<u16>("counter"), None);
+    assert_eq!(values.set("counter", 9u32).as_deref(), Some(&7));
+    assert_eq!(values.get::<u32>("counter").as_deref(), Some(&9));
+    let copy = values.clone();
+    let get = || copy.get_or_init("counter", || 0u16);
+    assert_eq!(get().as_ref(), &0);
+    assert!(Arc::ptr_eq(&get(), &get()));
+    assert_eq!(values.len(), 2);
+    assert_eq!(copy.remove::<u16>("counter").as_deref(), Some(&0));
     assert!(values.remove::<u16>("counter").is_none());
     values.clear();
     assert!(copy.is_empty());
 }
 
 #[test]
-fn racing_initializers_never_overwrite_a_winner(){
-    let store=Store::default();
-    let barrier=std::sync::Barrier::new(4);
-    std::thread::scope(|scope|{
-        let workers=(0..4).map(|i|scope.spawn({
-            let shared=&store;
-            let ready=&barrier;
-            move||shared.get_or_init("value",||{ready.wait();i})
-        })).collect::<Vec<_>>();
-        let chosen=workers.into_iter().map(|w|w.join().unwrap()).collect::<Vec<_>>();
-        assert!(chosen.iter().all(|v|Arc::ptr_eq(v,&chosen[0])));
+fn racing_initializers_never_overwrite_a_winner() {
+    let store = Store::default();
+    let barrier = std::sync::Barrier::new(4);
+    std::thread::scope(|scope| {
+        let workers = (0..4)
+            .map(|i| {
+                scope.spawn({
+                    let shared = &store;
+                    let ready = &barrier;
+                    move || {
+                        shared.get_or_init("value", || {
+                            ready.wait();
+                            i
+                        })
+                    }
+                })
+            })
+            .collect::<Vec<_>>();
+        let chosen = workers
+            .into_iter()
+            .map(|w| w.join().unwrap())
+            .collect::<Vec<_>>();
+        assert!(chosen.iter().all(|v| Arc::ptr_eq(v, &chosen[0])));
     });
 }
 
 #[tokio::test]
-async fn overlapping_invocations_keep_frames_and_private_state_separate(){
-    let saved=Arc::new(Mutex::new(vec![]));
-    let callbacks=saved.clone();
-    let barrier=Arc::new(tokio::sync::Barrier::new(10));
-    let audit=plugin().named("audit")
-        .async_input(move|n:u32,c:Context|{
-            let (wait,views)=(barrier.clone(),callbacks.clone());
-            async move{
-                let frame=c.try_current().unwrap();
-                assert_eq!(frame.input::<u32>(),Some(&n));
-                c.invocation().set("number",n);
-                c.local().get_or_init("visits",AtomicUsize::default).fetch_add(1,Ordering::Relaxed);
+async fn overlapping_invocations_keep_frames_and_private_state_separate() {
+    let saved = Arc::new(Mutex::new(vec![]));
+    let callbacks = saved.clone();
+    let barrier = Arc::new(tokio::sync::Barrier::new(10));
+    let audit = plugin()
+        .named("audit")
+        .async_input(move |n: u32, c: Context| {
+            let (wait, views) = (barrier.clone(), callbacks.clone());
+            async move {
+                let frame = c.try_current().unwrap();
+                assert_eq!(frame.input::<u32>(), Some(&n));
+                c.invocation().set("number", n);
+                c.local()
+                    .get_or_init("visits", AtomicUsize::default)
+                    .fetch_add(1, Ordering::Relaxed);
                 wait.wait().await;
-                assert_eq!(c.current().input::<u32>(),Some(&n));
+                assert_eq!(c.current().input::<u32>(), Some(&n));
                 views.lock().unwrap().push(c);
-                Ok::<_,()>(n)
+                Ok::<_, ()>(n)
             }
         })
-        .try_finally(|c:Context|{
-            let value=*c.invocation().get::<u32>("number").unwrap();
-            assert_eq!(c.current().output::<u32>(),Some(&(value+1)));
-            Ok::<_,()>(())
+        .try_finally(|c: Context| {
+            let value = *c.invocation().get::<u32>("number").unwrap();
+            assert_eq!(c.current().output::<u32>(), Some(&(value + 1)));
+            Ok::<_, ()>(())
         });
-    let inc=step(|n:u32|n+1).named("inc").as_async().with_plugin(audit);
-    let parent=Context::with_capture((),Capture::None);
+    let inc = step(|n: u32| n + 1)
+        .named("inc")
+        .as_async()
+        .with_plugin(audit);
+    let parent = Context::with_capture((), Capture::None);
     assert!(parent.try_current().is_none());
-    let results=futures::future::join_all((0..10).map(|i|inc.run_with(&parent,i))).await;
-    assert_eq!(results.into_iter().map(Result::unwrap).collect::<Vec<_>>(),(1..=10).collect::<Vec<u32>>());
-    let frames=saved.lock().unwrap();
-    let ids=frames.iter().map(|c|c.current().frame.invocation_id).collect::<std::collections::HashSet<_>>();
-    assert_eq!(ids.len(),10);
-    for c in frames.iter(){
+    let results = futures::future::join_all((0..10).map(|i| inc.run_with(&parent, i))).await;
+    assert_eq!(
+        results.into_iter().map(Result::unwrap).collect::<Vec<_>>(),
+        (1..=10).collect::<Vec<u32>>()
+    );
+    let frames = saved.lock().unwrap();
+    let ids = frames
+        .iter()
+        .map(|c| c.current().frame.invocation_id)
+        .collect::<std::collections::HashSet<_>>();
+    assert_eq!(ids.len(), 10);
+    for c in frames.iter() {
         assert!(c.try_current().is_none());
         assert!(c.current().input::<u32>().is_none());
         assert!(c.invocation().is_empty());
     }
-    assert_eq!(parent.plugin_state("audit").get::<AtomicUsize>("visits").unwrap().load(Ordering::Relaxed),10);
+    assert_eq!(
+        parent
+            .plugin_state("audit")
+            .get::<AtomicUsize>("visits")
+            .unwrap()
+            .load(Ordering::Relaxed),
+        10
+    );
     assert!(parent.step_state("audit").is_empty());
     assert!(parent.previous().unwrap().output::<u32>().is_none());
-    assert_eq!(parent.all().len(),1);
+    assert_eq!(parent.all().len(), 1);
 }
 
 #[test]
-fn child_roots_receive_only_explicit_state_and_parent_cancellation(){
-    let root=Context::new(7u8);
-    let child=root.fork("document",Capture::All);
-    child.local().set("child",42);
+fn child_roots_receive_only_explicit_state_and_parent_cancellation() {
+    let root = Context::new(7u8);
+    let child = root.fork("document", Capture::All);
+    child.local().set("child", 42);
     assert!(root.local().is_empty());
-    assert_ne!(child.run_id(),root.run_id());
-    assert_eq!(child.root_run_id(),root.run_id());
-    assert_eq!(*child.state(),"document");
+    assert_ne!(child.run_id(), root.run_id());
+    assert_eq!(child.root_run_id(), root.run_id());
+    assert_eq!(*child.state(), "document");
     root.cancellation().cancel();
     assert!(child.check_cancelled().is_err());
 }
 
 #[test]
-fn retained_views_and_abandoned_calls_release_payloads(){
+fn retained_views_and_abandoned_calls_release_payloads() {
     use futures::FutureExt;
-    let shared=Arc::new(());
-    let ctx=Context::with_capture((),Capture::None);
-    let views=Arc::new(Mutex::new(None));
-    let out=views.clone();
-    let pending=async_step(|v:Arc<()>|async move{Ok::<_,()>(v)})
-        .with_plugin(plugin().async_input(move|v:Arc<()>,c:Context|{
-            c.invocation().set("resource",v.clone());
-            *out.lock().unwrap()=Some(c);
-            async move{std::future::pending::<()>().await;Ok::<_,()>(v)}
-        }));
-    assert!(pending.run_with(&ctx,shared.clone()).now_or_never().is_none());
-    let saved=views.lock().unwrap();
-    let view=saved.as_ref().unwrap();
+    let shared = Arc::new(());
+    let ctx = Context::with_capture((), Capture::None);
+    let views = Arc::new(Mutex::new(None));
+    let out = views.clone();
+    let pending = async_step(|v: Arc<()>| async move { Ok::<_, ()>(v) }).with_plugin(
+        plugin().async_input(move |v: Arc<()>, c: Context| {
+            c.invocation().set("resource", v.clone());
+            *out.lock().unwrap() = Some(c);
+            async move {
+                std::future::pending::<()>().await;
+                Ok::<_, ()>(v)
+            }
+        }),
+    );
+    assert!(
+        pending
+            .run_with(&ctx, shared.clone())
+            .now_or_never()
+            .is_none()
+    );
+    let saved = views.lock().unwrap();
+    let view = saved.as_ref().unwrap();
     assert!(view.try_current().is_none());
     assert!(view.invocation().is_empty());
-    assert_eq!(Arc::strong_count(&shared),1);
+    assert_eq!(Arc::strong_count(&shared), 1);
 }
 
 #[test]
-fn typed_output_distinguishes_missing_unretained_mismatched_and_saved_values(){
-    let echo=step(|v:u16|v).named("answer");
-    let empty=Context::with_capture((),Capture::None);
-    let retained=Context::with_capture((),Capture::Outputs);
-    assert_eq!(empty.output_of(&echo),None);
-    assert_eq!(echo.run_with(&empty,7).unwrap(),7);
-    assert_eq!(empty.output_of(&echo),None);
-    let other=step(|v:u16|v.to_string()).named("answer");
-    other.run_with(&retained,8).unwrap();
-    assert_eq!(retained.output_of(&echo),None);
-    echo.run_with(&retained,9).unwrap();
-    assert_eq!(retained.output_of(&echo).as_deref(),Some(&9));
+fn typed_output_distinguishes_missing_unretained_mismatched_and_saved_values() {
+    let echo = step(|v: u16| v).named("answer");
+    let empty = Context::with_capture((), Capture::None);
+    let retained = Context::with_capture((), Capture::Outputs);
+    assert_eq!(empty.output_of(&echo), None);
+    assert_eq!(echo.run_with(&empty, 7).unwrap(), 7);
+    assert_eq!(empty.output_of(&echo), None);
+    let other = step(|v: u16| v.to_string()).named("answer");
+    other.run_with(&retained, 8).unwrap();
+    assert_eq!(retained.output_of(&echo), None);
+    echo.run_with(&retained, 9).unwrap();
+    assert_eq!(retained.output_of(&echo).as_deref(), Some(&9));
 }
 
 #[tokio::test]
-async fn contextual_closures_compose_with_non_clone_application_state(){
+async fn contextual_closures_compose_with_non_clone_application_state() {
     struct State(AtomicUsize);
-    let ctx=Context::new(State(AtomicUsize::new(0)));
-    let add=step_with(|n:u16,c:&Context<State>|{
-        c.state().0.fetch_add(1,Ordering::Relaxed);
-        n+1
-    }).named("add");
-    let valid=try_step_with(|n:u16,c:&Context<State>|{
-        assert_eq!(c.previous().unwrap().frame.step.as_ref(),"add");
-        if n>5{Err("too big")}else{Ok(n)}
+    let ctx = Context::new(State(AtomicUsize::new(0)));
+    let add = step_with(|n: u16, c: &Context<State>| {
+        c.state().0.fetch_add(1, Ordering::Relaxed);
+        n + 1
+    })
+    .named("add");
+    let valid = try_step_with(|n: u16, c: &Context<State>| {
+        assert_eq!(c.previous().unwrap().frame.step.as_ref(), "add");
+        if n > 5 { Err("too big") } else { Ok(n) }
     });
-    let run=async_step_with(|n:u16,c:Context<State>|async move{
+    let run = async_step_with(|n: u16, c: Context<State>| async move {
         tokio::task::yield_now().await;
-        c.local().set("last",n);
-        Ok::<_,()>(format!("{n}"))
-    }).named("format");
-    let flow=pipe(add.clone()).then(valid).then(run);
-    assert_eq!(flow.run_with(&ctx,2).await.unwrap(),"3");
-    assert_eq!(flow.run_with(&ctx,6).await.unwrap_err().domain(),Some(&Either::Left(Either::Right("too big"))));
-    assert_eq!(ctx.state().0.load(Ordering::Relaxed),2);
-    assert_eq!(ctx.step_state("format").get::<u16>("last").as_deref(),Some(&3));
-    assert_eq!(ctx.output_of(&add).as_deref(),Some(&7));
-    let plain=step_with(|n:i32,ctx:&Context|{assert!(ctx.try_current().is_some());n+1});
-    assert_eq!(pipe(plain.clone()).then(plain)(1).unwrap(),3);
+        c.local().set("last", n);
+        Ok::<_, ()>(format!("{n}"))
+    })
+    .named("format");
+    let flow = pipe(add.clone()).then(valid).then(run);
+    assert_eq!(flow.run_with(&ctx, 2).await.unwrap(), "3");
+    assert_eq!(
+        flow.run_with(&ctx, 6).await.unwrap_err().domain(),
+        Some(&Either::Left(Either::Right("too big")))
+    );
+    assert_eq!(ctx.state().0.load(Ordering::Relaxed), 2);
+    assert_eq!(
+        ctx.step_state("format").get::<u16>("last").as_deref(),
+        Some(&3)
+    );
+    assert_eq!(ctx.output_of(&add).as_deref(), Some(&7));
+    let plain = step_with(|n: i32, ctx: &Context| {
+        assert!(ctx.try_current().is_some());
+        n + 1
+    });
+    assert_eq!(pipe(plain.clone()).then(plain)(1).unwrap(), 3);
 }

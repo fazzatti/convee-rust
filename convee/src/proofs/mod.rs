@@ -66,5 +66,5 @@ fn admission_matches_unbounded_sum() {
 }
 
 mod lifecycle;
-mod scheduling;
 mod ownership;
+mod scheduling;

@@ -1,6 +1,6 @@
 #![doc = include_str!("README.md")]
 
-use crate::{Outcome,Domain};
+use crate::{Domain, Outcome};
 
 /// Lift a successful execution into a WIT value, or a domain error into a
 /// WIT result. Runtime failures and failed cleanup cannot be mistaken for
@@ -9,10 +9,12 @@ use crate::{Outcome,Domain};
 /// # Panics
 /// Panics if execution failed at the framework boundary. With a WASM guest
 /// using panic=abort, the host observes a trap and retires that session.
-pub fn result<T,E:Domain>(outcome:Outcome<T,E>)->Result<T,E>{
-    outcome.map_err(|error|{
-        if error.cleanup.is_empty() && let Some(crate::Cause::Domain(value))=error.cause{
-            return value
+pub fn result<T, E: Domain>(outcome: Outcome<T, E>) -> Result<T, E> {
+    outcome.map_err(|error| {
+        if error.cleanup.is_empty()
+            && let Some(crate::Cause::Domain(value)) = error.cause
+        {
+            return value;
         }
         panic!("Convee guest execution failed outside the declared result")
     })

@@ -1,6 +1,6 @@
 #![doc = include_str!("README.md")]
 
-use crate::core::{BatchFailure,resolve_batch,stop_and_drain};
+use crate::core::{BatchFailure, resolve_batch, stop_and_drain};
 use crate::ownership::{OwnerError, Pool, Resource};
 use crate::{Cancellation, Context, Data, Plan, Process, State, Step, Unit, context::unique};
 use futures::{
@@ -63,8 +63,12 @@ pub enum Engine {
     Parallel,
 }
 impl Engine {
-    fn default_slots(self)->usize{
-        if self==Engine::Concurrent{8}else{usize::MAX}
+    fn default_slots(self) -> usize {
+        if self == Engine::Concurrent {
+            8
+        } else {
+            usize::MAX
+        }
     }
 
     pub(crate) fn code(self, local: &'static str, remote: &'static str) -> &'static str {
@@ -113,7 +117,9 @@ impl Split {
 
 // Only the built-in registry and its tuple combinations can construct handles.
 // This keeps the handle layout and native generation factory trusted.
-pub(crate) mod sealed { pub trait Registry<K> {} }
+pub(crate) mod sealed {
+    pub trait Registry<K> {}
+}
 
 #[doc(hidden)]
 pub trait Groups<K>: Data + sealed::Registry<K> {
@@ -194,13 +200,14 @@ pub struct Builder<G, K, M = All> {
     marker: PhantomData<fn() -> (K, M)>,
 }
 
-type Splitter<H,I,B>=Arc<dyn Fn(H,I)->BoxFuture<'static,Result<B,BatchError>>+Send+Sync>;
-type Joiner<J,O>=Arc<dyn Fn(J)->BoxFuture<'static,Result<O,BatchError>>+Send+Sync>;
+type Splitter<H, I, B> =
+    Arc<dyn Fn(H, I) -> BoxFuture<'static, Result<B, BatchError>> + Send + Sync>;
+type Joiner<J, O> = Arc<dyn Fn(J) -> BoxFuture<'static, Result<O, BatchError>> + Send + Sync>;
 
 /// The split is typed. Join can now infer the exact shape and error mode of its input.
 pub struct Partition<G: Groups<K>, K, M, I, B> {
     builder: Builder<G, K, M>,
-    split: Splitter<G::Handles,I,B>,
+    split: Splitter<G::Handles, I, B>,
 }
 
 impl<G: Groups<K>, K, M> Builder<G, K, M> {
@@ -286,9 +293,12 @@ pub(crate) struct Generation {
 }
 
 impl Resource for Generation {
-    #[cfg(feature="parallel")]
-    fn needs_drain(&self)->bool{
-        self.groups.iter().filter_map(|g|g.control.as_ref()).any(|c|c.needs_drain())
+    #[cfg(feature = "parallel")]
+    fn needs_drain(&self) -> bool {
+        self.groups
+            .iter()
+            .filter_map(|g| g.control.as_ref())
+            .any(|c| c.needs_drain())
     }
 
     fn release(&self) -> Result<(), OwnerError> {
@@ -308,13 +318,13 @@ impl Resource for Generation {
     }
 }
 impl Generation {
-    fn register<K,G:Groups<K>>(groups:&G)->Arc<[GroupSpec]>{
-        let mut registry=Registry{groups:vec![]};
+    fn register<K, G: Groups<K>>(groups: &G) -> Arc<[GroupSpec]> {
+        let mut registry = Registry { groups: vec![] };
         groups.register(&mut registry);
         registry.groups.into()
     }
 
-    fn new(groups:Arc<[GroupSpec]>,c:&Config)->Self {
+    fn new(groups: Arc<[GroupSpec]>, c: &Config) -> Self {
         let limits = Limits {
             global: c.global,
             pending: c.pending,
@@ -336,7 +346,7 @@ pub struct Operation<G: Groups<K>, K, M: Resolution<B>, I, B: Shape, O> {
 
 struct Definition<G: Groups<K>, K, M: Resolution<B>, I, B: Shape, O> {
     partition: Partition<G, K, M, I, B>,
-    join: Joiner<M::Joined,O>,
+    join: Joiner<M::Joined, O>,
 }
 
 impl<G: Groups<K>, K: 'static, M: Resolution<B>, I: Data, B: Shape> Partition<G, K, M, I, B> {
@@ -369,9 +379,16 @@ impl<G: Groups<K>, K: 'static, M: Resolution<B>, I: Data, B: Shape> Partition<G,
         // never execute under the pool's lifecycle mutex. Native worker
         // groups allocate fresh slots in each generation.
         let groups = self.builder.groups.clone();
-        let local = (c.engine == Engine::Concurrent).then(||Generation::register(&groups));
+        let local = (c.engine == Engine::Concurrent).then(|| Generation::register(&groups));
         let pool = Pool::new(
-            move || Generation::new(local.clone().unwrap_or_else(||Generation::register(&groups)), &config),
+            move || {
+                Generation::new(
+                    local
+                        .clone()
+                        .unwrap_or_else(|| Generation::register(&groups)),
+                    &config,
+                )
+            },
             usize::MAX,
             policy,
         );
@@ -407,7 +424,9 @@ impl<G: Groups<K>, K: 'static, M: Resolution<B>, I: Data, B: Shape, O: Data> Uni
     fn id(&self) -> Arc<str> {
         self.definition.partition.builder.config.name.clone()
     }
-    fn supervises(&self)->bool{self.definition.partition.builder.config.supervised}
+    fn supervises(&self) -> bool {
+        self.definition.partition.builder.config.supervised
+    }
     fn identity(&self) -> String {
         self.definition
             .partition
@@ -418,7 +437,10 @@ impl<G: Groups<K>, K: 'static, M: Resolution<B>, I: Data, B: Shape, O: Data> Uni
     }
 }
 
-impl<G: Groups<K>, K:'static, M:Resolution<B>,I:Data,B:Shape,O:Data> crate::step::Base for Operation<G,K,M,I,B,O> {}
+impl<G: Groups<K>, K: 'static, M: Resolution<B>, I: Data, B: Shape, O: Data> crate::step::Base
+    for Operation<G, K, M, I, B, O>
+{
+}
 impl<G: Groups<K>, K: 'static, M: Resolution<B>, I: Data, B: Shape, O: Data, S: State> Process<S>
     for Operation<G, K, M, I, B, O>
 where
@@ -430,12 +452,11 @@ where
             self.id(),
             self.pool.clone(),
             move |input, ctx, permit| async move {
-                let generation =
-                    permit.map_err(BatchError::worker_admission)?;
+                let generation = permit.map_err(BatchError::worker_admission)?;
                 def.invoke(input, ctx, generation).await
             },
         );
-        p.supervised=self.supervises();
+        p.supervised = self.supervises();
         p
     }
 }
@@ -473,28 +494,30 @@ impl<G: Groups<K>, K: 'static, M: Resolution<B>, I: Data, B: Shape, O: Data>
         }
         let timer = if let Some(duration) = timeout {
             ctx.runtime()
-                .and_then(|rt|crate::runtime::timer(&rt,duration))
-                .map_err(|_| BatchError::new("RT_EXECUTOR", "a deadline requires a timer adapter"))?
+                .and_then(|rt| crate::runtime::timer(&rt, duration))
+                .map_err(|_| {
+                    BatchError::new("RT_EXECUTOR", "a deadline requires a timer adapter")
+                })?
         } else {
             future::pending().boxed()
         };
         let work = self.process(input, ctx, generation).boxed();
         match future::select(future::select(parent.cancelled(), timer), work).await {
             Either::Left((why, work)) => {
-                let reason=match why {
+                let reason = match why {
                     Either::Left(_) => aborted(),
-                    Either::Right((Ok(()),_)) => BatchError::new(
+                    Either::Right((Ok(()), _)) => BatchError::new(
                         c.engine.code("CNC_TIMEOUT", "WRK_TIMEOUT"),
                         "deadline expired",
                     ),
-                    Either::Right((Err(_),_)) => BatchError::new(
-                        "RT_EXECUTOR","the deadline timer failed",
-                    ),
+                    Either::Right((Err(_), _)) => {
+                        BatchError::new("RT_EXECUTOR", "the deadline timer failed")
+                    }
                 };
-                stop_and_drain(||signal.cancel(),work,reason).await
+                stop_and_drain(|| signal.cancel(), work, reason).await
             }
             Either::Right((result, _)) => {
-                resolve_batch(result,signal.check().err().map(|_|aborted()))
+                resolve_batch(result, signal.check().err().map(|_| aborted()))
             }
         }
     }
@@ -517,7 +540,9 @@ impl<G: Groups<K>, K: 'static, M: Resolution<B>, I: Data, B: Shape, O: Data>
             signal: ctx.cancel.clone(),
         };
         let handles = builder.groups.handles(&mut scope);
-        let jobs = (self.partition.split)(handles, input).await.map_err(BatchFailure::Callback)?;
+        let jobs = (self.partition.split)(handles, input)
+            .await
+            .map_err(BatchFailure::Callback)?;
         let check = || {
             ctx.check_cancelled().map_err(|_| {
                 BatchError::new(c.engine.code("CNC_ABORTED", "WRK_ABORTED"), "cancelled")
@@ -540,7 +565,9 @@ impl<G: Groups<K>, K: 'static, M: Resolution<B>, I: Data, B: Shape, O: Data>
         };
         let r = jobs.dispatch(&mut dispatch).await;
         check()?;
-        (self.join)(M::resolve(c.engine, r)?).await.map_err(BatchFailure::Callback)
+        (self.join)(M::resolve(c.engine, r)?)
+            .await
+            .map_err(BatchFailure::Callback)
     }
 }
 

@@ -55,23 +55,27 @@ pub enum OwnerError {
     Cleanup(Arc<str>),
 }
 
-impl std::fmt::Display for OwnerError{
-    fn fmt(&self,f:&mut std::fmt::Formatter<'_>)->std::fmt::Result{
-        match self{
-            Self::Closed=>f.write_str("the owner is closing or closed"),
-            Self::Capacity=>f.write_str("the owner has reached capacity"),
-            Self::Configuration=>f.write_str("invalid resource limits or unavailable idle timer"),
-            Self::Cleanup(why)=>write!(f,"resource cleanup failed ({why})"),
+impl std::fmt::Display for OwnerError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Closed => f.write_str("the owner is closing or closed"),
+            Self::Capacity => f.write_str("the owner has reached capacity"),
+            Self::Configuration => f.write_str("invalid resource limits or unavailable idle timer"),
+            Self::Cleanup(why) => write!(f, "resource cleanup failed ({why})"),
         }
     }
 }
-impl std::error::Error for OwnerError{}
+impl std::error::Error for OwnerError {}
 
 pub(crate) trait Resource: State {
     // An abandoned native call can need the caller's reactor to finish.
     // Never join a thread in that state on the reactor itself.
-    fn needs_drain(&self)->bool{false}
-    fn defer(&self,job:Box<dyn FnOnce()+Send>)->Result<(),OwnerError>{defer(job)}
+    fn needs_drain(&self) -> bool {
+        false
+    }
+    fn defer(&self, job: Box<dyn FnOnce() + Send>) -> Result<(), OwnerError> {
+        defer(job)
+    }
     fn release(&self) -> Result<(), OwnerError>;
 }
 
@@ -123,17 +127,19 @@ impl<R: Resource> Pool<R> {
     }
 
     #[cfg(feature = "parallel")]
-    pub fn terminate(self:&Arc<Self>, signal:impl FnOnce(&R)){
+    pub fn terminate(self: &Arc<Self>, signal: impl FnOnce(&R)) {
         // Atomically stop admission and snapshot the live generation.
-        let mut life=lock(&self.life);
-        life.terminal=true;
-        let generation=life.current.clone();
+        let mut life = lock(&self.life);
+        life.terminal = true;
+        let generation = life.current.clone();
         drop(life);
-        if let Some(generation)=generation{signal(&generation)}
+        if let Some(generation) = generation {
+            signal(&generation)
+        }
         self.dispose()
     }
 
-    #[cfg(any(test,feature="parallel",feature="wasm"))]
+    #[cfg(any(test, feature = "parallel", feature = "wasm"))]
     pub fn status(&self) -> Status {
         lock(&self.life).status
     }
@@ -149,7 +155,7 @@ impl<R: Resource> Pool<R> {
         }
     }
 
-    #[cfg(any(test,feature="parallel",feature="wasm"))]
+    #[cfg(any(test, feature = "parallel", feature = "wasm"))]
     pub fn check(&self) -> Result<(), OwnerError> {
         Self::available(&lock(&self.life))
     }
@@ -195,7 +201,7 @@ impl<R: Resource> Pool<R> {
         })
     }
 
-    fn retire(self:&Arc<Self>) -> Result<(), OwnerError> {
+    fn retire(self: &Arc<Self>) -> Result<(), OwnerError> {
         let mut life = lock(&self.life);
         if !core::may_retire(life.status.phase, life.status.active, life.releasing) {
             return life.failure.clone().map_or(Ok(()), Err);
@@ -203,20 +209,20 @@ impl<R: Resource> Pool<R> {
         life.releasing = true;
         let generation = life.current.take();
         drop(life);
-        if let Some(resource)=generation.as_ref().filter(|r|r.needs_drain()){ 
-            let pool=self.clone();
-            let held=resource.clone();
-            let scheduled=resource.defer(Box::new(move||{
-                let _=pool.finish_close(release(held));
+        if let Some(resource) = generation.as_ref().filter(|r| r.needs_drain()) {
+            let pool = self.clone();
+            let held = resource.clone();
+            let scheduled = resource.defer(Box::new(move || {
+                let _ = pool.finish_close(release(held));
             }));
             // Publishing a terminal error is safer than blocking an executor
             // if the OS cannot create another reaper thread.
-            return scheduled.or_else(|failure|self.finish_close(Err(failure)));
+            return scheduled.or_else(|failure| self.finish_close(Err(failure)));
         }
         self.finish_close(generation.map_or(Ok(()), release))
     }
 
-    fn finish_close(&self,result:Result<(),OwnerError>)->Result<(),OwnerError>{
+    fn finish_close(&self, result: Result<(), OwnerError>) -> Result<(), OwnerError> {
         let mut life = lock(&self.life);
         life.failure = result.clone().err();
         life.status.phase = core::after_close(
@@ -230,10 +236,12 @@ impl<R: Resource> Pool<R> {
         result
     }
 
-    fn begin_close(self:&Arc<Self>, terminal: bool, epoch: Option<u64>) ->u64 {
+    fn begin_close(self: &Arc<Self>, terminal: bool, epoch: Option<u64>) -> u64 {
         let mut life = lock(&self.life);
-        let generation=life.status.generation;
-        if epoch.is_some_and(|expected| !core::idle_matches(expected,life.epoch,life.status.active)) {
+        let generation = life.status.generation;
+        if epoch
+            .is_some_and(|expected| !core::idle_matches(expected, life.epoch, life.status.active))
+        {
             return generation;
         }
         life.terminal |= terminal;
@@ -249,19 +257,19 @@ impl<R: Resource> Pool<R> {
         generation
     }
 
-    #[cfg(any(test,feature="parallel",feature="wasm"))]
-    pub fn dispose(self:&Arc<Self>) {
+    #[cfg(any(test, feature = "parallel", feature = "wasm"))]
+    pub fn dispose(self: &Arc<Self>) {
         self.begin_close(true, None);
     }
 
-    #[cfg(any(test,feature="parallel",feature="wasm"))]
-    pub async fn close(self:&Arc<Self>, terminal: bool) -> Result<(), OwnerError> {
-        let closing=self.begin_close(terminal, None);
+    #[cfg(any(test, feature = "parallel", feature = "wasm"))]
+    pub async fn close(self: &Arc<Self>, terminal: bool) -> Result<(), OwnerError> {
+        let closing = self.begin_close(terminal, None);
         loop {
             let listener = self.changed.listen();
             {
                 let life = lock(&self.life);
-                if life.status.generation!=closing {
+                if life.status.generation != closing {
                     // A later generation implies that this close succeeded.
                     return Ok(());
                 }
@@ -279,17 +287,19 @@ impl<R: Resource> Pool<R> {
         runtime: Option<Arc<dyn Runtime>>,
     ) -> Result<(), OwnerError> {
         let fresh = if self.policy.is_none() {
-            if value.needs_drain(){
-                let held=value.clone();
-                value.defer(Box::new(move||{let _=release(held);}))
-            }else{
+            if value.needs_drain() {
+                let held = value.clone();
+                value.defer(Box::new(move || {
+                    let _ = release(held);
+                }))
+            } else {
                 release(value)
             }
         } else {
             Ok(())
         };
         let mut life = lock(&self.life);
-        life.status.active=core::release(life.status.active);
+        life.status.active = core::release(life.status.active);
         if life.status.active > 0 {
             return fresh;
         }
@@ -303,15 +313,20 @@ impl<R: Resource> Pool<R> {
             let epoch = life.epoch;
             let weak = Arc::downgrade(self);
             drop(life);
-            let scheduled=crate::runtime::timer(&rt,timeout).and_then(|timer|{
-                crate::runtime::spawn(&rt,Box::pin(async move {
-                    if let Either::Right((result,_)) = future::select(cancel.cancelled(),timer).await
-                        && let Some(pool) = weak.upgrade(){
-                        pool.begin_close(result.is_err(), Some(epoch));
-                    }
-                }))
+            let scheduled = crate::runtime::timer(&rt, timeout).and_then(|timer| {
+                crate::runtime::spawn(
+                    &rt,
+                    Box::pin(async move {
+                        if let Either::Right((result, _)) =
+                            future::select(cancel.cancelled(), timer).await
+                            && let Some(pool) = weak.upgrade()
+                        {
+                            pool.begin_close(result.is_err(), Some(epoch));
+                        }
+                    }),
+                )
             });
-            if scheduled.is_err(){
+            if scheduled.is_err() {
                 self.begin_close(true, Some(epoch));
                 return Err(OwnerError::Configuration);
             }
@@ -320,7 +335,7 @@ impl<R: Resource> Pool<R> {
     }
 }
 
-fn defer(job:impl FnOnce()+Send+'static)->Result<(),OwnerError>{
+fn defer(job: impl FnOnce() + Send + 'static) -> Result<(), OwnerError> {
     std::thread::Builder::new()
         .name("convee-drain".into())
         .spawn(job)
@@ -328,7 +343,7 @@ fn defer(job:impl FnOnce()+Send+'static)->Result<(),OwnerError>{
         .map_err(drain_error)
 }
 
-fn drain_error(error:std::io::Error)->OwnerError{
+fn drain_error(error: std::io::Error) -> OwnerError {
     OwnerError::Cleanup(error.to_string().into())
 }
 

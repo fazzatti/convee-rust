@@ -118,14 +118,16 @@ impl<T: Target> Shape for Job<T> {
     type Collected = Settled<T::Output, T::Error>;
 
     fn validate(&self, v: &mut Validation) -> Result<(), BatchError> {
-        use crate::core::{occurrence,Admission};
-        match occurrence(v.split,self.split,v.leaves.len(),v.limit){
-            Admission::Stale=>return Err(BatchError::new(
-                v.engine.code("CNC_JOB", "WRK_JOB"),
-                "job belongs to a different split",
-            )),
-            Admission::Full=>return Err(BatchError::capacity(v.engine)),
-            Admission::Accepted=>{}
+        use crate::core::{Admission, occurrence};
+        match occurrence(v.split, self.split, v.leaves.len(), v.limit) {
+            Admission::Stale => {
+                return Err(BatchError::new(
+                    v.engine.code("CNC_JOB", "WRK_JOB"),
+                    "job belongs to a different split",
+                ));
+            }
+            Admission::Full => return Err(BatchError::capacity(v.engine)),
+            Admission::Accepted => {}
         }
         v.leaves.push(Leaf {
             group: self.group,

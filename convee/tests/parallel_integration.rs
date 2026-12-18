@@ -302,10 +302,8 @@ async fn startup_timeout_and_panics_are_terminal() {
         .join(|v| v)
         .persistent(Policy::default());
     assert_eq!(owner.ready().await.unwrap_err().code, "WRK_STARTUP_TIMEOUT");
-    type Handler=fn(i32, &Context) -> Result<i32, ()>;
-    let panic = worker_with(|| -> Result<Handler, ()> {
-        panic!("bad factory")
-    });
+    type Handler = fn(i32, &Context) -> Result<i32, ()>;
+    let panic = worker_with(|| -> Result<Handler, ()> { panic!("bad factory") });
     let owner = parallel(panic)
         .split(|w, v: i32| w.job(v))
         .join(|v| v)
@@ -437,175 +435,214 @@ async fn failed_replacements_consume_budget_before_the_next_job() {
 
 #[test]
 fn worker_error_classification_has_stable_codes() {
-    let error=try_step(|_:()|Err::<(),_>(()))(()).unwrap_err();
-    for (failure,code) in [
-        (WorkerError::Task(Box::new(error)),"WRK_TASK"),
-        (WorkerError::Startup("bad".into()),"WRK_STARTUP"),
-        (WorkerError::StartupTimeout,"WRK_STARTUP_TIMEOUT"),
-        (WorkerError::Crash,"WRK_CRASH"),
-        (WorkerError::Timeout,"WRK_TIMEOUT"),
-        (WorkerError::Unavailable,"WRK_UNAVAILABLE"),
-        (WorkerError::Runtime,"RT_EXECUTOR"),
-    ]{assert_eq!(failure.code(),code);assert_eq!(failure.task_error().is_some(),code=="WRK_TASK")}
+    let error = try_step(|_: ()| Err::<(), _>(()))(()).unwrap_err();
+    for (failure, code) in [
+        (WorkerError::Task(Box::new(error)), "WRK_TASK"),
+        (WorkerError::Startup("bad".into()), "WRK_STARTUP"),
+        (WorkerError::StartupTimeout, "WRK_STARTUP_TIMEOUT"),
+        (WorkerError::Crash, "WRK_CRASH"),
+        (WorkerError::Timeout, "WRK_TIMEOUT"),
+        (WorkerError::Unavailable, "WRK_UNAVAILABLE"),
+        (WorkerError::Runtime, "RT_EXECUTOR"),
+    ] {
+        assert_eq!(failure.code(), code);
+        assert_eq!(failure.task_error().is_some(), code == "WRK_TASK")
+    }
 }
 
 #[test]
 fn warmup_rejections_and_terminal_close_share_the_call_boundary() {
     use futures::FutureExt;
-    let owner=parallel(worker(step(|x:u32|x))).split(|w,x:u32|w.job(x)).join(|x|x)
+    let owner = parallel(worker(step(|x: u32| x)))
+        .split(|w, x: u32| w.job(x))
+        .join(|x| x)
         .persistent(Policy::default());
-    assert_eq!(owner.ready().now_or_never().unwrap().unwrap_err().code,"RT_EXECUTOR");
+    assert_eq!(
+        owner.ready().now_or_never().unwrap().unwrap_err().code,
+        "RT_EXECUTOR"
+    );
     owner.terminate().now_or_never().unwrap().unwrap();
 }
 
 #[tokio::test]
 async fn terminate_a_live_idle_generation_and_reject_another_warmup() {
-    let owner=parallel(worker(step(|x:u32|x))).split(|w,x:u32|w.job(x)).join(|x|x)
+    let owner = parallel(worker(step(|x: u32| x)))
+        .split(|w, x: u32| w.job(x))
+        .join(|x| x)
         .persistent(Policy::default());
     owner.ready().await.unwrap();
     owner.terminate().await.unwrap();
-    assert_eq!(owner.ready().await.unwrap_err().code,"WRK_CLOSED");
+    assert_eq!(owner.ready().await.unwrap_err().code, "WRK_CLOSED");
 }
 
 #[tokio::test]
-async fn worker_limits_are_checked_before_creation_and_task_panics_retire_the_worker(){
-    let spec=worker(try_step(|x:u32|->Result<u32,()>{
-        assert_ne!(x,1);
-        if x==2 {Err(())}else{Ok(x)}
+async fn worker_limits_are_checked_before_creation_and_task_panics_retire_the_worker() {
+    let spec = worker(try_step(|x: u32| -> Result<u32, ()> {
+        assert_ne!(x, 1);
+        if x == 2 { Err(()) } else { Ok(x) }
     }));
     for invalid in [
         spec.clone().count(1025),
         spec.clone().timeout(Duration::ZERO),
         spec.clone().startup_timeout(Duration::ZERO),
-    ]{
-        let process=parallel(invalid).split(|g,x:u32|g.job(x)).join(|v|v);
-        assert_eq!(process(5).await.unwrap_err().domain().unwrap().code,"WRK_CONFIG");
+    ] {
+        let process = parallel(invalid).split(|g, x: u32| g.job(x)).join(|v| v);
+        assert_eq!(
+            process(5).await.unwrap_err().domain().unwrap().code,
+            "WRK_CONFIG"
+        );
     }
-    let run=parallel(spec).collect().split(|g,_:()|[g.job(1),g.job(2),g.job(3)]).join(|v|v);
-    let [panic,task,ok]=run(()).await.unwrap();
-    assert_eq!(panic.unwrap_err().error.domain().unwrap().code(),"WRK_CRASH");
-    assert_eq!(task.unwrap_err().error.domain().unwrap().code(),"WRK_TASK");
-    assert_eq!(ok.unwrap(),3);
+    let run = parallel(spec)
+        .collect()
+        .split(|g, _: ()| [g.job(1), g.job(2), g.job(3)])
+        .join(|v| v);
+    let [panic, task, ok] = run(()).await.unwrap();
+    assert_eq!(
+        panic.unwrap_err().error.domain().unwrap().code(),
+        "WRK_CRASH"
+    );
+    assert_eq!(task.unwrap_err().error.domain().unwrap().code(), "WRK_TASK");
+    assert_eq!(ok.unwrap(), 3);
 }
 
 #[tokio::test]
-async fn zero_idle_timeout_is_configuration_failure_on_warmup_and_call(){
-    let owner=parallel(worker(step(|x:u8|x))).split(|g,x:u8|g.job(x)).join(|v|v)
+async fn zero_idle_timeout_is_configuration_failure_on_warmup_and_call() {
+    let owner = parallel(worker(step(|x: u8| x)))
+        .split(|g, x: u8| g.job(x))
+        .join(|v| v)
         .persistent(Policy::default().idle_timeout(Duration::ZERO));
-    assert_eq!(owner.ready().await.unwrap_err().code,"WRK_CONFIG");
-    assert_eq!(owner.step()(1).await.unwrap_err().domain().unwrap().code,"WRK_CONFIG");
-    assert_eq!(owner.status().generation,0);
+    assert_eq!(owner.ready().await.unwrap_err().code, "WRK_CONFIG");
+    assert_eq!(
+        owner.step()(1).await.unwrap_err().domain().unwrap().code,
+        "WRK_CONFIG"
+    );
+    assert_eq!(owner.status().generation, 0);
     owner.close().await.unwrap();
 }
 
-
 #[tokio::test]
-async fn abandoning_a_native_future_keeps_the_reactor_available_to_its_worker(){
+async fn abandoning_a_native_future_keeps_the_reactor_available_to_its_worker() {
     // This deliberately runs on a single-thread reactor. A blocking join on
     // drop would prevent the task that releases the worker from ever running.
-    let started=Arc::new(tokio::sync::Notify::new());
-    let drained=Arc::new(tokio::sync::Notify::new());
-    let (start,finish)=(started.clone(),drained.clone());
-    let work=async_step_with(move|():(),ctx:Context|{
-        let (start,finish)=(start.clone(),finish.clone());
-        async move{
+    let started = Arc::new(tokio::sync::Notify::new());
+    let drained = Arc::new(tokio::sync::Notify::new());
+    let (start, finish) = (started.clone(), drained.clone());
+    let work = async_step_with(move |(): (), ctx: Context| {
+        let (start, finish) = (start.clone(), finish.clone());
+        async move {
             start.notify_one();
             ctx.cancellation().cancelled().await;
             tokio::time::sleep(Duration::from_millis(1)).await;
             finish.notify_one();
-            Ok::<_,()>(())
+            Ok::<_, ()>(())
         }
     });
-    let batch=parallel(worker(work)).supervision(false).split(|g,_:()|g.job(())).join(|v|v);
-    let mut call=batch(());
-    tokio::select!{
+    let batch = parallel(worker(work))
+        .supervision(false)
+        .split(|g, _: ()| g.job(()))
+        .join(|v| v);
+    let mut call = batch(());
+    tokio::select! {
         _=started.notified()=>{},
         _=&mut call=>panic!("worker completed before cancellation"),
     }
     drop(call);
-    tokio::time::timeout(Duration::from_secs(3),drained.notified()).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(3), drained.notified())
+        .await
+        .unwrap();
 
-    let owner=batch.persistent(Policy::default().reopen_on_use(true));
-    let step=owner.step();
-    let mut call=step(());
-    tokio::select!{
+    let owner = batch.persistent(Policy::default().reopen_on_use(true));
+    let step = owner.step();
+    let mut call = step(());
+    tokio::select! {
         _=started.notified()=>{},
         _=&mut call=>panic!("worker completed before cancellation"),
     }
     drop(call);
-    tokio::time::timeout(Duration::from_secs(3),owner.close()).await.unwrap().unwrap();
-    assert_eq!(owner.status().phase,convee::ownership::Phase::Dormant);
+    tokio::time::timeout(Duration::from_secs(3), owner.close())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(owner.status().phase, convee::ownership::Phase::Dormant);
     assert!(futures::FutureExt::now_or_never(drained.notified()).is_some());
     owner.dispose().await.unwrap();
 }
 
 #[tokio::test]
-async fn closing_an_abandoned_warmup_waits_without_stalling_the_executor(){
-    let (release,receive)=std::sync::mpsc::channel();
-    let gate=std::sync::Mutex::new(receive);
-    let started=Arc::new(tokio::sync::Notify::new());
-    let start=started.clone();
-    let w=worker_with(move||{
+async fn closing_an_abandoned_warmup_waits_without_stalling_the_executor() {
+    let (release, receive) = std::sync::mpsc::channel();
+    let gate = std::sync::Mutex::new(receive);
+    let started = Arc::new(tokio::sync::Notify::new());
+    let start = started.clone();
+    let w = worker_with(move || {
         start.notify_one();
-        gate.lock().unwrap().recv_timeout(Duration::from_secs(4)).unwrap();
-        Ok::<_,()>(|():(),_:&Context|Ok::<_,()>(()))
+        gate.lock()
+            .unwrap()
+            .recv_timeout(Duration::from_secs(4))
+            .unwrap();
+        Ok::<_, ()>(|(): (), _: &Context| Ok::<_, ()>(()))
     });
-    let owner=parallel(w).split(|g,():()|g.job(())).join(|()|()).persistent(Policy::default());
-    let mut warm=Box::pin(owner.ready());
-    tokio::select!{
+    let owner = parallel(w)
+        .split(|g, (): ()| g.job(()))
+        .join(|()| ())
+        .persistent(Policy::default());
+    let mut warm = Box::pin(owner.ready());
+    tokio::select! {
         _=started.notified()=>{},
         _=&mut warm=>panic!("warmup completed before release"),
     }
     drop(warm);
-    let mut close=Box::pin(owner.close());
+    let mut close = Box::pin(owner.close());
     assert!(futures::poll!(&mut close).is_pending());
     release.send(()).unwrap();
     close.await.unwrap();
-    assert_eq!(owner.status().phase,convee::ownership::Phase::Closed);
+    assert_eq!(owner.status().phase, convee::ownership::Phase::Closed);
 }
 
 #[tokio::test]
-async fn shared_generation_stays_open_until_the_last_overlapping_invocation_leaves(){
+async fn shared_generation_stays_open_until_the_last_overlapping_invocation_leaves() {
     use convee::ownership::Phase as Lifecycle;
     use tokio::sync::Notify;
-    let start=Arc::new([Notify::new(),Notify::new()]);
-    let release=Arc::new([Notify::new(),Notify::new()]);
-    let (starts,gates)=(start.clone(),release.clone());
-    let unit=async_step(move |index:usize|{
-        let (starts,gates)=(starts.clone(),gates.clone());
-        async move{
+    let start = Arc::new([Notify::new(), Notify::new()]);
+    let release = Arc::new([Notify::new(), Notify::new()]);
+    let (starts, gates) = (start.clone(), release.clone());
+    let unit = async_step(move |index: usize| {
+        let (starts, gates) = (starts.clone(), gates.clone());
+        async move {
             starts[index].notify_one();
             gates[index].notified().await;
-            Ok::<_,()>(index)
+            Ok::<_, ()>(index)
         }
     });
-    let owner=parallel(worker(unit).count(2))
-        .split(|g,index:usize|g.job(index))
-        .join(|value|value)
+    let owner = parallel(worker(unit).count(2))
+        .split(|g, index: usize| g.job(index))
+        .join(|value| value)
         .persistent(Policy::default().reopen_on_use(true));
-    let run=owner.step();
-    let first=tokio::spawn(run(0));
-    let second=tokio::spawn(run(1));
-    tokio::time::timeout(Duration::from_secs(10),async{
+    let run = owner.step();
+    let first = tokio::spawn(run(0));
+    let second = tokio::spawn(run(1));
+    tokio::time::timeout(Duration::from_secs(10), async {
         start[0].notified().await;
         start[1].notified().await;
-    }).await.unwrap();
-    assert_eq!(owner.status().generation,1);
-    assert_eq!(owner.status().active,2);
+    })
+    .await
+    .unwrap();
+    assert_eq!(owner.status().generation, 1);
+    assert_eq!(owner.status().active, 2);
     release[1].notify_one();
-    assert_eq!(second.await.unwrap().unwrap(),1);
-    assert_eq!(owner.status().active,1);
-    assert_eq!(owner.status().phase,Lifecycle::Open);
-    let mut close=Box::pin(owner.close());
+    assert_eq!(second.await.unwrap().unwrap(), 1);
+    assert_eq!(owner.status().active, 1);
+    assert_eq!(owner.status().phase, Lifecycle::Open);
+    let mut close = Box::pin(owner.close());
     assert!(futures::poll!(&mut close).is_pending());
-    assert_eq!(owner.status().phase,Lifecycle::Closing);
+    assert_eq!(owner.status().phase, Lifecycle::Closing);
     assert!(run(1).await.is_err());
     release[0].notify_one();
-    assert_eq!(first.await.unwrap().unwrap(),0);
+    assert_eq!(first.await.unwrap().unwrap(), 0);
     close.await.unwrap();
-    assert_eq!(owner.status().active,0);
+    assert_eq!(owner.status().active, 0);
     owner.ready().await.unwrap();
-    assert_eq!(owner.status().generation,2);
+    assert_eq!(owner.status().generation, 2);
     owner.dispose().await.unwrap();
-    assert_eq!(owner.status().phase,Lifecycle::Closed);
+    assert_eq!(owner.status().phase, Lifecycle::Closed);
 }

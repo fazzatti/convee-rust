@@ -40,10 +40,10 @@ fn output_failure_skips_recovery_and_keeps_its_source() {
         .recover(|_: Infallible| 42);
     let unit = step(|x: i32| x).with_plugin(bad);
     let e = pipe(unit).run(42).unwrap_err();
-    assert_eq!(e.code(),"DOMAIN");
-    assert_eq!(e.domain(),Some(&Either::Left("rejected")));
-    assert_eq!(e.trace.len(),2);
-    assert_eq!(e.trace[0].phase,Phase::Output);
+    assert_eq!(e.code(), "DOMAIN");
+    assert_eq!(e.domain(), Some(&Either::Left("rejected")));
+    assert_eq!(e.trace.len(), 2);
+    assert_eq!(e.trace[0].phase, Phase::Output);
 }
 
 #[test]
@@ -176,81 +176,126 @@ fn a_panicking_snapshot_clone_cannot_skip_cleanup() {
 }
 
 #[test]
-fn fallible_gates_widen_errors_without_entering_recovery(){
-    #[derive(Debug,PartialEq)]struct Authorization;
-    #[derive(Debug,PartialEq)]struct Arithmetic;
-    #[derive(Debug,PartialEq)]struct Limit;
-    let base=try_step(|x:u8|100u8.checked_div(x).ok_or(Arithmetic));
-    let secured=base.with_plugin(plugin().try_input(|v:u8|if v==1{Err(Authorization)}else{Ok(v)}))
-        .with_plugin(plugin().try_output(|v:u8|if v>10{Err(Limit)}else{Ok(v)}));
-    let divide:Outcome<u8,Either<Limit,Either<Authorization,Arithmetic>>>=secured(0);
-    assert_eq!(divide.unwrap_err().domain(),Some(&Either::Right(Either::Right(Arithmetic))));
-    assert_eq!(secured(1).unwrap_err().domain(),Some(&Either::Right(Either::Left(Authorization))));
-    assert_eq!(secured(2).unwrap_err().domain(),Some(&Either::Left(Limit)));
-    let recovered=secured.with_plugin(plugin().recover(|_:Arithmetic|7));
-    assert_eq!(recovered(0).unwrap(),7);
-    assert_eq!(recovered(1).unwrap_err().domain(),Some(&Either::Right(Either::Left(Authorization))));
-    assert_eq!(recovered(2).unwrap_err().domain(),Some(&Either::Left(Limit)));
-    assert_eq!(recovered(10).unwrap(),10);
-    assert_eq!(base(1).unwrap(),100);
-    assert_eq!(base(0).unwrap_err().domain(),Some(&Arithmetic));
+fn fallible_gates_widen_errors_without_entering_recovery() {
+    #[derive(Debug, PartialEq)]
+    struct Authorization;
+    #[derive(Debug, PartialEq)]
+    struct Arithmetic;
+    #[derive(Debug, PartialEq)]
+    struct Limit;
+    let base = try_step(|x: u8| 100u8.checked_div(x).ok_or(Arithmetic));
+    let secured = base
+        .with_plugin(plugin().try_input(|v: u8| if v == 1 { Err(Authorization) } else { Ok(v) }))
+        .with_plugin(plugin().try_output(|v: u8| if v > 10 { Err(Limit) } else { Ok(v) }));
+    let divide: Outcome<u8, Either<Limit, Either<Authorization, Arithmetic>>> = secured(0);
+    assert_eq!(
+        divide.unwrap_err().domain(),
+        Some(&Either::Right(Either::Right(Arithmetic)))
+    );
+    assert_eq!(
+        secured(1).unwrap_err().domain(),
+        Some(&Either::Right(Either::Left(Authorization)))
+    );
+    assert_eq!(secured(2).unwrap_err().domain(), Some(&Either::Left(Limit)));
+    let recovered = secured.with_plugin(plugin().recover(|_: Arithmetic| 7));
+    assert_eq!(recovered(0).unwrap(), 7);
+    assert_eq!(
+        recovered(1).unwrap_err().domain(),
+        Some(&Either::Right(Either::Left(Authorization)))
+    );
+    assert_eq!(
+        recovered(2).unwrap_err().domain(),
+        Some(&Either::Left(Limit))
+    );
+    assert_eq!(recovered(10).unwrap(), 10);
+    assert_eq!(base(1).unwrap(), 100);
+    assert_eq!(base(0).unwrap_err().domain(), Some(&Arithmetic));
 }
 
-
 #[test]
-fn scoped_hooks_share_invocation_state_and_retain_only_explicit_state(){
-    struct Config{limit:u8,released:AtomicUsize}
-    let ctx=Context::new(Config{limit:9,released:AtomicUsize::new(0)});
-    let rules=plugin().named("rules")
-        .on_input_with(|v:u8,c:&Context<Config>|{
-            assert_eq!(c.current().frame.phase,Phase::Input);
+fn scoped_hooks_share_invocation_state_and_retain_only_explicit_state() {
+    struct Config {
+        limit: u8,
+        released: AtomicUsize,
+    }
+    let ctx = Context::new(Config {
+        limit: 9,
+        released: AtomicUsize::new(0),
+    });
+    let rules = plugin()
+        .named("rules")
+        .on_input_with(|v: u8, c: &Context<Config>| {
+            assert_eq!(c.current().frame.phase, Phase::Input);
             assert!(c.invocation().is_empty());
-            c.invocation().set("received",v);
+            c.invocation().set("received", v);
             v.saturating_add(1)
         })
-        .on_error_with(|e:&str,i:&u8,c:&Context<Config>|{
-            assert_eq!(c.current().frame.phase,Phase::Error);
-            assert_eq!(e,"over");
-            assert_eq!(*i,*c.invocation().get::<u8>("received").unwrap()+1);
-            if *i==10{Ok(c.state().limit)}else{Err(*i)}
+        .on_error_with(|e: &str, i: &u8, c: &Context<Config>| {
+            assert_eq!(c.current().frame.phase, Phase::Error);
+            assert_eq!(e, "over");
+            assert_eq!(*i, *c.invocation().get::<u8>("received").unwrap() + 1);
+            if *i == 10 {
+                Ok(c.state().limit)
+            } else {
+                Err(*i)
+            }
         })
-        .on_output_with(|n:u8,c:&Context<Config>|{
-            assert_eq!(c.current().frame.phase,Phase::Output);
-            c.local().set("last",n);
-            n*2
+        .on_output_with(|n: u8, c: &Context<Config>| {
+            assert_eq!(c.current().frame.phase, Phase::Output);
+            c.local().set("last", n);
+            n * 2
         })
-        .on_finally_with(|c:&Context<Config>|{
-            assert_eq!(c.current().frame.phase,Phase::Finally);
+        .on_finally_with(|c: &Context<Config>| {
+            assert_eq!(c.current().frame.phase, Phase::Finally);
             assert!(c.invocation().remove::<u8>("received").is_some());
-            c.state().released.fetch_add(1,Ordering::SeqCst);
+            c.state().released.fetch_add(1, Ordering::SeqCst);
         });
-    let unit=try_step_with(|v:u8,c:&Context<Config>|if v>c.state().limit{Err("over")}else{Ok(v)})
-        .with_plugin(rules.clone());
-    assert_eq!(unit.run_with(&ctx,1).unwrap(),4);
-    assert_eq!(unit.run_with(&ctx,9).unwrap(),18);
-    assert_eq!(unit.run_with(&ctx,10).unwrap_err().domain(),Some(&11));
-    assert_eq!(ctx.plugin_state(rules.id()).get::<u8>("last").as_deref(),Some(&9));
-    assert_eq!(ctx.state().released.load(Ordering::SeqCst),3);
-    assert_eq!(unit.plugins()[0].phases.len(),4);
+    let unit = try_step_with(|v: u8, c: &Context<Config>| {
+        if v > c.state().limit {
+            Err("over")
+        } else {
+            Ok(v)
+        }
+    })
+    .with_plugin(rules.clone());
+    assert_eq!(unit.run_with(&ctx, 1).unwrap(), 4);
+    assert_eq!(unit.run_with(&ctx, 9).unwrap(), 18);
+    assert_eq!(unit.run_with(&ctx, 10).unwrap_err().domain(), Some(&11));
+    assert_eq!(
+        ctx.plugin_state(rules.id()).get::<u8>("last").as_deref(),
+        Some(&9)
+    );
+    assert_eq!(ctx.state().released.load(Ordering::SeqCst), 3);
+    assert_eq!(unit.plugins()[0].phases.len(), 4);
 }
 
-
 #[test]
-fn unwinding_recovery_preserves_child_cleanup_and_enclosing_cleanup(){
-    let child=try_step(|_:()|Err::<u8,_>("bad")).named("decode")
-        .with_plugin(plugin().try_finally(|_:Context|Err("child")));
-    let parent=pipe(child).named("parent")
-        .with_plugin(plugin().named("broken").on_error(|_:&str|->Result<u8,()>{
-            panic!("unexpected recovery failure")
-        }))
-        .with_plugin(plugin().recover(|_:()|panic!("no sibling recovery")))
-        .with_plugin(plugin().try_finally(|_:Context|Err("parent")));
-    let err=parent(()).unwrap_err();
-    assert_eq!(err.code(),"RT_000");
-    assert_eq!(err.runtime_cause().unwrap().frame.plugin.as_deref(),Some("broken"));
-    assert_eq!(err.trace[0].phase,Phase::Error);
-    assert_eq!(err.trace[1].step.as_ref(),"decode");
-    assert_eq!(err.trace[2].step.as_ref(),"parent");
-    let causes:Vec<_>=err.cleanup.iter().map(|d|*d.cause::<&str>().unwrap()).collect();
-    assert_eq!(causes,["child","parent"]);
+fn unwinding_recovery_preserves_child_cleanup_and_enclosing_cleanup() {
+    let child = try_step(|_: ()| Err::<u8, _>("bad"))
+        .named("decode")
+        .with_plugin(plugin().try_finally(|_: Context| Err("child")));
+    let parent = pipe(child)
+        .named("parent")
+        .with_plugin(
+            plugin()
+                .named("broken")
+                .on_error(|_: &str| -> Result<u8, ()> { panic!("unexpected recovery failure") }),
+        )
+        .with_plugin(plugin().recover(|_: ()| panic!("no sibling recovery")))
+        .with_plugin(plugin().try_finally(|_: Context| Err("parent")));
+    let err = parent(()).unwrap_err();
+    assert_eq!(err.code(), "RT_000");
+    assert_eq!(
+        err.runtime_cause().unwrap().frame.plugin.as_deref(),
+        Some("broken")
+    );
+    assert_eq!(err.trace[0].phase, Phase::Error);
+    assert_eq!(err.trace[1].step.as_ref(), "decode");
+    assert_eq!(err.trace[2].step.as_ref(), "parent");
+    let causes: Vec<_> = err
+        .cleanup
+        .iter()
+        .map(|d| *d.cause::<&str>().unwrap())
+        .collect();
+    assert_eq!(causes, ["child", "parent"]);
 }

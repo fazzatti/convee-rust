@@ -30,7 +30,7 @@ pub(crate) fn may_retire(phase: Phase, active: usize, releasing: bool) -> bool {
     phase == Phase::Closing && active == 0 && !releasing
 }
 
-#[cfg(any(kani,feature="parallel",feature="wasm"))]
+#[cfg(any(kani, feature = "parallel", feature = "wasm"))]
 pub(crate) fn may_restart(
     used: usize,
     limit: usize,
@@ -70,154 +70,199 @@ pub(crate) fn ambiguous(parent: bool, previous: bool, same: bool) -> bool {
     parent || (previous && !same)
 }
 
-
 /// Execute input transformations, then the wrapped body with its recovery
 /// lane, then output transformations. A failure short-circuits only this
 /// sequence. Finalization is outside it on the driver's unconditional path.
-pub(crate) async fn run_gates<I,O,E,Input,Body,Output>(
-    input:Input,body:impl FnOnce(I)->Body,output:impl FnOnce(O)->Output,
-)->Result<O,E>
-where Input:Future<Output=Result<I,E>>,Body:Future<Output=Result<O,E>>,Output:Future<Output=Result<O,E>>{
-    let effective=input.await?;
-    let result=body(effective).await?;
+pub(crate) async fn run_gates<I, O, E, Input, Body, Output>(
+    input: Input,
+    body: impl FnOnce(I) -> Body,
+    output: impl FnOnce(O) -> Output,
+) -> Result<O, E>
+where
+    Input: Future<Output = Result<I, E>>,
+    Body: Future<Output = Result<O, E>>,
+    Output: Future<Output = Result<O, E>>,
+{
+    let effective = input.await?;
+    let result = body(effective).await?;
     output(result).await
 }
 
 /// A pipeline edge. Pass the value directly and stop at the first failure.
-pub(crate) async fn advance<I,O,E,Before,After>(
-    previous:Before,next:impl FnOnce(I)->After,
-)->Result<O,E>
-where Before:Future<Output=Result<I,E>>,After:Future<Output=Result<O,E>>{
+pub(crate) async fn advance<I, O, E, Before, After>(
+    previous: Before,
+    next: impl FnOnce(I) -> After,
+) -> Result<O, E>
+where
+    Before: Future<Output = Result<I, E>>,
+    After: Future<Output = Result<O, E>>,
+{
     next(previous.await?).await
 }
 
 /// Visit every finalizer once. Its outcome may add a failure and can never
 /// terminate the walk or skip a later registration.
-pub(crate) async fn finalize<T,E,F>(
-    hooks:impl IntoIterator<Item=T>,
-    mut call:impl FnMut(T)->F,
-    mut failure:impl FnMut(E),
-) where F:Future<Output=Result<(),E>>{
-    for hook in hooks{
-        if let Err(e)=call(hook).await{failure(e)}
+pub(crate) async fn finalize<T, E, F>(
+    hooks: impl IntoIterator<Item = T>,
+    mut call: impl FnMut(T) -> F,
+    mut failure: impl FnMut(E),
+) where
+    F: Future<Output = Result<(), E>>,
+{
+    for hook in hooks {
+        if let Err(e) = call(hook).await {
+            failure(e)
+        }
     }
 }
 
 /// No execution can count as a success when any cleanup operation failed.
-pub(crate) fn completed<O,E,F>(
-    result:Result<O,E>,failures:Vec<F>,attach:impl FnOnce(Option<E>,Vec<F>)->E,
-)->Result<O,E>{
-    if cleanup_overrides(failures.len()){Err(attach(result.err(),failures))}else{result}
+pub(crate) fn completed<O, E, F>(
+    result: Result<O, E>,
+    failures: Vec<F>,
+    attach: impl FnOnce(Option<E>, Vec<F>) -> E,
+) -> Result<O, E> {
+    if cleanup_overrides(failures.len()) {
+        Err(attach(result.err(), failures))
+    } else {
+        result
+    }
 }
 
-pub(crate) fn keep(accepted:bool,removed:bool)->bool{
+pub(crate) fn keep(accepted: bool, removed: bool) -> bool {
     accepted && !removed
 }
 
 /// Select the earliest eligible occurrence, including when earlier groups
 /// are saturated. Queue mutation and notification are separate operations.
-pub(crate) fn select<T>(items:impl IntoIterator<Item=T>,eligible:impl FnMut(T)->bool)->Option<usize>{
+pub(crate) fn select<T>(
+    items: impl IntoIterator<Item = T>,
+    eligible: impl FnMut(T) -> bool,
+) -> Option<usize> {
     items.into_iter().position(eligible)
 }
 
-#[derive(PartialEq,Eq,Debug)]
-pub(crate) enum Admission{Stale,Full,Accepted}
-pub(crate) fn occurrence(owner:u64,split:u64,position:usize,limit:usize)->Admission{
-    if owner!=split{Admission::Stale}
-    else if fits(position,1,limit){Admission::Accepted}
-    else{Admission::Full}
+#[derive(PartialEq, Eq, Debug)]
+pub(crate) enum Admission {
+    Stale,
+    Full,
+    Accepted,
+}
+pub(crate) fn occurrence(owner: u64, split: u64, position: usize, limit: usize) -> Admission {
+    if owner != split {
+        Admission::Stale
+    } else if fits(position, 1, limit) {
+        Admission::Accepted
+    } else {
+        Admission::Full
+    }
 }
 
 /// A leaving call or ticket always corresponds to one successful admission.
-pub(crate) fn release(count:usize)->usize{
+pub(crate) fn release(count: usize) -> usize {
     count.checked_sub(1).expect("unbalanced admission")
 }
 
-pub(crate) fn idle_matches(expected:u64,current:u64,active:usize)->bool{
-    expected==current&&active==0
+pub(crate) fn idle_matches(expected: u64, current: u64, active: usize) -> bool {
+    expected == current && active == 0
 }
 
-#[cfg(any(kani,feature="parallel",feature="wasm"))]
-pub(crate) fn restart(used:usize,limit:usize,cleanup_failed:bool)->Option<usize>{
-    may_restart(used,limit,true,cleanup_failed).then(||used+1)
+#[cfg(any(kani, feature = "parallel", feature = "wasm"))]
+pub(crate) fn restart(used: usize, limit: usize, cleanup_failed: bool) -> Option<usize> {
+    may_restart(used, limit, true, cleanup_failed).then(|| used + 1)
 }
 
-#[cfg(any(kani,feature="wasm"))]
-#[derive(Debug,Clone,Copy,PartialEq,Eq)]
-pub(crate) enum SetupFailure{
-    Rollback,Initial,Exhausted,Retry,
+#[cfg(any(kani, feature = "wasm"))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SetupFailure {
+    Rollback,
+    Initial,
+    Exhausted,
+    Retry,
 }
 
 /// Initialization failures may only retry a replacement. Failed rollback
 /// poisons the entire generation at any point in its life.
-#[cfg(any(kani,feature="wasm"))]
-pub(crate) fn setup_failure(started:bool,used:usize,limit:usize,rollback_failed:bool)->SetupFailure{
-    if rollback_failed{SetupFailure::Rollback}
-    else if !started{SetupFailure::Initial}
-    else if used>=limit{SetupFailure::Exhausted}
-    else{SetupFailure::Retry}
+#[cfg(any(kani, feature = "wasm"))]
+pub(crate) fn setup_failure(
+    started: bool,
+    used: usize,
+    limit: usize,
+    rollback_failed: bool,
+) -> SetupFailure {
+    if rollback_failed {
+        SetupFailure::Rollback
+    } else if !started {
+        SetupFailure::Initial
+    } else if used >= limit {
+        SetupFailure::Exhausted
+    } else {
+        SetupFailure::Retry
+    }
 }
 
-#[cfg(any(kani,feature="wasm"))]
-pub(crate) fn settle_guest<T,A,F>(
-    result:Result<Result<T,A>,F>,
-    retire:impl FnOnce()->Result<(),F>,
-    combine:impl FnOnce(F,F)->F,
-)->Result<Result<T,A>,F>{
+#[cfg(any(kani, feature = "wasm"))]
+pub(crate) fn settle_guest<T, A, F>(
+    result: Result<Result<T, A>, F>,
+    retire: impl FnOnce() -> Result<(), F>,
+    combine: impl FnOnce(F, F) -> F,
+) -> Result<Result<T, A>, F> {
     match result {
-        Ok(value)=>Ok(value),
-        Err(fault)=>match retire(){
-            Ok(())=>Err(fault),
-            Err(release)=>Err(combine(fault,release)),
-        }
+        Ok(value) => Ok(value),
+        Err(fault) => match retire() {
+            Ok(()) => Err(fault),
+            Err(release) => Err(combine(fault, release)),
+        },
     }
 }
 
 /// Only the first supervising boundary needs to own an executor task.
-pub(crate) fn needs_task(requested:bool,already_supervised:bool)->bool{
+pub(crate) fn needs_task(requested: bool, already_supervised: bool) -> bool {
     requested && !already_supervised
 }
 
 /// An explicit split or join failure has precedence over a cancellation
 /// that races its callback. Task results yield to the stop request.
-pub(crate) enum BatchFailure<E>{
+pub(crate) enum BatchFailure<E> {
     Callback(E),
     Execution(E),
 }
-impl<E> From<E> for BatchFailure<E>{
-    fn from(value:E)->Self{Self::Execution(value)}
+impl<E> From<E> for BatchFailure<E> {
+    fn from(value: E) -> Self {
+        Self::Execution(value)
+    }
 }
 
-pub(crate) fn resolve_batch<T,E>(
-    result:Result<T,BatchFailure<E>>,
-    stopped:Option<E>,
-)->Result<T,E>{
-    match (result,stopped) {
-        (Err(BatchFailure::Callback(error)),_)=>Err(error),
-        (_,Some(reason))=>Err(reason),
-        (Err(BatchFailure::Execution(error)),None)=>Err(error),
-        (Ok(value),None)=>Ok(value),
+pub(crate) fn resolve_batch<T, E>(
+    result: Result<T, BatchFailure<E>>,
+    stopped: Option<E>,
+) -> Result<T, E> {
+    match (result, stopped) {
+        (Err(BatchFailure::Callback(error)), _) => Err(error),
+        (_, Some(reason)) => Err(reason),
+        (Err(BatchFailure::Execution(error)), None) => Err(error),
+        (Ok(value), None) => Ok(value),
     }
 }
 
 /// Keep ownership of the running future while cancellation is delivered.
 /// Returning the error only after the work settles protects task cleanup.
-pub(crate) async fn stop_and_drain<T,E>(
-    cancel:impl FnOnce(),
-    work:impl Future<Output=Result<T,BatchFailure<E>>>,
-    reason:E,
-)->Result<T,E>{
+pub(crate) async fn stop_and_drain<T, E>(
+    cancel: impl FnOnce(),
+    work: impl Future<Output = Result<T, BatchFailure<E>>>,
+    reason: E,
+) -> Result<T, E> {
     cancel();
-    resolve_batch(work.await,Some(reason))
+    resolve_batch(work.await, Some(reason))
 }
 
 /// Size of a bounded report and the count of records it omitted.
-pub(crate) fn diagnostic_width(total:usize)->(usize,usize){
-    (total.min(100),total.saturating_sub(100))
+pub(crate) fn diagnostic_width(total: usize) -> (usize, usize) {
+    (total.min(100), total.saturating_sub(100))
 }
 
 #[cfg(kani)]
-#[path="proofs/mod.rs"]
+#[path = "proofs/mod.rs"]
 mod proofs;
 
 #[cfg(test)]
@@ -226,9 +271,9 @@ mod unit_tests {
 
     #[test]
     fn admission_handles_zero_full_and_overflow() {
-        assert!(!eligible(2,2,0,1));
-        assert!(!eligible(0,2,1,1));
-        assert!(eligible(1,2,0,1));
+        assert!(!eligible(2, 2, 0, 1));
+        assert!(!eligible(0, 2, 1, 1));
+        assert!(eligible(1, 2, 0, 1));
         assert!(fits(0, 0, 0));
         assert!(fits(2, 2, 4));
         assert!(!fits(3, 2, 4));

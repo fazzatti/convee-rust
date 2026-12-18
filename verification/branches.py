@@ -11,7 +11,7 @@ groups = defaultdict(list)
 for function in data["functions"]:
     branches = function.get("branches", [])
     path = Path(function["filenames"][0])
-    if branches and path.is_relative_to(Path.cwd()) and path.is_file():
+    if branches and path.is_relative_to(Path.cwd()) and path.is_file() and "tests" not in path.parts and not path.name.endswith("tests.rs"):
         groups[path, tuple(function["regions"][0][:2])].append(branches)
 for (file, start), instances in sorted(groups.items()):
     def missed(branches):

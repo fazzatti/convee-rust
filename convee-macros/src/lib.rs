@@ -70,7 +70,8 @@ fn result(ret: &ReturnType) -> (Type, Type, bool) {
         ReturnType::Type(_, ty) => *ty.clone(),
     };
     if let Some(args) = params(&ty, "Result").or_else(|| params(&ty, "Recovery"))
-        && let [value, error] = args.as_slice(){
+        && let [value, error] = args.as_slice()
+    {
         return (value.clone(), error.clone(), true);
     }
     (ty, parse_quote!(::std::convert::Infallible), false)
@@ -92,11 +93,14 @@ fn payload(ty: &Type) -> Type {
     }
 }
 
-fn inject_context(ty:&Type)->syn::Result<Tokens>{
+fn inject_context(ty: &Type) -> syn::Result<Tokens> {
     match ty {
-        Type::Reference(r) if r.mutability.is_some() => Err(Error::new_spanned(ty,"take &Context<S> and use application state for controlled mutation")),
-        Type::Reference(_)=>Ok(quote!(&__ctx)),
-        _=>Ok(quote!(__ctx.clone())),
+        Type::Reference(r) if r.mutability.is_some() => Err(Error::new_spanned(
+            ty,
+            "take &Context<S> and use application state for controlled mutation",
+        )),
+        Type::Reference(_) => Ok(quote!(&__ctx)),
+        _ => Ok(quote!(__ctx.clone())),
     }
 }
 
@@ -126,24 +130,24 @@ fn expand_step(attr: Tokens, mut item: ItemFn) -> syn::Result<Tokens> {
         let ty = &*pat.ty;
         let x = payload(ty);
         if let Some(ctx) = params(&x, "Context") {
-            if state.is_some(){
-                return Err(Error::new_spanned(arg,"only one context can be injected"));
+            if state.is_some() {
+                return Err(Error::new_spanned(arg, "only one context can be injected"));
             }
             state = Some(ctx.into_iter().next().unwrap_or_else(|| parse_quote!(())));
             args.push(inject_context(ty)?);
         } else {
             let slot = format_ident!("__arg{}", vars.len());
             inputs.push(x);
-            match ty{
-                Type::Reference(r) if r.mutability.is_some()=>{
+            match ty {
+                Type::Reference(r) if r.mutability.is_some() => {
                     args.push(quote!(&mut #slot));
                     vars.push(quote!(mut #slot));
                 }
-                Type::Reference(_)=>{
+                Type::Reference(_) => {
                     args.push(quote!(&#slot));
                     vars.push(quote!(#slot));
                 }
-                _=>{
+                _ => {
                     args.push(quote!(#slot));
                     vars.push(quote!(#slot));
                 }

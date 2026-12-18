@@ -11,5 +11,7 @@ for (const [name, entry] of Object.entries(reference.imports)) {
     imports[name] = "./reference/" + entry.slice(2);
   }
 }
-await writeFile(new URL("./reference.json", import.meta.url),
-  JSON.stringify({ imports }, null, 2) + "\n");
+await writeFile(
+  new URL("./reference.json", import.meta.url),
+  JSON.stringify({ imports }, null, 2) + "\n",
+);

@@ -1,19 +1,21 @@
-use futures::FutureExt;
 use super::*;
 use crate::runtime::{RuntimeError, Task};
+use futures::FutureExt;
 
-enum Dummy{
+enum Dummy {
     Ordinary,
     Panics,
     Draining(std::sync::mpsc::Sender<std::thread::ThreadId>),
 }
 impl Resource for Dummy {
-    fn needs_drain(&self)->bool{matches!(self,Self::Draining(_))}
+    fn needs_drain(&self) -> bool {
+        matches!(self, Self::Draining(_))
+    }
     fn release(&self) -> Result<(), OwnerError> {
         match self {
-            Self::Ordinary=>{},
-            Self::Panics=>panic!("release"),
-            Self::Draining(tx)=>tx.send(std::thread::current().id()).unwrap(),
+            Self::Ordinary => {}
+            Self::Panics => panic!("release"),
+            Self::Draining(tx) => tx.send(std::thread::current().id()).unwrap(),
         }
         Ok(())
     }
@@ -98,121 +100,170 @@ async fn expired_deadline_does_not_retain_or_revive_the_owner() {
     assert!(weak.upgrade().is_none());
 }
 
-#[cfg(feature="tokio")]
-#[tokio::test(start_paused=true)]
+#[cfg(feature = "tokio")]
+#[tokio::test(start_paused = true)]
 async fn ordinary_release_idle_reuse_and_terminal_paths() {
-    let fresh=Pool::new(||Dummy::Ordinary,1,None);
-    let rt=crate::runtime::current();
+    let fresh = Pool::new(|| Dummy::Ordinary, 1, None);
+    let rt = crate::runtime::current();
     fresh.enter(rt.clone()).unwrap().finish().unwrap();
-    let p=Pool::new(||Dummy::Ordinary,1,Some(Policy::default().idle_timeout(Duration::from_secs(1))));
+    let p = Pool::new(
+        || Dummy::Ordinary,
+        1,
+        Some(Policy::default().idle_timeout(Duration::from_secs(1))),
+    );
     p.enter(rt.clone()).unwrap().finish().unwrap();
     tokio::task::yield_now().await;
     p.enter(rt.clone()).unwrap().finish().unwrap();
     tokio::task::yield_now().await;
     tokio::time::advance(Duration::from_secs(2)).await;
     tokio::task::yield_now().await;
-    assert_eq!(p.status().phase,Phase::Closed);
-    assert!(matches!(p.enter(rt),Err(OwnerError::Closed)));
+    assert_eq!(p.status().phase, Phase::Closed);
+    assert!(matches!(p.enter(rt), Err(OwnerError::Closed)));
 }
 
 #[test]
-fn reject_zero_capacity_and_zero_idle_delay_before_resource_allocation(){
-    for (limit,policy) in [(0,None),(2,Some(Policy::default().idle_timeout(Duration::ZERO)))]{
-        let p=Pool::new(||Dummy::Ordinary,limit,policy);
-        assert!(matches!(p.enter(Some(Arc::new(Refuse))),Err(OwnerError::Configuration)));
-        assert_eq!(p.status().active,0);
-        assert_eq!(p.status().generation,0);
+fn reject_zero_capacity_and_zero_idle_delay_before_resource_allocation() {
+    for (limit, policy) in [
+        (0, None),
+        (2, Some(Policy::default().idle_timeout(Duration::ZERO))),
+    ] {
+        let p = Pool::new(|| Dummy::Ordinary, limit, policy);
+        assert!(matches!(
+            p.enter(Some(Arc::new(Refuse))),
+            Err(OwnerError::Configuration)
+        ));
+        assert_eq!(p.status().active, 0);
+        assert_eq!(p.status().generation, 0);
     }
 }
 
 #[tokio::test]
-async fn a_waiter_observes_only_the_generation_it_closed(){
-    let p=Pool::new(|| Dummy::Ordinary,1,Some(Policy::default().reopen_on_use(true)));
-    let first=p.enter(None).unwrap();
-    let mut old=Box::pin(p.close(false));
+async fn a_waiter_observes_only_the_generation_it_closed() {
+    let p = Pool::new(
+        || Dummy::Ordinary,
+        1,
+        Some(Policy::default().reopen_on_use(true)),
+    );
+    let first = p.enter(None).unwrap();
+    let mut old = Box::pin(p.close(false));
     assert!(futures::poll!(&mut old).is_pending());
     first.finish().unwrap();
-    let second=p.enter(None).unwrap();
-    let mut current=Box::pin(p.close(false));
+    let second = p.enter(None).unwrap();
+    let mut current = Box::pin(p.close(false));
     assert!(futures::poll!(&mut current).is_pending());
-    assert_eq!(old.now_or_never(),Some(Ok(())));
+    assert_eq!(old.now_or_never(), Some(Ok(())));
     second.finish().unwrap();
     current.await.unwrap();
 }
 
 #[tokio::test]
-async fn a_failed_timer_cannot_close_a_later_call(){
-    struct Reentrant{
-        pool:Arc<Pool<Dummy>>,
-        active:Mutex<Option<Lease<Dummy>>>,
+async fn a_failed_timer_cannot_close_a_later_call() {
+    struct Reentrant {
+        pool: Arc<Pool<Dummy>>,
+        active: Mutex<Option<Lease<Dummy>>>,
     }
-    impl Runtime for Reentrant{
-        fn spawn(&self,_:Task)->Result<(),RuntimeError>{
-            *lock(&self.active)=Some(self.pool.enter(Some(Arc::new(Refuse))).unwrap());
+    impl Runtime for Reentrant {
+        fn spawn(&self, _: Task) -> Result<(), RuntimeError> {
+            *lock(&self.active) = Some(self.pool.enter(Some(Arc::new(Refuse))).unwrap());
             Err(RuntimeError::Shutdown)
         }
-        fn sleep(&self,_:Duration)->Task{Box::pin(future::pending())}
+        fn sleep(&self, _: Duration) -> Task {
+            Box::pin(future::pending())
+        }
     }
-    let p=Pool::new(||Dummy::Ordinary,1,Some(Policy::default().idle_timeout(Duration::from_secs(1))));
-    let rt=Arc::new(Reentrant{pool:p.clone(),active:Mutex::new(None)});
-    assert_eq!(p.enter(Some(rt.clone())).unwrap().finish(),Err(OwnerError::Configuration));
-    assert_eq!(p.status().active,1);
-    assert_eq!(p.status().phase,Phase::Open);
+    let p = Pool::new(
+        || Dummy::Ordinary,
+        1,
+        Some(Policy::default().idle_timeout(Duration::from_secs(1))),
+    );
+    let rt = Arc::new(Reentrant {
+        pool: p.clone(),
+        active: Mutex::new(None),
+    });
+    assert_eq!(
+        p.enter(Some(rt.clone())).unwrap().finish(),
+        Err(OwnerError::Configuration)
+    );
+    assert_eq!(p.status().active, 1);
+    assert_eq!(p.status().phase, Phase::Open);
     p.dispose();
     lock(&rt.active).take().unwrap().finish().unwrap();
-    assert_eq!(p.status().phase,Phase::Closed);
+    assert_eq!(p.status().phase, Phase::Closed);
 }
 
 #[tokio::test]
-async fn panicking_idle_timer_permanently_retires_the_owner(){
+async fn panicking_idle_timer_permanently_retires_the_owner() {
     struct Timer;
-    impl Runtime for Timer{
-        fn spawn(&self,task:Task)->Result<(),RuntimeError>{
+    impl Runtime for Timer {
+        fn spawn(&self, task: Task) -> Result<(), RuntimeError> {
             tokio::spawn(task);
             Ok(())
         }
-        fn sleep(&self,_:Duration)->Task{Box::pin(async{panic!("missing reactor")})}
-    }
-    let p=Pool::new(||Dummy::Ordinary,1,Some(Policy::default().reopen_on_use(true).idle_timeout(Duration::from_secs(1))));
-    p.enter(Some(Arc::new(Timer))).unwrap().finish().unwrap();
-    tokio::task::yield_now().await;
-    assert_eq!(p.status().phase,Phase::Closed);
-}
-
-
-#[tokio::test]
-async fn deferred_cleanup_failure_is_terminal_even_when_reopening_is_enabled(){
-    struct Deferred{refuse:bool}
-    impl Resource for Deferred{
-        fn needs_drain(&self)->bool{true}
-        fn release(&self)->Result<(),OwnerError>{Err(OwnerError::Cleanup("release".into()))}
-        fn defer(&self,job:Box<dyn FnOnce()+Send>)->Result<(),OwnerError>{
-            if self.refuse{Err(drain_error(std::io::Error::other("launch")))}else{defer(job)}
+        fn sleep(&self, _: Duration) -> Task {
+            Box::pin(async { panic!("missing reactor") })
         }
     }
-    for refuse in [false,true]{
-        let pool=Pool::new(move||Deferred{refuse},1,Some(Policy::default().reopen_on_use(true)));
+    let p = Pool::new(
+        || Dummy::Ordinary,
+        1,
+        Some(
+            Policy::default()
+                .reopen_on_use(true)
+                .idle_timeout(Duration::from_secs(1)),
+        ),
+    );
+    p.enter(Some(Arc::new(Timer))).unwrap().finish().unwrap();
+    tokio::task::yield_now().await;
+    assert_eq!(p.status().phase, Phase::Closed);
+}
+
+#[tokio::test]
+async fn deferred_cleanup_failure_is_terminal_even_when_reopening_is_enabled() {
+    struct Deferred {
+        refuse: bool,
+    }
+    impl Resource for Deferred {
+        fn needs_drain(&self) -> bool {
+            true
+        }
+        fn release(&self) -> Result<(), OwnerError> {
+            Err(OwnerError::Cleanup("release".into()))
+        }
+        fn defer(&self, job: Box<dyn FnOnce() + Send>) -> Result<(), OwnerError> {
+            if self.refuse {
+                Err(drain_error(std::io::Error::other("launch")))
+            } else {
+                defer(job)
+            }
+        }
+    }
+    for refuse in [false, true] {
+        let pool = Pool::new(
+            move || Deferred { refuse },
+            1,
+            Some(Policy::default().reopen_on_use(true)),
+        );
         pool.enter(None).unwrap().finish().unwrap();
-        let expected=OwnerError::Cleanup(if refuse{"launch"}else{"release"}.into());
-        assert_eq!(pool.close(false).await,Err(expected.clone()));
-        assert_eq!(pool.check(),Err(expected));
-        assert_eq!(pool.status().phase,Phase::Closed);
+        let expected = OwnerError::Cleanup(if refuse { "launch" } else { "release" }.into());
+        assert_eq!(pool.close(false).await, Err(expected.clone()));
+        assert_eq!(pool.check(), Err(expected));
+        assert_eq!(pool.status().phase, Phase::Closed);
     }
 }
 
 #[test]
-fn overlap_of_fresh_resources_never_joins_an_abandoned_call_on_the_reactor(){
-    let (tx,rx)=std::sync::mpsc::channel();
-    let owner=Pool::new(move||Dummy::Draining(tx.clone()),2,None);
-    let first=owner.enter(None).unwrap();
-    let second=owner.enter(None).unwrap();
+fn overlap_of_fresh_resources_never_joins_an_abandoned_call_on_the_reactor() {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let owner = Pool::new(move || Dummy::Draining(tx.clone()), 2, None);
+    let first = owner.enter(None).unwrap();
+    let second = owner.enter(None).unwrap();
     drop(first);
-    assert_eq!(owner.status().active,1);
+    assert_eq!(owner.status().active, 1);
     drop(second);
-    assert_eq!(owner.status().active,0);
-    for _ in 0..2{
-        let thread=rx.recv_timeout(Duration::from_secs(4)).unwrap();
-        assert_ne!(thread,std::thread::current().id());
+    assert_eq!(owner.status().active, 0);
+    for _ in 0..2 {
+        let thread = rx.recv_timeout(Duration::from_secs(4)).unwrap();
+        assert_ne!(thread, std::thread::current().id());
     }
     assert!(rx.try_recv().is_err());
 }
