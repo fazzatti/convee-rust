@@ -83,6 +83,7 @@ pub trait Bindings:State{
 type Load<P>=Shared<BoxFuture<'static,Result<Arc<P>,Fault>>>;
 
 struct Code<B:Bindings>{
+    id:u64,
     binding:B,
     prepared:OnceLock<Arc<B::Prepared>>,
     pending:Mutex<Option<(u64,Load<B::Prepared>)>>,
@@ -90,13 +91,15 @@ struct Code<B:Bindings>{
 
 impl<B:Bindings> Code<B>{
     async fn load(self:&Arc<Self>)->Result<Arc<B::Prepared>,Fault>{
-        let (id,future)={
+        Active::check(self.id)?;
+        let (id,future)={ 
             let mut pending=lock(&self.pending);
             if let Some(prepared)=self.prepared.get(){return Ok(prepared.clone())}
             pending.get_or_insert_with(||{
                 let weak=Arc::downgrade(self);
                 let promise=async move{
                     let code=weak.upgrade().expect("active preload");
+                    let _active=Active::mark(code.id);
                     let prepared=boundary(||code.binding.prepare())?;
                     Ok(Arc::new(prepared))
                 }.boxed().shared();
@@ -120,17 +123,16 @@ fn boundary<T>(call:impl FnOnce()->Result<T,Fault>)->Result<T,Fault>{
 thread_local! {
     static ACTIVE:RefCell<Vec<u64>>=const{RefCell::new(Vec::new())};
 }
-struct Active;
+struct Active(std::marker::PhantomData<std::rc::Rc<()>>);
 impl Active{
     fn check(id:u64)->Result<(),Fault>{
         if ACTIVE.with(|s|s.borrow().contains(&id)){
             Err(Fault::new("WASM_REENTRANT","cannot reenter a guest or its own host callbacks"))
         }else{Ok(())}
     }
-    fn enter(id:u64)->Result<Self,Fault>{
-        Self::check(id)?;
+    fn mark(id:u64)->Self{
         ACTIVE.with(|s|s.borrow_mut().push(id));
-        Ok(Self)
+        Self(std::marker::PhantomData)
     }
 }
 impl Drop for Active{
@@ -147,11 +149,10 @@ struct Mutable<G>{
 
 impl<G:Session> Mutable<G>{
     fn retire(&mut self)->Result<(),Fault>{
-        if let Some(guest)=self.current.take(){
-            if let Err(error)=boundary(||guest.dispose()){
+        if let Some(guest)=self.current.take()
+            && let Err(error)=boundary(||guest.dispose()){ 
                 self.unavailable=true;
                 self.cleanup=Some(error);
-            }
         }
         self.cleanup.clone().map_or(Ok(()),Err)
     }
@@ -166,7 +167,7 @@ struct Generation<B:Bindings>{
 
 impl<B:Bindings> Resource for Generation<B>{
     fn release(&self)->Result<(),OwnerError>{
-        let _active=Active::enter(self.owner).map_err(|e|OwnerError::Cleanup(e.message))?;
+        let _active=Active::mark(self.owner);
         let mut state=self.state.try_lock().expect("all guest leases drained");
         state.retire().map_err(|e|OwnerError::Cleanup(e.message))
     }
@@ -177,7 +178,7 @@ impl<B:Bindings> Generation<B>{
         Active::check(self.owner)?;
         let code=self.code.load().await?;
         let mut state=self.state.lock().await;
-        let _active=Active::enter(self.owner)?;
+        let _active=Active::mark(self.owner);
         if state.unavailable{
             return Err(Fault::new("WASM_UNAVAILABLE","this generation has retired").into())
         }
@@ -222,7 +223,7 @@ impl<B:Bindings> Clone for Module<B>{
 /// Define a lazy module from an engine adapter.
 pub fn wasm<B:Bindings>(bindings:B)->Module<B>{
     Module{
-        code:Arc::new(Code{binding:bindings,prepared:OnceLock::new(),pending:Mutex::new(None)}),
+        code:Arc::new(Code{id:unique(),binding:bindings,prepared:OnceLock::new(),pending:Mutex::new(None)}),
         limit:1024,restarts:2,
     }
 }
@@ -340,11 +341,13 @@ impl<B:Bindings> Persistent<B>{
     /// Drain calls and release the current session according to the reopen policy.
     pub async fn close(&self)->Result<(),Fault>{
         Active::check(self.owner)?;
+        Active::check(self.code.id)?;
         self.pool.close(false).await.map_err(Fault::from)
     }
     /// Drain and permanently reject further work, including retained steps.
     pub async fn dispose(&self)->Result<(),Fault>{
         Active::check(self.owner)?;
+        Active::check(self.code.id)?;
         self.pool.close(true).await.map_err(Fault::from)
     }
 }

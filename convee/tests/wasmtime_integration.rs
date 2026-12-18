@@ -100,3 +100,36 @@ async fn invalid_assets_and_signatures_fail_without_guest_execution(){
     });
     assert_eq!(custom(()).await.unwrap(),3);
 }
+
+const CHECK:&str=r#"
+(component
+  (core module $m
+    (memory (export "mem") 1)
+    (func (export "check") (param i32) (result i32)
+      i32.const 0 local.get 0 i32.eqz i32.store8
+      i32.const 4 local.get 0 i32.store
+      i32.const 0))
+  (core instance $i (instantiate $m))
+  (func (export "check") (param "n" u32) (result (result u32 (error u32)))
+    (canon lift (core func $i "check") (memory $i "mem"))))
+"#;
+
+#[tokio::test]
+async fn native_result_lifting_and_all_setup_failures_are_observable(){
+    let exports=wasm(Component::bytes(CHECK.as_bytes())).fresh();
+    let check=exports.fallible::<(u32,),u32,u32>("check");
+    assert_eq!(check((42,)).await.unwrap(),42);
+    assert_eq!(check((0,)).await.unwrap_err().domain(),Some(&WasmError::Application(0)));
+    let wrong=exports.unary::<u32,u32>("check");
+    assert_eq!(wrong(2).await.unwrap_err().domain().unwrap().code(),"WASM_BINDING");
+    let no_imports=Component::bytes(MATH.as_bytes()).host(||Ok(()), |_|Ok(()));
+    wasm(no_imports).persistent(Policy::default()).ready().await.unwrap();
+    for mode in 0..3{
+        let host=Component::bytes(HOST.as_bytes())
+            .host(move ||if mode==1{Err(Fault::new("INIT","failure"))}else{Ok(())},
+                  move |_|if mode==0{Err(Fault::new("IMPORTS","failure"))}else{Ok(())})
+            .on_dispose(|_|Err(Fault::new("DISPOSE","cleanup failed")));
+        let owner=wasm(host).persistent(Policy::default());
+        assert_eq!(owner.ready().await.unwrap_err().code,["IMPORTS","INIT","DISPOSE"][mode]);
+    }
+}

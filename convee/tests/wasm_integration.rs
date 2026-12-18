@@ -10,6 +10,7 @@ struct Counts{
     starts:Arc<AtomicUsize>,
     disposals:Arc<AtomicUsize>,
     fail_load:Arc<AtomicBool>,
+    during_load: Option<Arc<dyn Fn()+Send+Sync>>,
     fail_start:Arc<AtomicBool>,
     fail_release:Arc<AtomicBool>,
 }
@@ -24,6 +25,7 @@ impl Bindings for Counts{
     type Guest=Instance;
     fn prepare(&self)->Result<(),Fault>{
         self.loads.fetch_add(1,SeqCst);
+        if let Some(f)=&self.during_load{f()}
         if self.fail_load.swap(false,SeqCst){return Err(Fault::new("WASM_LOAD","transient"))}
         Ok(())
     }
@@ -181,4 +183,83 @@ fn retained_step_observes_drop_without_reopening(){
     };
     let e=retained(1).now_or_never().unwrap().unwrap_err();
     assert_eq!(e.domain().unwrap().code(),"WASM_CLOSED");
+}
+
+#[tokio::test]
+async fn first_call_load_and_startup_errors_preserve_recovery_boundary(){
+    let c=Counts::default();
+    let module=wasm(c.clone());
+    c.fail_load.store(true,SeqCst);
+    let owner=module.persistent(Policy::default().reopen_on_use(true));
+    let inc=owner.step("add",add);
+    assert_eq!(inc(1).await.unwrap_err().domain().unwrap().code(),"WASM_LOAD");
+    module.eager().await.unwrap();
+    c.fail_start.store(true,SeqCst);
+    assert_eq!(inc(1).await.unwrap_err().domain().unwrap().code(),"WASM_STARTUP");
+    assert_eq!(inc(2).await.unwrap_err().domain().unwrap().code(),"WASM_UNAVAILABLE");
+    owner.close().await.unwrap();
+    assert_eq!(inc(2).await.unwrap(),2);
+}
+
+#[tokio::test]
+async fn idle_timer_failure_during_ready_retires_the_guest(){
+    struct Broken;
+    impl Runtime for Broken {
+        fn spawn(&self,_:convee::runtime::Task)->Result<(),convee::RuntimeError>{
+            Err(convee::RuntimeError::Shutdown)
+        }
+        fn sleep(&self,_:std::time::Duration)->convee::runtime::Task{
+            Box::pin(std::future::pending())
+        }
+    }
+    let c=Counts::default();
+    let owner=wasm(c.clone()).persistent(Policy::default().idle_timeout(std::time::Duration::from_secs(1)));
+    let err=owner.ready_with(&Context::new(()).with_runtime(Broken)).await.unwrap_err();
+    assert_eq!(err.code,"WASM_CONFIG");
+    assert_eq!(c.disposals.load(SeqCst),1);
+    assert_eq!(owner.ready().await.unwrap_err().code,"WASM_CLOSED");
+}
+
+#[test]
+fn preparation_callback_cannot_wait_on_its_own_loader_or_owner(){
+    type Owner=convee::wasm::Persistent<Counts>;
+    let handle=Arc::new(std::sync::OnceLock::<std::sync::Weak<Owner>>::new());
+    let observe=handle.clone();
+    let load=Counts{during_load:Some(Arc::new(move||{
+        let o=observe.get().unwrap().upgrade().unwrap();
+        assert_eq!(o.close().now_or_never().unwrap().unwrap_err().code,"WASM_REENTRANT");
+        assert_eq!(o.dispose().now_or_never().unwrap().unwrap_err().code,"WASM_REENTRANT");
+        assert_eq!(o.preload().now_or_never().unwrap().unwrap_err().code,"WASM_REENTRANT");
+    })),..Counts::default()};
+    let module=wasm(load);
+    let owner=Arc::new(module.persistent(Policy::default()));
+    handle.set(Arc::downgrade(&owner)).unwrap();
+    owner.ready().now_or_never().unwrap().unwrap();
+}
+
+#[tokio::test]
+async fn overlapping_preloads_share_both_success_and_error_and_can_retry(){
+    use std::sync::Barrier;
+    for fail in [false,true]{
+        let barrier=Arc::new(Barrier::new(2));
+        let b=barrier.clone();
+        let once=AtomicBool::new(true);
+        let c=Counts{during_load:Some(Arc::new(move||{
+            if once.swap(false,SeqCst){b.wait();b.wait();}
+        })),..Counts::default()};
+        c.fail_load.store(fail,SeqCst);
+        let module=wasm(c.clone());
+        let first=module.clone();
+        let handle=std::thread::spawn(move||first.preload().now_or_never().unwrap());
+        barrier.wait();
+        let mut second=Box::pin(module.preload());
+        assert!(futures::poll!(&mut second).is_pending());
+        barrier.wait();
+        let result=handle.join().unwrap();
+        assert_eq!(result.is_err(),fail);
+        assert_eq!(second.await,result);
+        assert_eq!(c.loads.load(SeqCst),1);
+        module.preload().await.unwrap();
+        assert_eq!(c.loads.load(SeqCst),if fail{2}else{1});
+    }
 }
