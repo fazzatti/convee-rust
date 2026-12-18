@@ -1,63 +1,86 @@
 use super::*;
-use crate::runtime::{RuntimeError,Task};
+use crate::runtime::{RuntimeError, Task};
 
 struct Dummy(bool);
-impl Resource for Dummy{
-    fn release(&self)->Result<(),OwnerError>{assert!(!self.0);Ok(())}
+impl Resource for Dummy {
+    fn release(&self) -> Result<(), OwnerError> {
+        assert!(!self.0);
+        Ok(())
+    }
 }
 
 struct Refuse;
-impl Runtime for Refuse{
-    fn spawn(&self,_:Task)->Result<(),RuntimeError>{Err(RuntimeError::Shutdown)}
-    fn sleep(&self,_:Duration)->Task{Box::pin(future::pending())}
+impl Runtime for Refuse {
+    fn spawn(&self, _: Task) -> Result<(), RuntimeError> {
+        Err(RuntimeError::Shutdown)
+    }
+    fn sleep(&self, _: Duration) -> Task {
+        Box::pin(future::pending())
+    }
 }
 
 #[tokio::test]
-async fn a_panicked_release_is_terminal(){
-    let p=Pool::new(||Dummy(true),1,Some(Policy::default().reopen_on_use(true)));
-    let lease=p.enter(None).unwrap();
-    assert!(matches!(p.enter(None),Err(OwnerError::Capacity)));
+async fn a_panicked_release_is_terminal() {
+    let p = Pool::new(
+        || Dummy(true),
+        1,
+        Some(Policy::default().reopen_on_use(true)),
+    );
+    let lease = p.enter(None).unwrap();
+    assert!(matches!(p.enter(None), Err(OwnerError::Capacity)));
     drop(lease);
-    assert!(matches!(p.close(false).await,Err(OwnerError::Cleanup(_))));
-    assert!(matches!(p.check(),Err(OwnerError::Cleanup(_))));
-    assert_eq!(p.status().phase,Phase::Closed);
+    assert!(matches!(p.close(false).await, Err(OwnerError::Cleanup(_))));
+    assert!(matches!(p.check(), Err(OwnerError::Cleanup(_))));
+    assert_eq!(p.status().phase, Phase::Closed);
     assert!(p.close(true).await.is_err());
 }
 
 #[tokio::test]
-async fn stale_timers_and_missing_services_fail_safely(){
-    let p=Pool::new(||Dummy(false),1,Some(Policy::default().idle_timeout(Duration::from_secs(1))));
-    assert!(matches!(p.enter(None),Err(OwnerError::Configuration)));
-    let lease=p.enter(Some(Arc::new(Refuse))).unwrap();
-    p.begin_close(false,Some(0));
-    assert_eq!(p.status().phase,Phase::Open);
-    assert_eq!(lease.finish(),Err(OwnerError::Configuration));
-    assert_eq!(p.status().phase,Phase::Closed);
+async fn stale_timers_and_missing_services_fail_safely() {
+    let p = Pool::new(
+        || Dummy(false),
+        1,
+        Some(Policy::default().idle_timeout(Duration::from_secs(1))),
+    );
+    assert!(matches!(p.enter(None), Err(OwnerError::Configuration)));
+    let lease = p.enter(Some(Arc::new(Refuse))).unwrap();
+    p.begin_close(false, Some(0));
+    assert_eq!(p.status().phase, Phase::Open);
+    assert_eq!(lease.finish(), Err(OwnerError::Configuration));
+    assert_eq!(p.status().phase, Phase::Closed);
 }
 
 #[tokio::test]
-async fn two_releases_drain_all_waiters_and_terminal_wins(){
-    let p=Pool::new(||Dummy(false),2,Some(Policy::default().reopen_on_use(true)));
-    let first=p.enter(None).unwrap();
-    let second=p.enter(None).unwrap();
-    let (close,dispose,())=tokio::join!(p.close(false),p.close(true),async {
+async fn two_releases_drain_all_waiters_and_terminal_wins() {
+    let p = Pool::new(
+        || Dummy(false),
+        2,
+        Some(Policy::default().reopen_on_use(true)),
+    );
+    let first = p.enter(None).unwrap();
+    let second = p.enter(None).unwrap();
+    let (close, dispose, ()) = tokio::join!(p.close(false), p.close(true), async {
         tokio::task::yield_now().await;
-        assert_eq!(p.status().phase,Phase::Closing);
-        assert_eq!(p.check(),Err(OwnerError::Closed));
+        assert_eq!(p.status().phase, Phase::Closing);
+        assert_eq!(p.check(), Err(OwnerError::Closed));
         first.finish().unwrap();
-        assert_eq!(p.status().active,1);
+        assert_eq!(p.status().active, 1);
         drop(second);
     });
-    assert_eq!((close,dispose),(Ok(()),Ok(())));
-    assert_eq!(p.status().phase,Phase::Closed);
+    assert_eq!((close, dispose), (Ok(()), Ok(())));
+    assert_eq!(p.status().phase, Phase::Closed);
 }
 
-#[cfg(feature="tokio")]
-#[tokio::test(start_paused=true)]
-async fn expired_deadline_does_not_retain_or_revive_the_owner(){
-    let p=Pool::new(||Dummy(false),1,Some(Policy::default().idle_timeout(Duration::from_secs(1))));
-    let lease=p.enter(crate::runtime::current()).unwrap();
-    let weak=Arc::downgrade(&p);
+#[cfg(feature = "tokio")]
+#[tokio::test(start_paused = true)]
+async fn expired_deadline_does_not_retain_or_revive_the_owner() {
+    let p = Pool::new(
+        || Dummy(false),
+        1,
+        Some(Policy::default().idle_timeout(Duration::from_secs(1))),
+    );
+    let lease = p.enter(crate::runtime::current()).unwrap();
+    let weak = Arc::downgrade(&p);
     lease.finish().unwrap();
     drop(p);
     tokio::time::advance(Duration::from_secs(2)).await;

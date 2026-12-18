@@ -4,7 +4,10 @@ use crate::{Frame, Phase, Step, Unit};
 use std::{
     any::Any,
     collections::BTreeMap,
-    sync::{Arc, Mutex, MutexGuard, atomic::{AtomicU64, Ordering}},
+    sync::{
+        Arc, Mutex, MutexGuard,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 
 static SERIAL: AtomicU64 = AtomicU64::new(1);
@@ -110,34 +113,53 @@ impl<S> Context<S> {
     pub fn with_capture(state: S, capture: Capture) -> Self {
         let id = unique();
         let frame = Frame {
-            run_id: id, step: "root".into(), phase: Phase::Run, plugin: None,
+            run_id: id,
+            step: "root".into(),
+            phase: Phase::Run,
+            plugin: None,
         };
         Self {
             root: Arc::new(Root {
-                state, capture, run: id, root: id, history: Mutex::default(),
+                state,
+                capture,
+                run: id,
+                root: id,
+                history: Mutex::default(),
             }),
             live: Arc::new(Mutex::new(Snapshot {
-                frame: frame.clone(), recovery_failed:false, input: None, output: None, error: None,
+                frame: frame.clone(),
+                recovery_failed: false,
+                input: None,
+                output: None,
+                error: None,
             })),
             frame,
             cancel: Default::default(),
-            supervised:false,
-            timeout:None,
-            runtime:None,
+            supervised: false,
+            timeout: None,
+            runtime: None,
         }
     }
 
     /// Application state shared by all children of this run.
-    pub fn state(&self) -> &S { &self.root.state }
+    pub fn state(&self) -> &S {
+        &self.root.state
+    }
 
     /// Identifier shared by ordinary nested steps.
-    pub fn run_id(&self) -> u64 { self.root.run }
+    pub fn run_id(&self) -> u64 {
+        self.root.run
+    }
 
     /// Identity of the originating run.
-    pub fn root_run_id(&self) -> u64 { self.root.root }
+    pub fn root_run_id(&self) -> u64 {
+        self.root.root
+    }
 
     /// How completed snapshots retain data.
-    pub fn capture(&self) -> Capture { self.root.capture }
+    pub fn capture(&self) -> Capture {
+        self.root.capture
+    }
 
     /// Current invocation metadata and live values.
     pub fn current(&self) -> Snapshot {
@@ -162,7 +184,7 @@ impl<S> Context<S> {
     }
 
     /// Latest finished hook of a specific plugin.
-    pub fn plugin(&self,id:&str)->Option<Snapshot>{
+    pub fn plugin(&self, id: &str) -> Option<Snapshot> {
         lock(&self.root.history).plugins.get(id).cloned()
     }
 
@@ -177,36 +199,43 @@ impl<S> Context<S> {
     }
 
     /// Bind an explicit executor. This takes precedence over runtime detection.
-    pub fn with_runtime(mut self, runtime:impl crate::runtime::Runtime)->Self {
-        self.runtime=Some(Arc::new(runtime));
+    pub fn with_runtime(mut self, runtime: impl crate::runtime::Runtime) -> Self {
+        self.runtime = Some(Arc::new(runtime));
         self
     }
 
     /// Adopt an existing shared runtime adapter.
-    pub fn with_shared_runtime(mut self, runtime:Arc<dyn crate::runtime::Runtime>)->Self {
-        self.runtime=Some(runtime);
+    pub fn with_shared_runtime(mut self, runtime: Arc<dyn crate::runtime::Runtime>) -> Self {
+        self.runtime = Some(runtime);
         self
     }
 
     /// Resolve the explicit adapter or an active Tokio handle with the Tokio feature.
-    pub fn runtime(&self)->Result<Arc<dyn crate::runtime::Runtime>,crate::runtime::RuntimeError>{
-        self.runtime.clone().or_else(crate::runtime::current).ok_or(crate::runtime::RuntimeError::Missing)
+    pub fn runtime(
+        &self,
+    ) -> Result<Arc<dyn crate::runtime::Runtime>, crate::runtime::RuntimeError> {
+        self.runtime
+            .clone()
+            .or_else(crate::runtime::current)
+            .ok_or(crate::runtime::RuntimeError::Missing)
     }
 
     /// Use a caller-owned cancellation token for this view of the run.
-    pub fn with_cancellation(mut self,token:crate::runtime::Cancellation)->Self{
-        self.cancel=token;
+    pub fn with_cancellation(mut self, token: crate::runtime::Cancellation) -> Self {
+        self.cancel = token;
         self
     }
 
     /// Override the timeout of the next batch invoked in this context.
-    pub fn with_timeout(mut self,duration:std::time::Duration)->Self{
-        self.timeout=Some(duration);
+    pub fn with_timeout(mut self, duration: std::time::Duration) -> Self {
+        self.timeout = Some(duration);
         self
     }
 
     /// Signal shared by this invocation and its children.
-    pub fn cancellation(&self) -> &crate::runtime::Cancellation { &self.cancel }
+    pub fn cancellation(&self) -> &crate::runtime::Cancellation {
+        &self.cancel
+    }
 
     /// Check for a cooperative cancellation request.
     pub fn check_cancelled(&self) -> Result<(), crate::runtime::Cancelled> {
@@ -214,15 +243,24 @@ impl<S> Context<S> {
     }
 
     /// Attach the current step and plugin location to a hook failure.
-    pub fn failure<E:crate::Domain>(&self, error:E) -> crate::Diagnostic {
-        crate::Diagnostic::new("PLG_HOOK",error,self.frame.clone())
+    pub fn failure<E: crate::Domain>(&self, error: E) -> crate::Diagnostic {
+        crate::Diagnostic::new("PLG_HOOK", error, self.frame.clone())
     }
 
     pub(crate) fn enter(&self, id: Arc<str>) -> Self {
-        let frame = Frame { run_id: self.run_id(), step: id, phase: Phase::Run, plugin: None };
+        let frame = Frame {
+            run_id: self.run_id(),
+            step: id,
+            phase: Phase::Run,
+            plugin: None,
+        };
         Self {
             live: Arc::new(Mutex::new(Snapshot {
-                recovery_failed:false, input: None, output: None, error: None, frame: frame.clone(),
+                recovery_failed: false,
+                input: None,
+                output: None,
+                error: None,
+                frame: frame.clone(),
             })),
             frame,
             ..self.clone()
@@ -237,15 +275,29 @@ impl<S> Context<S> {
     }
 
     pub(crate) fn current_input<T: Send + Sync + 'static>(&self) -> Arc<T> {
-        lock(&self.live).input.clone().and_then(|v|v.downcast().ok()).expect("recorded input")
+        lock(&self.live)
+            .input
+            .clone()
+            .and_then(|v| v.downcast().ok())
+            .expect("recorded input")
     }
 
-    pub(crate) fn recovery_failed(&self) -> bool { lock(&self.live).recovery_failed }
-    pub(crate) fn fail_recovery(&self) { lock(&self.live).recovery_failed=true; }
+    pub(crate) fn recovery_failed(&self) -> bool {
+        lock(&self.live).recovery_failed
+    }
+    pub(crate) fn fail_recovery(&self) {
+        lock(&self.live).recovery_failed = true;
+    }
 
-    pub(crate) fn input(&self, v: Value) { lock(&self.live).input = Some(v); }
-    pub(crate) fn output(&self, v: Value) { lock(&self.live).output = Some(v); }
-    pub(crate) fn record_error(&self, e: String) { lock(&self.live).error = Some(e); }
+    pub(crate) fn input(&self, v: Value) {
+        lock(&self.live).input = Some(v);
+    }
+    pub(crate) fn output(&self, v: Value) {
+        lock(&self.live).output = Some(v);
+    }
+    pub(crate) fn record_error(&self, e: String) {
+        lock(&self.live).error = Some(e);
+    }
 
     pub(crate) fn finish(&self) {
         let mut snap = self.current();

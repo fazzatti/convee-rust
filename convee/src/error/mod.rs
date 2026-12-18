@@ -107,10 +107,10 @@ impl<E> ConveeError<E> {
     }
 
     /// Inspect the primary framework failure even when a finalizer also failed.
-    pub fn runtime_cause(&self)->Option<&Diagnostic>{
-        match &self.cause{
-            Some(Cause::Runtime(d))=>Some(d),
-            _=>None,
+    pub fn runtime_cause(&self) -> Option<&Diagnostic> {
+        match &self.cause {
+            Some(Cause::Runtime(d)) => Some(d),
+            _ => None,
         }
     }
 
@@ -136,17 +136,31 @@ impl<E> ConveeError<E> {
     }
 
     pub(crate) fn fault(d: Diagnostic) -> Self {
-        Self { trace: vec![d.frame.clone()], cause: Some(Cause::Runtime(d)), cleanup: vec![] }
+        Self {
+            trace: vec![d.frame.clone()],
+            cause: Some(Cause::Runtime(d)),
+            cleanup: vec![],
+        }
     }
 
     pub(crate) fn application(e: E, frame: Frame) -> Self {
-        Self { cause: Some(Cause::Domain(e)), trace: vec![frame], cleanup: vec![] }
+        Self {
+            cause: Some(Cause::Domain(e)),
+            trace: vec![frame],
+            cleanup: vec![],
+        }
     }
 }
 
 impl<E: fmt::Debug> fmt::Display for ConveeError<E> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{} {:?} ({} cleanup failures)", self.code(), self.cause, self.cleanup.len())
+        write!(
+            f,
+            "{} {:?} ({} cleanup failures)",
+            self.code(),
+            self.cause,
+            self.cleanup.len()
+        )
     }
 }
 

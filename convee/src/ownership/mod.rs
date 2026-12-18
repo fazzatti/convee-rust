@@ -2,39 +2,49 @@
 //! interrupts a user finalizer or grants admission during cleanup.
 
 pub use crate::core::Phase;
-use crate::{Cancellation,Runtime,State,context::lock,core};
+use crate::{Cancellation, Runtime, State, context::lock, core};
 use event_listener::Event;
-use futures::future::{self,Either};
-use std::{panic::AssertUnwindSafe,sync::{Arc,Mutex},time::Duration};
+use futures::future::{self, Either};
+use std::{
+    panic::AssertUnwindSafe,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 
 /// Configuration shared by persistent workers and guest instances.
-#[derive(Debug,Clone,Copy,Default)]
+#[derive(Debug, Clone, Copy, Default)]
 pub struct Policy {
     /// Allow an ordinary successful close to be followed by a fresh generation.
-    pub reopen_on_use:bool,
+    pub reopen_on_use: bool,
     /// Automatically close after this much inactivity. Requires a timer adapter.
-    pub idle_timeout:Option<Duration>,
+    pub idle_timeout: Option<Duration>,
 }
 impl Policy {
     /// Enable reuse after an explicit or automatic successful close.
-    pub fn reopen_on_use(mut self,enabled:bool)->Self{self.reopen_on_use=enabled;self}
+    pub fn reopen_on_use(mut self, enabled: bool) -> Self {
+        self.reopen_on_use = enabled;
+        self
+    }
     /// Schedule idle retirement after the last full invocation completes.
-    pub fn idle_timeout(mut self,d:Duration)->Self{self.idle_timeout=Some(d);self}
+    pub fn idle_timeout(mut self, d: Duration) -> Self {
+        self.idle_timeout = Some(d);
+        self
+    }
 }
 
 /// Read-only lifecycle state.
-#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Status {
     /// Current phase.
-    pub phase:Phase,
+    pub phase: Phase,
     /// Number of admitted invocations including warmups and outstanding finalizers.
-    pub active:usize,
+    pub active: usize,
     /// How many persistent generations have been created.
-    pub generation:u64,
+    pub generation: u64,
 }
 
 /// Resource failure preceding work or during finalization.
-#[derive(Clone,Debug,PartialEq,Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum OwnerError {
     /// The owner is closing or permanently closed.
     Closed,
@@ -46,171 +56,243 @@ pub enum OwnerError {
     Cleanup(Arc<str>),
 }
 
-pub(crate) trait Resource:State {
-    fn release(&self)->Result<(),OwnerError>;
+pub(crate) trait Resource: State {
+    fn release(&self) -> Result<(), OwnerError>;
 }
 
 struct Life<R> {
-    status:Status,
-    terminal:bool,
-    releasing:bool,
-    current:Option<Arc<R>>,
-    failure:Option<OwnerError>,
-    timer:Option<Cancellation>,
-    epoch:u64,
+    status: Status,
+    terminal: bool,
+    releasing: bool,
+    current: Option<Arc<R>>,
+    failure: Option<OwnerError>,
+    timer: Option<Cancellation>,
+    epoch: u64,
 }
 
-pub(crate) struct Pool<R>{
-    create:Box<dyn Fn()->R+Send+Sync>,
-    limit:usize,
-    policy:Option<Policy>,
-    life:Mutex<Life<R>>,
-    changed:Event,
+pub(crate) struct Pool<R> {
+    create: Box<dyn Fn() -> R + Send + Sync>,
+    limit: usize,
+    policy: Option<Policy>,
+    life: Mutex<Life<R>>,
+    changed: Event,
 }
 
-pub(crate) struct Lease<R:Resource>{
-    pool:Arc<Pool<R>>,
-    value:Option<Arc<R>>,
-    runtime:Option<Arc<dyn Runtime>>,
+pub(crate) struct Lease<R: Resource> {
+    pool: Arc<Pool<R>>,
+    value: Option<Arc<R>>,
+    runtime: Option<Arc<dyn Runtime>>,
 }
 
-impl<R:Resource> Pool<R>{
-    pub fn new(create:impl Fn()->R+State,limit:usize,policy:Option<Policy>)->Arc<Self>{
-        Arc::new(Self{
-            create:Box::new(create),limit,policy,changed:Event::new(),
-            life:Mutex::new(Life{
-                status:Status{phase:Phase::Open,active:0,generation:0},
-                terminal:false,releasing:false,current:None,failure:None,timer:None,epoch:0,
+impl<R: Resource> Pool<R> {
+    pub fn new(create: impl Fn() -> R + State, limit: usize, policy: Option<Policy>) -> Arc<Self> {
+        Arc::new(Self {
+            create: Box::new(create),
+            limit,
+            policy,
+            changed: Event::new(),
+            life: Mutex::new(Life {
+                status: Status {
+                    phase: Phase::Open,
+                    active: 0,
+                    generation: 0,
+                },
+                terminal: false,
+                releasing: false,
+                current: None,
+                failure: None,
+                timer: None,
+                epoch: 0,
             }),
         })
     }
 
-    #[cfg(feature="parallel")]
-    pub fn current(&self)->Option<Arc<R>>{lock(&self.life).current.clone()}
-
-    pub fn status(&self)->Status{lock(&self.life).status}
-
-    fn available(life:&Life<R>)->Result<(),OwnerError>{
-        if let Some(error)=&life.failure{return Err(error.clone())}
-        if core::accepts(life.status.phase,life.terminal){Ok(())}else{Err(OwnerError::Closed)}
+    #[cfg(feature = "parallel")]
+    pub fn current(&self) -> Option<Arc<R>> {
+        lock(&self.life).current.clone()
     }
 
-    pub fn check(&self)->Result<(),OwnerError>{Self::available(&lock(&self.life))}
+    pub fn status(&self) -> Status {
+        lock(&self.life).status
+    }
 
-    pub fn enter(self:&Arc<Self>,runtime:Option<Arc<dyn Runtime>>)->Result<Lease<R>,OwnerError>{
-        let mut life=lock(&self.life);
-        Self::available(&life)?;
-        if self.limit==0 || self.policy.and_then(|p|p.idle_timeout).is_some_and(|d|d.is_zero()||runtime.is_none()){
-            return Err(OwnerError::Configuration)
+    fn available(life: &Life<R>) -> Result<(), OwnerError> {
+        if let Some(error) = &life.failure {
+            return Err(error.clone());
         }
-        if !core::fits(life.status.active,1,self.limit){return Err(OwnerError::Capacity)}
-        let value=if self.policy.is_some(){
-            if life.current.is_none(){
-                life.current=Some(Arc::new((self.create)()));
-                life.status.generation+=1;
+        if core::accepts(life.status.phase, life.terminal) {
+            Ok(())
+        } else {
+            Err(OwnerError::Closed)
+        }
+    }
+
+    pub fn check(&self) -> Result<(), OwnerError> {
+        Self::available(&lock(&self.life))
+    }
+
+    pub fn enter(
+        self: &Arc<Self>,
+        runtime: Option<Arc<dyn Runtime>>,
+    ) -> Result<Lease<R>, OwnerError> {
+        let mut life = lock(&self.life);
+        Self::available(&life)?;
+        if self.limit == 0
+            || self
+                .policy
+                .and_then(|p| p.idle_timeout)
+                .is_some_and(|d| d.is_zero() || runtime.is_none())
+        {
+            return Err(OwnerError::Configuration);
+        }
+        if !core::fits(life.status.active, 1, self.limit) {
+            return Err(OwnerError::Capacity);
+        }
+        let value = if self.policy.is_some() {
+            if life.current.is_none() {
+                life.current = Some(Arc::new((self.create)()));
+                life.status.generation += 1;
             }
             life.current.clone().expect("initialized generation")
-        }else{Arc::new((self.create)())};
-        let timer=life.timer.take();
-        life.epoch=life.epoch.wrapping_add(1);
-        life.status.phase=Phase::Open;
-        life.status.active+=1;
+        } else {
+            Arc::new((self.create)())
+        };
+        let timer = life.timer.take();
+        life.epoch = life.epoch.wrapping_add(1);
+        life.status.phase = Phase::Open;
+        life.status.active += 1;
         drop(life);
-        if let Some(t)=timer{t.cancel()}
-        Ok(Lease{pool:self.clone(),value:Some(value),runtime})
+        if let Some(t) = timer {
+            t.cancel()
+        }
+        Ok(Lease {
+            pool: self.clone(),
+            value: Some(value),
+            runtime,
+        })
     }
 
-    fn retire(&self)->Result<(),OwnerError>{
-        let mut life=lock(&self.life);
-        if !core::may_retire(life.status.phase,life.status.active,life.releasing){
-            return life.failure.clone().map_or(Ok(()),Err)
+    fn retire(&self) -> Result<(), OwnerError> {
+        let mut life = lock(&self.life);
+        if !core::may_retire(life.status.phase, life.status.active, life.releasing) {
+            return life.failure.clone().map_or(Ok(()), Err);
         }
-        life.releasing=true;
-        let generation=life.current.take();
+        life.releasing = true;
+        let generation = life.current.take();
         drop(life);
-        let result=generation.map_or(Ok(()),release);
-        let mut life=lock(&self.life);
-        life.failure=result.clone().err();
-        life.status.phase=core::after_close(life.terminal,self.policy.is_some_and(|p|p.reopen_on_use),result.is_err());
-        life.releasing=false;
+        let result = generation.map_or(Ok(()), release);
+        let mut life = lock(&self.life);
+        life.failure = result.clone().err();
+        life.status.phase = core::after_close(
+            life.terminal,
+            self.policy.is_some_and(|p| p.reopen_on_use),
+            result.is_err(),
+        );
+        life.releasing = false;
         drop(life);
         self.changed.notify(usize::MAX);
         result
     }
 
-    fn begin_close(&self,terminal:bool,epoch:Option<u64>){
-        let mut life=lock(&self.life);
-        if epoch.is_some_and(|expected|life.epoch!=expected||life.status.active!=0){
+    fn begin_close(&self, terminal: bool, epoch: Option<u64>) {
+        let mut life = lock(&self.life);
+        if epoch.is_some_and(|expected| life.epoch != expected || life.status.active != 0) {
             return;
         }
-        life.terminal|=terminal;
-        if life.status.phase!=Phase::Closed{life.status.phase=Phase::Closing;}
-        let timer=life.timer.take();
+        life.terminal |= terminal;
+        if life.status.phase != Phase::Closed {
+            life.status.phase = Phase::Closing;
+        }
+        let timer = life.timer.take();
         drop(life);
-        if let Some(signal)=timer{signal.cancel()}
-        let _=self.retire();
+        if let Some(signal) = timer {
+            signal.cancel()
+        }
+        let _ = self.retire();
     }
 
-    pub fn dispose(&self){self.begin_close(true,None)}
+    pub fn dispose(&self) {
+        self.begin_close(true, None)
+    }
 
-    pub async fn close(&self,terminal:bool)->Result<(),OwnerError>{
-        self.begin_close(terminal,None);
-        loop{
-            let listener=self.changed.listen();
+    pub async fn close(&self, terminal: bool) -> Result<(), OwnerError> {
+        self.begin_close(terminal, None);
+        loop {
+            let listener = self.changed.listen();
             {
-                let life=lock(&self.life);
-                if life.status.phase!=Phase::Closing{
-                    return life.failure.clone().map_or(Ok(()),Err)
+                let life = lock(&self.life);
+                if life.status.phase != Phase::Closing {
+                    return life.failure.clone().map_or(Ok(()), Err);
                 }
             }
             listener.await;
         }
     }
 
-    fn leave(self:&Arc<Self>,value:Arc<R>,runtime:Option<Arc<dyn Runtime>>)->Result<(),OwnerError>{
-        let fresh=if self.policy.is_none(){release(value)}else{Ok(())};
-        let mut life=lock(&self.life);
-        life.status.active-=1;
-        if life.status.active>0{return fresh}
-        if life.status.phase==Phase::Closing{
-            drop(life);
-            return self.retire()
+    fn leave(
+        self: &Arc<Self>,
+        value: Arc<R>,
+        runtime: Option<Arc<dyn Runtime>>,
+    ) -> Result<(), OwnerError> {
+        let fresh = if self.policy.is_none() {
+            release(value)
+        } else {
+            Ok(())
+        };
+        let mut life = lock(&self.life);
+        life.status.active -= 1;
+        if life.status.active > 0 {
+            return fresh;
         }
-        if let (Some(timeout),Some(rt))=(self.policy.and_then(|p|p.idle_timeout),runtime){
-            let cancel=Cancellation::default();
-            life.timer=Some(cancel.clone());
-            let epoch=life.epoch;
-            let weak=Arc::downgrade(self);
+        if life.status.phase == Phase::Closing {
             drop(life);
-            let sleep=rt.sleep(timeout);
-            if rt.spawn(Box::pin(async move{
-                if let Either::Right(_)=future::select(cancel.cancelled(),sleep).await {
-                    if let Some(pool)=weak.upgrade(){pool.begin_close(false,Some(epoch))}
-                }
-            })).is_err(){
-                self.begin_close(true,None);
-                return Err(OwnerError::Configuration)
+            return self.retire();
+        }
+        if let (Some(timeout), Some(rt)) = (self.policy.and_then(|p| p.idle_timeout), runtime) {
+            let cancel = Cancellation::default();
+            life.timer = Some(cancel.clone());
+            let epoch = life.epoch;
+            let weak = Arc::downgrade(self);
+            drop(life);
+            let sleep = rt.sleep(timeout);
+            if rt
+                .spawn(Box::pin(async move {
+                    if let Either::Right(_) = future::select(cancel.cancelled(), sleep).await {
+                        if let Some(pool) = weak.upgrade() {
+                            pool.begin_close(false, Some(epoch))
+                        }
+                    }
+                }))
+                .is_err()
+            {
+                self.begin_close(true, None);
+                return Err(OwnerError::Configuration);
             }
         }
         fresh
     }
 }
 
-fn release<R:Resource>(r:Arc<R>)->Result<(),OwnerError>{
-    std::panic::catch_unwind(AssertUnwindSafe(move ||r.release()))
-        .unwrap_or_else(|_|Err(OwnerError::Cleanup("panic during resource cleanup".into())))
+fn release<R: Resource>(r: Arc<R>) -> Result<(), OwnerError> {
+    std::panic::catch_unwind(AssertUnwindSafe(move || r.release()))
+        .unwrap_or_else(|_| Err(OwnerError::Cleanup("panic during resource cleanup".into())))
 }
 
-impl<R:Resource> Lease<R>{
-    pub fn resource(&self)->Arc<R>{self.value.clone().expect("active lease")}
-    pub fn finish(mut self)->Result<(),OwnerError>{
-        self.pool.leave(self.value.take().expect("active lease"),self.runtime.take())
+impl<R: Resource> Lease<R> {
+    pub fn resource(&self) -> Arc<R> {
+        self.value.clone().expect("active lease")
+    }
+    pub fn finish(mut self) -> Result<(), OwnerError> {
+        self.pool.leave(
+            self.value.take().expect("active lease"),
+            self.runtime.take(),
+        )
     }
 }
-impl<R:Resource> Drop for Lease<R>{
-    fn drop(&mut self){
-        if let Some(value)=self.value.take(){
-            let _=self.pool.leave(value,self.runtime.take());
+impl<R: Resource> Drop for Lease<R> {
+    fn drop(&mut self) {
+        if let Some(value) = self.value.take() {
+            let _ = self.pool.leave(value, self.runtime.take());
         }
     }
 }

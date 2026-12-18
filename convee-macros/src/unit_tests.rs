@@ -3,59 +3,190 @@ use super::*;
 #[test]
 fn rejects_ambiguous_pipe_declarations() {
     for f in [
-        parse_quote!(fn x(){pipe(a).map(b)}),
-        parse_quote!(fn x(a:i32){pipe(a)}),
-        parse_quote!(fn x(){}),
-        parse_quote!(fn x(){pipe(step(|i|i))}),
+        parse_quote!(
+            fn x() {
+                pipe(a).map(b)
+            }
+        ),
+        parse_quote!(
+            fn x(a: i32) {
+                pipe(a)
+            }
+        ),
+        parse_quote!(
+            fn x() {}
+        ),
+        parse_quote!(
+            fn x() {
+                pipe(step(|i| i))
+            }
+        ),
     ] {
-        assert!(pipes::expand(quote!(),f).is_err());
+        assert!(pipes::expand(quote!(), f).is_err());
     }
-    assert!(pipes::expand(quote!(),parse_quote!(fn x(){pipe(a).then(a)})).is_ok());
+    assert!(
+        pipes::expand(
+            quote!(),
+            parse_quote!(
+                fn x() {
+                    pipe(a).then(a)
+                }
+            )
+        )
+        .is_ok()
+    );
 }
 
 #[test]
 fn rejects_invalid_steps() {
-    assert!(expand_step(quote!(name="x"),parse_quote!(fn f(){})).is_err());
-    assert!(expand_step(quote!(),parse_quote!(fn f(&self){})).is_err());
+    assert!(
+        expand_step(
+            quote!(name = "x"),
+            parse_quote!(
+                fn f() {}
+            )
+        )
+        .is_err()
+    );
+    assert!(
+        expand_step(
+            quote!(),
+            parse_quote!(
+                fn f(&self) {}
+            )
+        )
+        .is_err()
+    );
 }
 
 #[test]
 fn diagnostics_for_missing_and_duplicate_hooks() {
     for item in [
-        parse_quote!(struct Invalid;),
+        parse_quote!(
+            struct Invalid;
+        ),
         parse_quote!(impl Example {const LIMIT:u8=10;}),
         parse_quote!(impl Example {
             #[input] fn apply(&self,x:u8)->u8{x}
             #[input] fn again(&self,x:u8)->u8{x}
         }),
     ] {
-        assert!(plugins::expand(quote!(),item).is_err());
+        assert!(plugins::expand(quote!(), item).is_err());
     }
-    assert!(plugins::expand(quote!(error),parse_quote!(async fn send(e:String)->Result<u8,u16>{unimplemented!()})).is_ok());
-    assert!(plugins::expand(quote!(output),parse_quote!(fn out(x:u8,c:&Context)->u8{x})).is_ok());
-    assert!(plugins::expand(quote!(finally),parse_quote!(fn release(c:&Context){})).is_ok());
-    assert!(plugins::expand(quote!(error),parse_quote!(fn recover(e:u8,c:&Context)->u8{0})).is_ok());
-    for kind in [quote!(bad),quote!(input),quote!(error)] {
-        assert!(plugins::expand(kind,parse_quote!(fn f(){})).is_err());
+    assert!(
+        plugins::expand(
+            quote!(error),
+            parse_quote!(
+                async fn send(e: String) -> Result<u8, u16> {
+                    unimplemented!()
+                }
+            )
+        )
+        .is_ok()
+    );
+    assert!(
+        plugins::expand(
+            quote!(output),
+            parse_quote!(
+                fn out(x: u8, c: &Context) -> u8 {
+                    x
+                }
+            )
+        )
+        .is_ok()
+    );
+    assert!(
+        plugins::expand(
+            quote!(finally),
+            parse_quote!(
+                fn release(c: &Context) {}
+            )
+        )
+        .is_ok()
+    );
+    assert!(
+        plugins::expand(
+            quote!(error),
+            parse_quote!(
+                fn recover(e: u8, c: &Context) -> u8 {
+                    0
+                }
+            )
+        )
+        .is_ok()
+    );
+    for kind in [quote!(bad), quote!(input), quote!(error)] {
+        assert!(
+            plugins::expand(
+                kind,
+                parse_quote!(
+                    fn f() {}
+                )
+            )
+            .is_err()
+        );
     }
 }
 
 #[test]
-fn accepts_plain_context_and_lifetime_arguments(){
-    assert!(expand_step(quote!(),parse_quote!(fn plain(ctx:&Context){})).is_ok());
-    let t:Type=parse_quote!(Result<&'static str, &'static str>);
-    assert_eq!(params(&t,"Result").unwrap().len(),2);
-    let s:Type=parse_quote!(Holder<'a,u32>);
-    assert_eq!(params(&s,"Holder").unwrap().len(),1);
+fn accepts_plain_context_and_lifetime_arguments() {
+    assert!(
+        expand_step(
+            quote!(),
+            parse_quote!(
+                fn plain(ctx: &Context) {}
+            )
+        )
+        .is_ok()
+    );
+    let t: Type = parse_quote!(Result<&'static str, &'static str>);
+    assert_eq!(params(&t, "Result").unwrap().len(), 2);
+    let s: Type = parse_quote!(Holder<'a, u32>);
+    assert_eq!(params(&s, "Holder").unwrap().len(), 1);
 }
 
 #[test]
-fn malformed_meta_and_inner_chains_are_rejected(){
-    assert!(expand_step(quote!(id),parse_quote!(fn f(){})).is_err());
-    assert!(plugins::expand(quote!(),parse_quote!(fn bad(){})).is_err());
-    assert!(pipes::expand(quote!(),parse_quote!(fn bad(){other(a).then(b)})).is_err());
+fn malformed_meta_and_inner_chains_are_rejected() {
+    assert!(
+        expand_step(
+            quote!(id),
+            parse_quote!(
+                fn f() {}
+            )
+        )
+        .is_err()
+    );
+    assert!(
+        plugins::expand(
+            quote!(),
+            parse_quote!(
+                fn bad() {}
+            )
+        )
+        .is_err()
+    );
+    assert!(
+        pipes::expand(
+            quote!(),
+            parse_quote!(
+                fn bad() {
+                    other(a).then(b)
+                }
+            )
+        )
+        .is_err()
+    );
     assert!(!result(&parse_quote!(->Result<u8>)).2);
-    let mut p:syn::Path=parse_quote!(T);
+    let mut p: syn::Path = parse_quote!(T);
     p.segments.clear();
-    assert!(params(&Type::Path(syn::TypePath{qself:None,path:p}),"T").is_none());
+    assert!(
+        params(
+            &Type::Path(syn::TypePath {
+                qself: None,
+                path: p
+            }),
+            "T"
+        )
+        .is_none()
+    );
 }

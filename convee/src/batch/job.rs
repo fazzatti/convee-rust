@@ -1,178 +1,227 @@
 //! Typed inert descriptors. Every occurrence acquires its own ticket.
 use super::{BatchError, Failure, GroupSpec, Rejection, Settled, scheduler::Ticket};
 use crate::{Cancellation, Context, ConveeError, Data, Diagnostic, Domain, Outcome, State};
-use futures::{FutureExt, future::{BoxFuture,join_all}};
-use std::{collections::VecDeque,marker::PhantomData,sync::Arc};
+use futures::{
+    FutureExt,
+    future::{BoxFuture, join_all},
+};
+use std::{collections::VecDeque, marker::PhantomData, sync::Arc};
 
 #[doc(hidden)]
-pub trait Target:State {
-    type Input:Data;
-    type Output:Data;
-    type Error:Domain;
-    type Seed:Data+Default;
+pub trait Target: State {
+    type Input: Data;
+    type Output: Data;
+    type Error: Domain;
+    type Seed: Data + Default;
 }
 
-pub(crate) trait Launch<S:State>:Target {
-    fn launch(&self,ctx:Context<S>,input:Self::Input,seed:Self::Seed,capture:crate::Capture)
-        ->BoxFuture<'static,Outcome<Self::Output,Self::Error>>;
+pub(crate) trait Launch<S: State>: Target {
+    fn launch(
+        &self,
+        ctx: Context<S>,
+        input: Self::Input,
+        seed: Self::Seed,
+        capture: crate::Capture,
+    ) -> BoxFuture<'static, Outcome<Self::Output, Self::Error>>;
 }
 
 /// A split-local builder. Its type determines the input, output and error of every job.
-pub struct Handle<T:Target> {
-    pub(super) group:usize,
-    pub(super) split:u64,
-    pub(super) signal:Cancellation,
-    pub(super) marker:PhantomData<fn()->T>,
+pub struct Handle<T: Target> {
+    pub(super) group: usize,
+    pub(super) split: u64,
+    pub(super) signal: Cancellation,
+    pub(super) marker: PhantomData<fn() -> T>,
 }
 
-impl<T:Target> Handle<T> {
+impl<T: Target> Handle<T> {
     /// Describe one execution. This neither starts work nor reserves capacity.
-    pub fn job(&self,input:T::Input)->Job<T>{
-        Job{
-            group:self.group,split:self.split,input,
-            seed:Default::default(),capture:crate::Capture::None,marker:PhantomData,
+    pub fn job(&self, input: T::Input) -> Job<T> {
+        Job {
+            group: self.group,
+            split: self.split,
+            input,
+            seed: Default::default(),
+            capture: crate::Capture::None,
+            marker: PhantomData,
         }
     }
 
     /// The invocation signal. Pass a clone to operations supporting cancellation.
-    pub fn signal(&self)->Cancellation{self.signal.clone()}
+    pub fn signal(&self) -> Cancellation {
+        self.signal.clone()
+    }
 }
 
 /// One occurrence in a job tree. Cloning it schedules another invocation when included.
-pub struct Job<T:Target> {
-    group:usize,
-    split:u64,
-    input:T::Input,
-    pub(crate) seed:T::Seed,
-    pub(crate) capture:crate::Capture,
-    marker:PhantomData<fn()->T>,
+pub struct Job<T: Target> {
+    group: usize,
+    split: u64,
+    input: T::Input,
+    pub(crate) seed: T::Seed,
+    pub(crate) capture: crate::Capture,
+    marker: PhantomData<fn() -> T>,
 }
 
-impl<T:Target> Clone for Job<T>{
-    fn clone(&self)->Self {
-        Self{
-            group:self.group,split:self.split,input:self.input.clone(),
-            seed:self.seed.clone(),capture:self.capture,marker:PhantomData,
+impl<T: Target> Clone for Job<T> {
+    fn clone(&self) -> Self {
+        Self {
+            group: self.group,
+            split: self.split,
+            input: self.input.clone(),
+            seed: self.seed.clone(),
+            capture: self.capture,
+            marker: PhantomData,
         }
     }
 }
 
 pub(super) struct Leaf {
-    pub path:Vec<usize>,
-    pub group:usize,
+    pub path: Vec<usize>,
+    pub group: usize,
 }
 
 #[doc(hidden)]
 pub struct Validation {
-    pub(super) split:u64,
-    pub(super) engine:super::Engine,
-    pub(super) leaves:Vec<Leaf>,
-    pub(super) path:Vec<usize>,
-    pub(super) limit:usize,
+    pub(super) split: u64,
+    pub(super) engine: super::Engine,
+    pub(super) leaves: Vec<Leaf>,
+    pub(super) path: Vec<usize>,
+    pub(super) limit: usize,
 }
 
 #[doc(hidden)]
 pub struct Dispatch<S> {
-    pub(super) ctx:Context<S>,
-    pub(super) groups:Arc<[GroupSpec]>,
-    pub(super) tickets:VecDeque<Ticket>,
+    pub(super) ctx: Context<S>,
+    pub(super) groups: Arc<[GroupSpec]>,
+    pub(super) tickets: VecDeque<Ticket>,
 }
 
 /// The structural relationship between a split, successful values and collected outcomes.
-pub trait Shape:Send+'static {
+pub trait Shape: Send + 'static {
     /// The shape presented to join in all mode.
-    type Values:Send+'static;
+    type Values: Send + 'static;
     /// The shape presented to join in collect mode.
-    type Collected:Send+'static;
+    type Collected: Send + 'static;
     #[doc(hidden)]
-    fn validate(&self,v:&mut Validation)->Result<(),BatchError>;
+    fn validate(&self, v: &mut Validation) -> Result<(), BatchError>;
     #[doc(hidden)]
-    fn values(r:Self::Collected,failures:&mut Vec<Failure>)->Option<Self::Values>;
+    fn values(r: Self::Collected, failures: &mut Vec<Failure>) -> Option<Self::Values>;
 }
 
 #[doc(hidden)]
-pub trait Run<S:State>:Shape {
-    fn dispatch(self,state:&mut Dispatch<S>)->BoxFuture<'static,Self::Collected>;
+pub trait Run<S: State>: Shape {
+    fn dispatch(self, state: &mut Dispatch<S>) -> BoxFuture<'static, Self::Collected>;
 }
 
-impl<T:Target> Shape for Job<T>{
-    type Values=T::Output;
-    type Collected=Settled<T::Output,T::Error>;
+impl<T: Target> Shape for Job<T> {
+    type Values = T::Output;
+    type Collected = Settled<T::Output, T::Error>;
 
-    fn validate(&self,v:&mut Validation)->Result<(),BatchError>{
-        if v.split!=self.split{
-            return Err(BatchError::new(v.engine.code("CNC_JOB","WRK_JOB"),"job belongs to a different split"));
+    fn validate(&self, v: &mut Validation) -> Result<(), BatchError> {
+        if v.split != self.split {
+            return Err(BatchError::new(
+                v.engine.code("CNC_JOB", "WRK_JOB"),
+                "job belongs to a different split",
+            ));
         }
-        if v.leaves.len()==v.limit{return Err(BatchError::capacity(v.engine))}
-        v.leaves.push(Leaf{group:self.group,path:v.path.clone()});
+        if v.leaves.len() == v.limit {
+            return Err(BatchError::capacity(v.engine));
+        }
+        v.leaves.push(Leaf {
+            group: self.group,
+            path: v.path.clone(),
+        });
         Ok(())
     }
-    fn values(r:Self::Collected,failures:&mut Vec<Failure>)->Option<Self::Values>{
-        r.map_err(|e|failures.push(e.into())).ok()
+    fn values(r: Self::Collected, failures: &mut Vec<Failure>) -> Option<Self::Values> {
+        r.map_err(|e| failures.push(e.into())).ok()
     }
 }
 
-impl<T:Launch<S>,S:State> Run<S> for Job<T> {
-    fn dispatch(self,state:&mut Dispatch<S>)->BoxFuture<'static,Self::Collected>{
-        let mut ticket=state.tickets.pop_front().expect("validated occurrence");
-        let group=state.groups[self.group].clone();
-        let ctx=state.ctx.clone();
+impl<T: Launch<S>, S: State> Run<S> for Job<T> {
+    fn dispatch(self, state: &mut Dispatch<S>) -> BoxFuture<'static, Self::Collected> {
+        let mut ticket = state.tickets.pop_front().expect("validated occurrence");
+        let group = state.groups[self.group].clone();
+        let ctx = state.ctx.clone();
         async move {
-            let target=group.target.downcast_ref::<T>().expect("split-local handle");
-            let result=if ticket.acquire(ctx.cancellation()).await {
-                let run=async {target.launch(ctx.clone(),self.input,self.seed,self.capture).await};
-                crate::step::execution::guarded(&ctx,run).await.unwrap_or_else(|e|Err(ConveeError::fault(e)))
-            }else{
-                Err(ConveeError::fault(Diagnostic::new("RT_CANCELLED",crate::Cancelled,ctx.frame)))
+            let target = group
+                .target
+                .downcast_ref::<T>()
+                .expect("split-local handle");
+            let result = if ticket.acquire(ctx.cancellation()).await {
+                let run = async {
+                    target
+                        .launch(ctx.clone(), self.input, self.seed, self.capture)
+                        .await
+                };
+                crate::step::execution::guarded(&ctx, run)
+                    .await
+                    .unwrap_or_else(|e| Err(ConveeError::fault(e)))
+            } else {
+                Err(ConveeError::fault(Diagnostic::new(
+                    "RT_CANCELLED",
+                    crate::Cancelled,
+                    ctx.frame,
+                )))
             };
-            result.map_err(|error|Arc::new(Rejection{group:group.name,path:std::mem::take(&mut ticket.leaf.path),error}))
-        }.boxed()
+            result.map_err(|error| {
+                Arc::new(Rejection {
+                    group: group.name,
+                    path: std::mem::take(&mut ticket.leaf.path),
+                    error,
+                })
+            })
+        }
+        .boxed()
     }
 }
 
-impl<T:Shape> Shape for Vec<T> {
-    type Values=Vec<T::Values>;
-    type Collected=Vec<T::Collected>;
-    fn validate(&self,v:&mut Validation)->Result<(),BatchError>{
-        for (index,child) in self.iter().enumerate(){
+impl<T: Shape> Shape for Vec<T> {
+    type Values = Vec<T::Values>;
+    type Collected = Vec<T::Collected>;
+    fn validate(&self, v: &mut Validation) -> Result<(), BatchError> {
+        for (index, child) in self.iter().enumerate() {
             v.path.push(index);
             child.validate(v)?;
             v.path.pop();
         }
         Ok(())
     }
-    fn values(r:Self::Collected,failures:&mut Vec<Failure>)->Option<Self::Values>{
-        let len=r.len();
-        let values:Vec<_>=r.into_iter().filter_map(|x|T::values(x,failures)).collect();
-        (values.len()==len).then_some(values)
+    fn values(r: Self::Collected, failures: &mut Vec<Failure>) -> Option<Self::Values> {
+        let len = r.len();
+        let values: Vec<_> = r
+            .into_iter()
+            .filter_map(|x| T::values(x, failures))
+            .collect();
+        (values.len() == len).then_some(values)
     }
 }
-impl<S:State,T:Run<S>> Run<S> for Vec<T>{
-    fn dispatch(self,state:&mut Dispatch<S>)->BoxFuture<'static,Self::Collected>{
-        join_all(self.into_iter().map(|item|item.dispatch(state))).boxed()
+impl<S: State, T: Run<S>> Run<S> for Vec<T> {
+    fn dispatch(self, state: &mut Dispatch<S>) -> BoxFuture<'static, Self::Collected> {
+        join_all(self.into_iter().map(|item| item.dispatch(state))).boxed()
     }
 }
 
-impl<T:Shape,const N:usize> Shape for [T;N] {
-    type Values=[T::Values;N];
-    type Collected=[T::Collected;N];
-    fn validate(&self,v:&mut Validation)->Result<(),BatchError>{
-        for (index,child) in self.iter().enumerate(){
+impl<T: Shape, const N: usize> Shape for [T; N] {
+    type Values = [T::Values; N];
+    type Collected = [T::Collected; N];
+    fn validate(&self, v: &mut Validation) -> Result<(), BatchError> {
+        for (index, child) in self.iter().enumerate() {
             v.path.push(index);
             child.validate(v)?;
             v.path.pop();
         }
         Ok(())
     }
-    fn values(r:Self::Collected,failures:&mut Vec<Failure>)->Option<Self::Values>{
-        <Vec<T>>::values(Vec::from(r),failures).and_then(|v|v.try_into().ok())
+    fn values(r: Self::Collected, failures: &mut Vec<Failure>) -> Option<Self::Values> {
+        <Vec<T>>::values(Vec::from(r), failures).and_then(|v| v.try_into().ok())
     }
 }
 
-impl<S:State,T:Run<S>,const N:usize> Run<S> for [T;N]{
-    fn dispatch(self,state:&mut Dispatch<S>)->BoxFuture<'static,Self::Collected>{
-        let items=Vec::from(self).dispatch(state);
-        async move{items.await.try_into().ok().expect("fixed job count")}.boxed()
+impl<S: State, T: Run<S>, const N: usize> Run<S> for [T; N] {
+    fn dispatch(self, state: &mut Dispatch<S>) -> BoxFuture<'static, Self::Collected> {
+        let items = Vec::from(self).dispatch(state);
+        async move { items.await.try_into().ok().expect("fixed job count") }.boxed()
     }
 }
 

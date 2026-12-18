@@ -5,19 +5,19 @@ struct Hooks {
     def: Tokens,
     ty: Type,
     id: Tokens,
-    methods: Vec<(String,Signature,Tokens)>,
+    methods: Vec<(String, Signature, Tokens)>,
 }
 
-fn parse(attr:Tokens,item:Item)->syn::Result<Hooks>{
+fn parse(attr: Tokens, item: Item) -> syn::Result<Hooks> {
     match item {
-        Item::Fn(mut f)=>{
-            let hook=syn::parse2::<syn::Ident>(attr)?;
-            let name=f.sig.ident.clone();
-            let vis=f.vis.clone();
-            let marker=format_ident!("__Plugin_{}",name);
-            let body=format_ident!("__plugin_body_{}",name);
-            f.sig.ident=body.clone();
-            let def=quote!{
+        Item::Fn(mut f) => {
+            let hook = syn::parse2::<syn::Ident>(attr)?;
+            let name = f.sig.ident.clone();
+            let vis = f.vis.clone();
+            let marker = format_ident!("__Plugin_{}", name);
+            let body = format_ident!("__plugin_body_{}", name);
+            f.sig.ident = body.clone();
+            let def = quote! {
                 #f
                 #[derive(Clone,Copy)]
                 #[doc(hidden)]
@@ -27,118 +27,179 @@ fn parse(attr:Tokens,item:Item)->syn::Result<Hooks>{
                 #[doc=concat!("Reusable ",stringify!(#hook)," hook.")]
                 #vis const #name:#marker=#marker;
             };
-            Ok(Hooks {def,ty:parse_quote!(#marker),id:quote!(stringify!(#name)),methods:vec![(hook.to_string(),f.sig,quote!(#body))]})
+            Ok(Hooks {
+                def,
+                ty: parse_quote!(#marker),
+                id: quote!(stringify!(#name)),
+                methods: vec![(hook.to_string(), f.sig, quote!(#body))],
+            })
         }
-        Item::Impl(mut block)=>{
-            let ty=(*block.self_ty).clone();
-            let mut methods=vec![];
+        Item::Impl(mut block) => {
+            let ty = (*block.self_ty).clone();
+            let mut methods = vec![];
             for item in &mut block.items {
-                let ImplItem::Fn(m)=item else{continue};
-                if let Some(ix)=m.attrs.iter().position(|a| ["input","output","error","finally"].iter().any(|s|a.path().is_ident(s))) {
-                    let a=m.attrs.remove(ix);
-                    let name=&m.sig.ident;
-                    methods.push((a.path().get_ident().unwrap().to_string(),m.sig.clone(),quote!(__config.#name)));
+                let ImplItem::Fn(m) = item else { continue };
+                if let Some(ix) = m.attrs.iter().position(|a| {
+                    ["input", "output", "error", "finally"]
+                        .iter()
+                        .any(|s| a.path().is_ident(s))
+                }) {
+                    let a = m.attrs.remove(ix);
+                    let name = &m.sig.ident;
+                    methods.push((
+                        a.path().get_ident().unwrap().to_string(),
+                        m.sig.clone(),
+                        quote!(__config.#name),
+                    ));
                 }
             }
-            Ok(Hooks {def:quote!(#block),id:quote!(stringify!(#ty)),ty,methods})
+            Ok(Hooks {
+                def: quote!(#block),
+                id: quote!(stringify!(#ty)),
+                ty,
+                methods,
+            })
         }
-        other=>Err(Error::new_spanned(other,"expected a function or impl")),
+        other => Err(Error::new_spanned(other, "expected a function or impl")),
     }
 }
 
-pub(crate) fn expand(attr:Tokens,item:Item)->syn::Result<Tokens>{
-    let Hooks{def,ty,id,methods}=parse(attr,item)?;
-    if methods.is_empty(){return Err(Error::new_spanned(ty,"declare at least one lifecycle hook"))}
-    let mut constraints=vec![];
-    let mut input_type=None;
-    let mut output_type=None;
-    let mut async_hook=false;
-    let mut phases=vec![];
-    let mut callbacks=vec![];
-    let mut error=quote!(__D::Error);
-    let mut recovery=quote!(__plan);
-    let mut seen=std::collections::HashSet::new();
-    let mut state=None;
-    for (kind,sig,method) in methods {
-        if !seen.insert(kind.clone()){return Err(Error::new_spanned(sig,"duplicate hook"))}
-        let mut args=vec![];
-        let mut values=vec![];
+pub(crate) fn expand(attr: Tokens, item: Item) -> syn::Result<Tokens> {
+    let Hooks {
+        def,
+        ty,
+        id,
+        methods,
+    } = parse(attr, item)?;
+    if methods.is_empty() {
+        return Err(Error::new_spanned(
+            ty,
+            "declare at least one lifecycle hook",
+        ));
+    }
+    let mut constraints = vec![];
+    let mut input_type = None;
+    let mut output_type = None;
+    let mut async_hook = false;
+    let mut phases = vec![];
+    let mut callbacks = vec![];
+    let mut error = quote!(__D::Error);
+    let mut recovery = quote!(__plan);
+    let mut seen = std::collections::HashSet::new();
+    let mut state = None;
+    for (kind, sig, method) in methods {
+        if !seen.insert(kind.clone()) {
+            return Err(Error::new_spanned(sig, "duplicate hook"));
+        }
+        let mut args = vec![];
+        let mut values = vec![];
         for arg in &sig.inputs {
-            if let FnArg::Typed(p)=arg {
-                let t=payload(&p.ty);
-                if let Some(ctx)=params(&t,"Context") {
-                    state=Some(ctx.into_iter().next().unwrap_or_else(||parse_quote!(())));
+            if let FnArg::Typed(p) = arg {
+                let t = payload(&p.ty);
+                if let Some(ctx) = params(&t, "Context") {
+                    state = Some(ctx.into_iter().next().unwrap_or_else(|| parse_quote!(())));
                     args.push(quote!(&__ctx));
-                }else{
-                    let x=if values.is_empty(){quote!(__v)}else{quote!(__i)};
-                    args.push(match &*p.ty{
-                        Type::Reference(r) if r.mutability.is_some()=>quote!(&mut #x),
-                        Type::Reference(_)=>quote!(&#x),
-                        _=>x,
+                } else {
+                    let x = if values.is_empty() {
+                        quote!(__v)
+                    } else {
+                        quote!(__i)
+                    };
+                    args.push(match &*p.ty {
+                        Type::Reference(r) if r.mutability.is_some() => quote!(&mut #x),
+                        Type::Reference(_) => quote!(&#x),
+                        _ => x,
                     });
                     values.push(t);
                 }
             }
         }
-        let wait=if sig.asyncness.is_some(){
-            async_hook=true;
+        let wait = if sig.asyncness.is_some() {
+            async_hook = true;
             quote!(.await)
-        }else{quote!()};
-        let call=quote!(#method(#(#args),*) #wait);
-        let (output,next,fallible)=result(&sig.output);
-        match kind.as_str(){
-            "input"|"output"|"finally"=>{
-                let add=format_ident!("add_{}",kind);
-                let arg=if kind=="finally"{
+        } else {
+            quote!()
+        };
+        let call = quote!(#method(#(#args),*) #wait);
+        let (output, next, fallible) = result(&sig.output);
+        match kind.as_str() {
+            "input" | "output" | "finally" => {
+                let add = format_ident!("add_{}", kind);
+                let arg = if kind == "finally" {
                     phases.push(quote!(::convee::Phase::Finally));
                     quote!()
-                }else{
-                    let t=values.first().ok_or_else(||Error::new_spanned(&sig,"expected a value"))?;
-                    if kind=="input" {
-                        input_type=Some(t.clone());
+                } else {
+                    let t = values
+                        .first()
+                        .ok_or_else(|| Error::new_spanned(&sig, "expected a value"))?;
+                    if kind == "input" {
+                        input_type = Some(t.clone());
                         phases.push(quote!(::convee::Phase::Input));
-                    }else{
-                        output_type=Some(t.clone());
+                    } else {
+                        output_type = Some(t.clone());
                         phases.push(quote!(::convee::Phase::Output));
                     }
                     quote!(mut __v,)
                 };
-                let call=if fallible {quote!(#call.map_err(|e|__ctx.failure(e))?)}else{call};
-                let out=if kind!="finally"&&matches!(&output,Type::Tuple(t) if t.elems.is_empty()) {
+                let call = if fallible {
+                    quote!(#call.map_err(|e|__ctx.failure(e))?)
+                } else {
+                    call
+                };
+                let out = if kind != "finally"
+                    && matches!(&output,Type::Tuple(t) if t.elems.is_empty())
+                {
                     quote!(#call;Ok(__v))
-                }else{quote!(Ok(#call))};
-                callbacks.push(quote!{
+                } else {
+                    quote!(Ok(#call))
+                };
+                callbacks.push(quote! {
                     let __config=self.clone();
                     __plan.#add(#id.into(),move |#arg __ctx|async move { #out });
                 });
             }
-            "error"=>{
-                let t=values.first().ok_or_else(||Error::new_spanned(&sig,"expected an error"))?;
+            "error" => {
+                let t = values
+                    .first()
+                    .ok_or_else(|| Error::new_spanned(&sig, "expected an error"))?;
                 constraints.push(quote!(Error=#t));
-                output_type=Some(output);
-                if let Some(i)=values.get(1){input_type=Some(i.clone())}
-                error=quote!(#next);
+                output_type = Some(output);
+                if let Some(i) = values.get(1) {
+                    input_type = Some(i.clone())
+                }
+                error = quote!(#next);
                 phases.push(quote!(::convee::Phase::Error));
-                let call=if fallible{call}else{quote!(Ok(#call))};
-                recovery=quote!({
+                let call = if fallible { call } else { quote!(Ok(#call)) };
+                recovery = quote!({
                     let __config=self.clone();
                     __plan.recover(#id.into(),Box::new(move |(__err,__i),__ctx|Box::pin(async move {
                         ::convee::plugin::replace_async(__err,|__v|async move{#call}).await
                     })))
                 });
             }
-            _=>return Err(Error::new_spanned(sig,"expected input, output, error or finally")),
+            _ => {
+                return Err(Error::new_spanned(
+                    sig,
+                    "expected input, output, error or finally",
+                ));
+            }
         }
     }
-    if async_hook{constraints.push(quote!(Mode=::convee::Async))}
-    if let Some(t)=input_type{constraints.push(quote!(Input=#t))}
-    if let Some(t)=output_type{constraints.push(quote!(Output=#t))}
-    let (state,extra)=match state{
-        Some(s)=>(quote!(#s),quote!()),
-        None=>(quote!(__S),quote!(,__S: ::convee::State)),
+    if async_hook {
+        constraints.push(quote!(Mode = ::convee::Async))
+    }
+    if let Some(t) = input_type {
+        constraints.push(quote!(Input=#t))
+    }
+    if let Some(t) = output_type {
+        constraints.push(quote!(Output=#t))
+    }
+    let (state, extra) = match state {
+        Some(s) => (quote!(#s), quote!()),
+        None => (quote!(__S), quote!(,__S: ::convee::State)),
     };
-    let bound=quote!(__D: ::convee::Unit<#(#constraints),*>);
-    Ok(quote!{
+    let bound = quote!(__D: ::convee::Unit<#(#constraints),*>);
+    Ok(quote! {
         #def
         impl<#bound> ::convee::plugin::Attach<__D> for #ty {
             type Error=#error;

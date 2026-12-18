@@ -1,7 +1,7 @@
 //! Pure decisions shared by executors and proof harnesses.
 
 /// Finite owner state machine. A dormant generation reopens on its next admission.
-#[derive(Debug,Clone,Copy,PartialEq,Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Phase {
     /// Accepting new invocations.
     Open,
@@ -13,20 +13,29 @@ pub enum Phase {
     Closed,
 }
 
-pub(crate) fn after_close(terminal:bool,reopen:bool,failed:bool)->Phase{
-    if terminal||!reopen||failed {Phase::Closed}else{Phase::Dormant}
+pub(crate) fn after_close(terminal: bool, reopen: bool, failed: bool) -> Phase {
+    if terminal || !reopen || failed {
+        Phase::Closed
+    } else {
+        Phase::Dormant
+    }
 }
 
-pub(crate) fn accepts(phase:Phase,terminal:bool)->bool{
-    !terminal && matches!(phase,Phase::Open|Phase::Dormant)
+pub(crate) fn accepts(phase: Phase, terminal: bool) -> bool {
+    !terminal && matches!(phase, Phase::Open | Phase::Dormant)
 }
 
-pub(crate) fn may_retire(phase:Phase,active:usize,releasing:bool)->bool{
-    phase==Phase::Closing && active==0 && !releasing
+pub(crate) fn may_retire(phase: Phase, active: usize, releasing: bool) -> bool {
+    phase == Phase::Closing && active == 0 && !releasing
 }
 
-pub(crate) fn may_restart(used:usize,limit:usize,initialized:bool,failed_cleanup:bool)->bool{
-    initialized && !failed_cleanup && used<limit
+pub(crate) fn may_restart(
+    used: usize,
+    limit: usize,
+    initialized: bool,
+    failed_cleanup: bool,
+) -> bool {
+    initialized && !failed_cleanup && used < limit
 }
 
 /// Admission is atomic and counts both queued and running work.
@@ -35,7 +44,7 @@ pub(crate) fn fits(used: usize, incoming: usize, bound: usize) -> bool {
 }
 
 /// Only consider a queued job eligible when both budgets have room.
-pub(crate) fn eligible(active:usize, global:usize, local:usize, limit:usize) -> bool {
+pub(crate) fn eligible(active: usize, global: usize, local: usize, limit: usize) -> bool {
     active < global && local < limit
 }
 
@@ -55,7 +64,7 @@ pub(crate) fn cleanup_overrides(failures: usize) -> bool {
     failures != 0
 }
 
-pub(crate) fn ambiguous(parent:bool,previous:bool,same:bool)->bool{
+pub(crate) fn ambiguous(parent: bool, previous: bool, same: bool) -> bool {
     parent || (previous && !same)
 }
 
@@ -64,26 +73,29 @@ mod proofs {
     use super::*;
 
     #[kani::proof]
-    fn ownership_and_recovery_safety(){
-        let (reopen,terminal,failed,active,taken,used,limit,initialized)=kani::any();
-        let phase=after_close(terminal,reopen,failed);
-        assert_eq!(accepts(phase,terminal),reopen&&!terminal&&!failed);
-        assert!(!accepts(Phase::Closing,terminal));
-        assert_eq!(accepts(Phase::Open,terminal),!terminal);
-        assert!(!may_retire(Phase::Open,active,taken));
-        assert_eq!(may_retire(Phase::Closing,active,taken),active==0&&!taken);
-        if may_restart(used,limit,initialized,failed){
-            assert!(used+1<=limit);
-            assert!(initialized&&!failed);
-        }else{
-            assert!(!initialized||failed||limit<=used);
+    fn ownership_and_recovery_safety() {
+        let (reopen, terminal, failed, active, taken, used, limit, initialized) = kani::any();
+        let phase = after_close(terminal, reopen, failed);
+        assert_eq!(accepts(phase, terminal), reopen && !terminal && !failed);
+        assert!(!accepts(Phase::Closing, terminal));
+        assert_eq!(accepts(Phase::Open, terminal), !terminal);
+        assert!(!may_retire(Phase::Open, active, taken));
+        assert_eq!(
+            may_retire(Phase::Closing, active, taken),
+            active == 0 && !taken
+        );
+        if may_restart(used, limit, initialized, failed) {
+            assert!(used + 1 <= limit);
+            assert!(initialized && !failed);
+        } else {
+            assert!(!initialized || failed || limit <= used);
         }
     }
 
     #[kani::proof]
     fn direct_child_routing() {
-        let (p,seen,same) = kani::any();
-        assert_eq!(!ambiguous(p,seen,same), !p && (!seen || same));
+        let (p, seen, same) = kani::any();
+        assert_eq!(!ambiguous(p, seen, same), !p && (!seen || same));
     }
 
     #[kani::proof]
@@ -107,12 +119,12 @@ mod proofs {
 
     #[kani::proof]
     fn dispatch_preserves_both_limits() {
-        let (a,g,l,q) = kani::any();
-        if eligible(a,g,l,q) {
-            assert!(a+1<=g);
-            assert!(l+1<=q);
-        }else{
-            assert!(a>=g||l>=q);
+        let (a, g, l, q) = kani::any();
+        if eligible(a, g, l, q) {
+            assert!(a + 1 <= g);
+            assert!(l + 1 <= q);
+        } else {
+            assert!(a >= g || l >= q);
         }
     }
 

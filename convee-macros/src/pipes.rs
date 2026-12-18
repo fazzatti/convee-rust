@@ -1,62 +1,83 @@
 use super::*;
 use syn::{Expr, Path, Stmt};
 
-fn children(expr:&Expr,paths:&mut Vec<Path>)->syn::Result<()>{
-    let child=match expr{
-        Expr::Call(c) if matches!(&*c.func,Expr::Path(p) if p.path.segments.last().is_some_and(|seg|seg.ident=="pipe")) && c.args.len()==1=>&c.args[0],
-        Expr::MethodCall(m) if m.method=="then" && m.args.len()==1=>{
-            children(&m.receiver,paths)?;
+fn children(expr: &Expr, paths: &mut Vec<Path>) -> syn::Result<()> {
+    let child = match expr {
+        Expr::Call(c)
+            if matches!(&*c.func,Expr::Path(p) if p.path.segments.last().is_some_and(|seg|seg.ident=="pipe"))
+                && c.args.len() == 1 =>
+        {
+            &c.args[0]
+        }
+        Expr::MethodCall(m) if m.method == "then" && m.args.len() == 1 => {
+            children(&m.receiver, paths)?;
             &m.args[0]
         }
-        _=>return Err(Error::new_spanned(expr,"expected pipe(first).then(next)")),
+        _ => return Err(Error::new_spanned(expr, "expected pipe(first).then(next)")),
     };
-    let Expr::Path(p)=child else{return Err(Error::new_spanned(child,"use a named step or a named pipeline"))};
+    let Expr::Path(p) = child else {
+        return Err(Error::new_spanned(
+            child,
+            "use a named step or a named pipeline",
+        ));
+    };
     paths.push(p.path.clone());
     Ok(())
 }
 
-fn chain(items:&[Tokens])->Tokens{
-    let first=&items[0];
-    items.iter().skip(1).fold(quote!(::convee::pipe::First<#first>),|acc,next|{
-        quote!(::convee::pipe::Then<#acc,#next>)
-    })
+fn chain(items: &[Tokens]) -> Tokens {
+    let first = &items[0];
+    items.iter().skip(1).fold(
+        quote!(::convee::pipe::First<#first>),
+        |acc, next| quote!(::convee::pipe::Then<#acc,#next>),
+    )
 }
 
-pub(crate) fn expand(attr:Tokens,item:ItemFn)->syn::Result<Tokens> {
-    if !attr.is_empty()||!item.sig.inputs.is_empty(){
-        return Err(Error::new_spanned(&item.sig,"named pipes take no arguments"));
+pub(crate) fn expand(attr: Tokens, item: ItemFn) -> syn::Result<Tokens> {
+    if !attr.is_empty() || !item.sig.inputs.is_empty() {
+        return Err(Error::new_spanned(
+            &item.sig,
+            "named pipes take no arguments",
+        ));
     }
-    let [Stmt::Expr(expr,_)]=&item.block.stmts[..] else{
-        return Err(Error::new_spanned(item.block,"expected a chain expression"));
+    let [Stmt::Expr(expr, _)] = &item.block.stmts[..] else {
+        return Err(Error::new_spanned(
+            item.block,
+            "expected a chain expression",
+        ));
     };
-    let mut paths=vec![];
-    children(expr,&mut paths)?;
-    let name=&item.sig.ident;
-    let attrs=&item.attrs;
-    let vis=&item.vis;
-    let marker=format_ident!("__Pipe_{}",name);
-    let select=format_ident!("__Select_{}",name);
-    let ext=format_ident!("__SelectExt_{}",name);
-    let types:Vec<_>=paths.iter().map(|p|quote!(#p)).collect();
-    let seq=chain(&types);
-    let inner=quote!(::convee::pipe::Pipe<#seq>);
-    let mut selectors=vec![];
-    let mut methods=vec![];
-    let mut names=std::collections::HashMap::new();
-    for (pos,path) in paths.iter().enumerate(){
-        let label=&path.segments.last().unwrap().ident;
-        let count=names.entry(label.to_string()).or_insert(0usize);
-        *count+=1;
-        let accessor=if *count==1 {label.clone()}else{format_ident!("{}_{}",label,count)};
-        let target=format_ident!("__Target_{}_{}",name,pos);
-        let mut selected=types.clone();
-        selected[pos]=quote!(::convee::plugin::Decorated<#path,__Plugin>);
-        let derived=chain(&selected);
-        let mut values:Vec<Tokens>=paths.iter().map(|p|quote!(#p)).collect();
-        values[pos]=quote!(#path.with_plugin(plugin));
-        let head=&values[0];
-        let rest=&values[1..];
-        methods.push(quote!{
+    let mut paths = vec![];
+    children(expr, &mut paths)?;
+    let name = &item.sig.ident;
+    let attrs = &item.attrs;
+    let vis = &item.vis;
+    let marker = format_ident!("__Pipe_{}", name);
+    let select = format_ident!("__Select_{}", name);
+    let ext = format_ident!("__SelectExt_{}", name);
+    let types: Vec<_> = paths.iter().map(|p| quote!(#p)).collect();
+    let seq = chain(&types);
+    let inner = quote!(::convee::pipe::Pipe<#seq>);
+    let mut selectors = vec![];
+    let mut methods = vec![];
+    let mut names = std::collections::HashMap::new();
+    for (pos, path) in paths.iter().enumerate() {
+        let label = &path.segments.last().unwrap().ident;
+        let count = names.entry(label.to_string()).or_insert(0usize);
+        *count += 1;
+        let accessor = if *count == 1 {
+            label.clone()
+        } else {
+            format_ident!("{}_{}", label, count)
+        };
+        let target = format_ident!("__Target_{}_{}", name, pos);
+        let mut selected = types.clone();
+        selected[pos] = quote!(::convee::plugin::Decorated<#path,__Plugin>);
+        let derived = chain(&selected);
+        let mut values: Vec<Tokens> = paths.iter().map(|p| quote!(#p)).collect();
+        values[pos] = quote!(#path.with_plugin(plugin));
+        let head = &values[0];
+        let rest = &values[1..];
+        methods.push(quote! {
             #[doc=concat!("Select child ",stringify!(#accessor)," for a local plugin.")]
             pub fn #accessor(self)->#target { #target }
         });
@@ -75,7 +96,7 @@ pub(crate) fn expand(attr:Tokens,item:ItemFn)->syn::Result<Tokens> {
             }
         });
     }
-    Ok(quote!{
+    Ok(quote! {
         #[doc(hidden)]
         #[derive(Clone, Copy)]
         #[allow(non_camel_case_types)]

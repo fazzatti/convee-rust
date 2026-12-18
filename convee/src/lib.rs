@@ -7,33 +7,40 @@ pub mod concurrent;
 pub mod context;
 mod core;
 pub mod error;
+pub mod ownership;
+#[cfg(feature = "parallel")]
+pub mod parallel;
 pub mod pipe;
 pub mod plugin;
 pub mod runtime;
-pub mod ownership;
-#[cfg(feature="parallel")]
-pub mod parallel;
-#[cfg(feature="parallel")]
-pub use parallel::{parallel,worker,worker_in,worker_with,Worker,WorkerError};
 pub use ownership::Policy;
+#[cfg(feature = "parallel")]
+pub use parallel::{Worker, WorkerError, parallel, worker, worker_in, worker_with};
 pub mod step;
 
-pub use batch::{BatchError,CapacityScope,Failure,Job,Rejection,Settled};
-pub use concurrent::{concurrent,task};
+pub use batch::{BatchError, CapacityScope, Failure, Job, Rejection, Settled};
+pub use concurrent::{concurrent, task};
 pub use context::{Capture, Context, RunContext, Snapshot};
 pub use error::{Cause, ConveeError, Diagnostic, Domain, Either, Frame, Outcome, Phase};
-pub use pipe::{pipe,Pipe};
+pub use pipe::{Pipe, pipe};
 pub use plugin::{Plugin, Recovery, plugin};
 pub use runtime::{Cancellation, Cancelled, Runtime, RuntimeError};
-pub use step::{Async, Data, Immediate, Merge, Mode, Plan, Process, State, Step, Unit, async_step, step, try_step};
+pub use step::{
+    Async, Data, Immediate, Merge, Mode, Plan, Process, State, Step, Unit, async_step, step,
+    try_step,
+};
 
-#[cfg(feature="macros")]
-pub use convee_macros::{step, pipe, plugin};
+#[cfg(feature = "macros")]
+pub use convee_macros::{pipe, plugin, step};
 
 /// Common constructors, traits and macro names.
 pub mod prelude {
     pub use crate::Policy;
-    #[cfg(feature="parallel")]
-    pub use crate::{parallel,worker,worker_in,worker_with,WorkerError};
-    pub use crate::{BatchError,CapacityScope,Job,Settled,concurrent,task,Cancellation, Runtime, Capture, Cause, Context, ConveeError, Either, Outcome, Phase, Recovery, RunContext, Step, async_step, chain, pipe, plugin, step, try_step};
+    pub use crate::{
+        BatchError, Cancellation, CapacityScope, Capture, Cause, Context, ConveeError, Either, Job,
+        Outcome, Phase, Recovery, RunContext, Runtime, Settled, Step, async_step, chain,
+        concurrent, pipe, plugin, step, task, try_step,
+    };
+    #[cfg(feature = "parallel")]
+    pub use crate::{WorkerError, parallel, worker, worker_in, worker_with};
 }
