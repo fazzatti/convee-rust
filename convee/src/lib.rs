@@ -2,6 +2,8 @@
 #![deny(missing_docs)]
 extern crate self as convee;
 
+pub mod batch;
+pub mod concurrent;
 pub mod context;
 mod core;
 pub mod error;
@@ -10,6 +12,8 @@ pub mod plugin;
 pub mod runtime;
 pub mod step;
 
+pub use batch::{BatchError,CapacityScope,Failure,Job,Rejection,Settled};
+pub use concurrent::{concurrent,task};
 pub use context::{Capture, Context, RunContext, Snapshot};
 pub use error::{Cause, ConveeError, Diagnostic, Domain, Either, Frame, Outcome, Phase};
 pub use pipe::{pipe,Pipe};
@@ -22,5 +26,5 @@ pub use convee_macros::{step, pipe, plugin};
 
 /// Common constructors, traits and macro names.
 pub mod prelude {
-    pub use crate::{Cancellation, Runtime, Capture, Cause, Context, ConveeError, Either, Outcome, Phase, Recovery, RunContext, Step, async_step, chain, pipe, plugin, step, try_step};
+    pub use crate::{BatchError,CapacityScope,Job,Settled,concurrent,task,Cancellation, Runtime, Capture, Cause, Context, ConveeError, Either, Outcome, Phase, Recovery, RunContext, Step, async_step, chain, pipe, plugin, step, try_step};
 }

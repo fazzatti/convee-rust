@@ -5,6 +5,11 @@ pub(crate) fn fits(used: usize, incoming: usize, bound: usize) -> bool {
     used <= bound && incoming <= bound - used
 }
 
+/// Only consider a queued job eligible when both budgets have room.
+pub(crate) fn eligible(active:usize, global:usize, local:usize, limit:usize) -> bool {
+    active < global && local < limit
+}
+
 /// Capture tags are None=0, Outputs=1 and All=2.
 pub(crate) fn retain(tag: u8) -> (bool, bool) {
     (tag == 2, tag == 1 || tag == 2)
@@ -52,6 +57,17 @@ mod proofs {
         let replay = recoverable(failed, hook);
         assert_eq!(replay, failed && !hook);
         assert_eq!(cleanup_overrides(cleanup), cleanup > 0);
+    }
+
+    #[kani::proof]
+    fn dispatch_preserves_both_limits() {
+        let (a,g,l,q) = kani::any();
+        if eligible(a,g,l,q) {
+            assert!(a+1<=g);
+            assert!(l+1<=q);
+        }else{
+            assert!(a>=g||l>=q);
+        }
     }
 
     #[kani::proof]

@@ -1,0 +1,122 @@
+#![cfg(feature="tokio")]
+
+use convee::prelude::*;
+use std::{sync::{Arc,Mutex,atomic::{AtomicUsize, Ordering}},time::Duration};
+
+#[tokio::test]
+async fn typed_nested_records_preserve_shape_and_share_parent_state(){
+    let count=step(|s:String|s.split_whitespace().count()).named("words");
+    let title=async_step(|s:String|async move{Ok::<_,()>(s.lines().next().unwrap_or_default().to_owned())});
+    let flow=concurrent((task(count.clone()).named("word counter").concurrency(2),title))
+        .concurrency(3).named("analysis")
+        .split(|(words,title),docs:Vec<String>|docs.into_iter().map(|s|(words.job(s.clone()),title.job(s))).collect::<Vec<_>>())
+        .join(|rows|rows);
+    assert_eq!(flow.id().as_ref(),"analysis");
+    let ctx=Context::new(());
+    let out=flow.run_with(&ctx,vec!["Alpha\nBeta".into(),"Gamma".into()]).await.unwrap();
+    assert_eq!(out,vec![(2,"Alpha".into()),(1,"Gamma".into())]);
+    assert_eq!(ctx.output_of(&count).as_deref(),Some(&1));
+    assert!(flow(vec![]).await.unwrap().is_empty());
+    let repeated=concurrent(count).split(|words,s:String|{
+        let same=words.job(s);
+        [same.clone(),same]
+    }).join(|[a,b]|a+b);
+    assert_eq!(repeated("A B".into()).await.unwrap(),4);
+}
+
+#[tokio::test]
+async fn all_and_collect_retain_actual_errors_in_logical_order(){
+    let fail=async_step(|n:u32| async move{
+        if n==2{tokio::task::yield_now().await;}
+        if n%2==0{Err(n)}else{Ok(n)}
+    }).named("even");
+    let flow=concurrent(fail.clone())
+        .split(|w,i:u32|(w.job(i),vec![w.job(i+1),w.job(i+2)]))
+        .join(|_|->(){panic!("skipped join")});
+    let e=flow(2).await.unwrap_err();
+    let b=e.domain().unwrap();
+    assert_eq!(b.code,"CNC_BATCH");
+    assert_eq!(b.failures.len(),2);
+    assert_eq!(b.failures[0].path,[0]);
+    assert_eq!(b.failures[1].path,[1,1]);
+    assert_eq!(b.failures[0].group.as_ref(),"even");
+    assert_eq!(b.failures[0].downcast::<u32>().unwrap().domain(),Some(&2));
+    assert!(b.failures[0].downcast::<String>().is_none());
+    let collected=concurrent(fail).collect()
+        .split(|w,i:u32|[w.job(i),w.job(i+1)])
+        .join(|out|out);
+    let [a,b]=collected(4).await.unwrap();
+    assert_eq!(a.unwrap_err().error.domain(),Some(&4));
+    assert_eq!(b.unwrap(),5);
+}
+
+#[tokio::test]
+async fn complete_admission_and_split_ownership(){
+    let calls=Arc::new(AtomicUsize::new(0));
+    let count=calls.clone();
+    let body=step(move|i:u32|{count.fetch_add(1,Ordering::SeqCst);i});
+    let too_many=concurrent(body.clone()).max_pending(1)
+        .split(|w,i:u32|vec![w.job(i),w.job(i)])
+        .join(|v|v);
+    assert_eq!(too_many(1).await.unwrap_err().domain().unwrap().code,"CNC_CAPACITY");
+    assert_eq!(calls.load(Ordering::SeqCst),0);
+    let saved=Mutex::new(None);
+    let stale=concurrent(body.clone()).split(move |w,i:u32|{
+        saved.lock().unwrap().get_or_insert_with(||w.job(i)).clone()
+    }).join(|x|x);
+    assert_eq!(stale(5).await.unwrap(),5);
+    assert_eq!(stale(6).await.unwrap_err().domain().unwrap().code,"CNC_JOB");
+    assert_eq!(calls.load(Ordering::SeqCst),1);
+    let invalid=concurrent(body.clone()).concurrency(0).split(|w,i:u32|w.job(i)).join(|i|i);
+    assert_eq!(invalid(1).await.unwrap_err().domain().unwrap().code,"CNC_CONFIG");
+    let flow=concurrent(body).try_split(|w,i:u32|if i==0{Err(BatchError::new("INPUT","zero"))}else{Ok(w.job(i))})
+        .try_join(|_|Err::<u32,_>(BatchError::new("OUTPUT","bad")));
+    assert_eq!(flow(0).await.unwrap_err().domain().unwrap().code,"INPUT");
+    assert_eq!(flow(1).await.unwrap_err().domain().unwrap().code,"OUTPUT");
+}
+
+#[tokio::test]
+async fn shared_capacity_extends_through_the_actual_finalizer(){
+    let gate=Arc::new(tokio::sync::Notify::new());
+    let ready=Arc::new(tokio::sync::Notify::new());
+    let (wait,started)=(gate.clone(),ready.clone());
+    let unit=async_step(|i:u8|async move{Ok::<_,()>(i)})
+        .with_plugin(plugin().async_finally(move |_:Context|{
+            let (wait,started)=(wait.clone(),started.clone());
+            async move {started.notify_one();wait.notified().await;Ok::<_,()>(())}
+        }));
+    let flow=concurrent(unit).capacity_scope(CapacityScope::Shared).max_pending(1)
+        .split(|w,i:u8|w.job(i)).join(|v|v);
+    let a=tokio::spawn(flow(1));
+    ready.notified().await;
+    let e=flow(2).await.unwrap_err();
+    assert_eq!(e.domain().unwrap().code,"CNC_CAPACITY");
+    gate.notify_one();
+    assert_eq!(a.await.unwrap().unwrap(),1);
+    gate.notify_one();
+    assert_eq!(flow(3).await.unwrap(),3);
+}
+
+#[tokio::test(start_paused=true)]
+async fn deadline_cancels_queued_work_first_and_drains_the_running_job(){
+    let calls=Arc::new(AtomicUsize::new(0));
+    let observed=calls.clone();
+    let wait=async_step(move |c:Cancellation|{
+        let counter=observed.clone();
+        async move {
+            counter.fetch_add(1,Ordering::SeqCst);
+            c.cancelled().await;
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            counter.fetch_add(1,Ordering::SeqCst);
+            Ok::<_,()>(5)
+        }
+    });
+    let flow=concurrent(wait).concurrency(1).timeout(Duration::from_secs(1))
+        .split(|w,_:()|vec![w.job(w.signal()),w.job(w.signal())]).join(|_|5);
+    let err=flow(()).await.unwrap_err();
+    assert_eq!(err.domain().unwrap().code,"CNC_TIMEOUT");
+    assert_eq!(calls.load(Ordering::SeqCst),2);
+    let ctx=Context::new(());
+    ctx.cancellation().cancel();
+    assert_eq!(flow.run_with(&ctx,()).await.unwrap_err().domain().unwrap().code,"CNC_ABORTED");
+}

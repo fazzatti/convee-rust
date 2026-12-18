@@ -1,0 +1,112 @@
+//! Whole-batch admission and FIFO selection among jobs with available capacity.
+use super::{BatchError, Engine, GroupSpec, Leaf};
+use crate::{Cancellation,context::{lock,unique}};
+use futures::{channel::oneshot, future::{self,Either}};
+use std::{collections::{HashMap,VecDeque},sync::{Arc, Mutex}};
+
+struct Waiting {
+    id:u64,
+    group:usize,
+    send:oneshot::Sender<()>,
+}
+
+pub(super) struct Limits {
+    pub global:usize,
+    pub pending:usize,
+    pub groups:Vec<GroupSpec>,
+    pub engine:Engine,
+}
+
+#[derive(Default)]
+struct Queue {
+    waiting:VecDeque<Waiting>,
+    running:HashMap<u64,usize>,
+    counts:Vec<usize>,
+}
+
+impl Queue {
+    fn dispatch(&mut self,limits:&Limits)->Vec<oneshot::Sender<()>>{
+        let mut ready=vec![];
+        while self.running.len()<limits.global {
+            let Some(pos)=self.waiting.iter().position(|w|{
+                crate::core::eligible(self.running.len(),limits.global,self.counts[w.group],limits.groups[w.group].limit)
+            }) else{break};
+            let next=self.waiting.remove(pos).expect("selected queue position");
+            self.counts[next.group]+=1;
+            self.running.insert(next.id,next.group);
+            ready.push(next.send);
+        }
+        ready
+    }
+}
+
+fn notify(ready:Vec<oneshot::Sender<()>>){
+    for send in ready {
+        let _=send.send(());
+    }
+}
+
+pub(super) struct Scheduler {
+    limits:Limits,
+    queue:Mutex<Queue>,
+}
+
+/// The ticket releases admission on every exit, including dropped futures.
+pub(super) struct Ticket {
+    scheduler:Arc<Scheduler>,
+    id:u64,
+    ready:oneshot::Receiver<()>,
+    pub leaf:Leaf,
+}
+
+impl Ticket {
+    pub async fn acquire(&mut self,token:&Cancellation)->bool{
+        matches!(future::select(&mut self.ready,token.cancelled()).await,Either::Left(_))
+            && token.check().is_ok()
+    }
+}
+
+impl Drop for Ticket {
+    fn drop(&mut self){
+        let mut queue=lock(&self.scheduler.queue);
+        if let Some(group)=queue.running.remove(&self.id){
+            queue.counts[group]-=1;
+        }else{
+            queue.waiting.retain(|w|w.id!=self.id);
+        }
+        let ready=queue.dispatch(&self.scheduler.limits);
+        drop(queue);
+        notify(ready);
+    }
+}
+
+impl Scheduler {
+    pub fn new(limits:Limits)->Self{
+        let counts=vec![0;limits.groups.len()];
+        Self{limits,queue:Mutex::new(Queue{counts,..Default::default()})}
+    }
+
+    pub fn admit(self:&Arc<Self>,leaves:Vec<Leaf>)->Result<VecDeque<Ticket>,BatchError>{
+        let mut queue=lock(&self.queue);
+        if !crate::core::fits(queue.waiting.len()+queue.running.len(),leaves.len(),self.limits.pending){
+            return Err(BatchError::capacity(self.limits.engine));
+        }
+        for leaf in &leaves{
+            let spec=&self.limits.groups[leaf.group];
+            if !(spec.available)(){
+                return Err(BatchError::unavailable(spec.name.clone()));
+            }
+        }
+        let mut tickets=VecDeque::new();
+        for leaf in leaves {
+            let id=unique();
+            let (send,ready)=oneshot::channel();
+            queue.waiting.push_back(Waiting{id,group:leaf.group,send});
+            tickets.push_back(Ticket{scheduler:self.clone(),id,ready,leaf});
+        }
+        let ready=queue.dispatch(&self.limits);
+        drop(queue);
+        notify(ready);
+        Ok(tickets)
+    }
+}

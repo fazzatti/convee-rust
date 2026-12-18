@@ -1,0 +1,302 @@
+//! Typed split and join operations shared by concurrent and parallel steps.
+
+use crate::{Cancellation,Context,Data,Plan,Process,State,Step,Unit,context::unique};
+use futures::{FutureExt,future::{self,BoxFuture,Either}};
+use std::{any::Any,marker::PhantomData,sync::Arc,time::Duration};
+
+macro_rules! arities {
+    ($apply:ident)=>{
+        $apply!((A,a,0));
+        $apply!((A,a,0),(B,b,1));
+        $apply!((A,a,0),(B,b,1),(C,c,2));
+        $apply!((A,a,0),(B,b,1),(C,c,2),(D,d,3));
+        $apply!((A,a,0),(B,b,1),(C,c,2),(D,d,3),(E,e,4));
+        $apply!((A,a,0),(B,b,1),(C,c,2),(D,d,3),(E,e,4),(F,f,5));
+        $apply!((A,a,0),(B,b,1),(C,c,2),(D,d,3),(E,e,4),(F,f,5),(G,g,6));
+        $apply!((A,a,0),(B,b,1),(C,c,2),(D,d,3),(E,e,4),(F,f,5),(G,g,6),(H,h,7));
+    };
+}
+pub(crate) use arities;
+mod error;
+mod job;
+mod scheduler;
+pub use error::{BatchError,Failure,Rejection,Settled};
+pub use job::{Handle,Job,Shape};
+pub(crate) use job::{Launch,Target};
+use job::{Dispatch,Leaf,Run,Validation};
+use scheduler::{Limits,Scheduler};
+
+#[doc(hidden)]
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub enum Engine {
+    Concurrent,
+    #[cfg(feature="parallel")]
+    Parallel,
+}
+impl Engine{
+    pub(crate) fn code(self,local:&'static str,remote:&'static str)->&'static str{
+        if self==Engine::Concurrent{local}else{remote}
+    }
+}
+
+#[derive(Clone)]
+pub(crate) struct GroupSpec {
+    pub name:Arc<str>,
+    pub limit:usize,
+    pub target:Arc<dyn Any+Send+Sync>,
+    pub available:Arc<dyn Fn()->bool+Send+Sync>,
+}
+
+#[doc(hidden)]
+pub struct Registry {
+    pub(crate) groups:Vec<GroupSpec>,
+}
+
+#[doc(hidden)]
+pub struct Split {
+    id:u64,
+    next:usize,
+    signal:Cancellation,
+}
+
+impl Split {
+    pub(crate) fn handle<T:Target>(&mut self)->Handle<T>{
+        let group=self.next;
+        self.next+=1;
+        Handle{group,split:self.id,signal:self.signal.clone(),marker:PhantomData}
+    }
+}
+
+#[doc(hidden)]
+pub trait Groups<K>:Data {
+    type Handles:Send+'static;
+    fn register(&self,reg:&mut Registry);
+    fn handles(&self,scope:&mut Split)->Self::Handles;
+}
+
+macro_rules! groups{
+    ($(($ty:ident,$name:ident,$index:tt)),+)=>{
+        impl<K,$($ty:Groups<K>),+> Groups<K> for ($($ty,)+){
+            type Handles=($($ty::Handles,)+);
+            fn register(&self,reg:&mut Registry){
+                $(self.$index.register(reg);)+
+            }
+            fn handles(&self,scope:&mut Split)->Self::Handles{
+                ($(self.$index.handles(scope),)+)
+            }
+        }
+    };
+}
+arities!(groups);
+
+/// Await all admitted jobs and aggregate failures in split order.
+#[derive(Clone,Copy)]
+pub struct All;
+
+/// Pass individual settled outcomes to join.
+#[derive(Clone,Copy)]
+pub struct Collect;
+
+#[doc(hidden)]
+pub trait Resolution<B:Shape>:Data {
+    type Joined:Send+'static;
+    fn resolve(engine:Engine,r:B::Collected)->Result<Self::Joined,BatchError>;
+}
+impl<B:Shape> Resolution<B> for All{
+    type Joined=B::Values;
+    fn resolve(engine:Engine,r:B::Collected)->Result<Self::Joined,BatchError>{
+        let mut failures=vec![];
+        B::values(r,&mut failures).ok_or_else(||BatchError::batch(engine,failures))
+    }
+}
+impl<B:Shape> Resolution<B> for Collect{
+    type Joined=B::Collected;
+    fn resolve(_:Engine,r:B::Collected)->Result<Self::Joined,BatchError>{Ok(r)}
+}
+
+/// Determines which invocations share admission and execution slots.
+#[derive(Clone,Copy,Debug,Default,PartialEq,Eq)]
+pub enum CapacityScope{
+    /// Independent budgets per call.
+    #[default]
+    Invocation,
+    /// All calls using the same definition and its clones share budgets.
+    Shared,
+}
+
+#[derive(Clone)]
+pub(crate) struct Config {
+    engine:Engine,
+    pub(crate) global:usize,
+    pub(crate) capacity:CapacityScope,
+    pending:usize,
+    timeout:Option<Duration>,
+    supervised:bool,
+    name:Arc<str>,
+    identity:u64,
+}
+
+/// Typed batch configuration. Call split, then join, to obtain an ordinary step.
+pub struct Builder<G,K,M=All> {
+    pub(crate) groups:G,
+    pub(crate) config:Config,
+    marker:PhantomData<fn()->(K,M)>,
+}
+
+/// The split is typed. Join can now infer the exact shape and error mode of its input.
+pub struct Partition<G:Groups<K>,K,M,I,B> {
+    builder:Builder<G,K,M>,
+    split:Arc<dyn Fn(<G as Groups<K>>::Handles,I)->BoxFuture<'static,Result<B,BatchError>>+Send+Sync>,
+}
+
+impl<G:Groups<K>,K,M> Builder<G,K,M>{
+    pub(crate) fn new(groups:G,engine:Engine)->Self{
+        let identity=unique();
+        let prefix=engine.code("concurrent","parallel");
+        Self{
+            groups,config:Config{
+                name:format!("{prefix}-{identity}").into(),identity,
+                engine,global:if engine==Engine::Concurrent{8}else{usize::MAX},
+                capacity:CapacityScope::Invocation,pending:1024,timeout:None,supervised:true,
+            },marker:PhantomData,
+        }
+    }
+    /// Give the outer step a stable name.
+    pub fn named(mut self,name:impl Into<Arc<str>>)->Self{self.config.name=name.into();self}
+    /// Limit the total running and queued job count. Defaults to 1024.
+    pub fn max_pending(mut self,count:usize)->Self{self.config.pending=count;self}
+    /// Override the default whole-batch deadline. Running work is drained cooperatively.
+    pub fn timeout(mut self,timeout:Duration)->Self{self.config.timeout=Some(timeout);self}
+    /// Request or disable automatic supervision. Dropping an unsupervised future
+    /// can interrupt asynchronous cleanup. Prefer the default for resource owners.
+    pub fn supervision(mut self,enabled:bool)->Self{self.config.supervised=enabled;self}
+    /// Give join every typed outcome, including task failures.
+    pub fn collect(self)->Builder<G,K,Collect>{
+        Builder{groups:self.groups,config:self.config,marker:PhantomData}
+    }
+    /// Describe the complete, inert job tree for one input.
+    pub fn split<I:Data,B:Shape>(self,f:impl Fn(G::Handles,I)->B+State)->Partition<G,K,M,I,B>{
+        self.try_split(move |h,i|Ok(f(h,i)))
+    }
+    /// Return a configuration or application failure instead of submitting partial work.
+    pub fn try_split<I:Data,B:Shape>(self,f:impl Fn(G::Handles,I)->Result<B,BatchError>+State)->Partition<G,K,M,I,B>{
+        self.split_async(move |h,i|future::ready(f(h,i)))
+    }
+    /// Await the split function before admitting any jobs.
+    pub fn split_async<I:Data,B:Shape,F>(self,f:impl Fn(G::Handles,I)->F+State)->Partition<G,K,M,I,B>
+    where F:Future<Output=Result<B,BatchError>>+Send+'static{
+        Partition{builder:self,split:Arc::new(move |h,i|f(h,i).boxed())}
+    }
+}
+
+struct Generation{
+    groups:Arc<[GroupSpec]>,
+    scheduler:Arc<Scheduler>,
+}
+
+impl Generation{
+    fn create<K,G:Groups<K>>(groups:&G,c:&Config)->Self{
+        let mut registry=Registry{groups:vec![]};
+        groups.register(&mut registry);
+        let limits=Limits{global:c.global,pending:c.pending,engine:c.engine,groups:registry.groups.clone()};
+        Self{groups:registry.groups.into(),scheduler:Arc::new(Scheduler::new(limits))}
+    }
+}
+
+/// A split-and-join definition. Its direct return type is always asynchronous.
+pub struct Operation<G:Groups<K>,K,M:Resolution<B>,I,B:Shape,O>(Arc<Definition<G,K,M,I,B,O>>);
+
+struct Definition<G:Groups<K>,K,M:Resolution<B>,I,B:Shape,O>{
+    partition:Partition<G,K,M,I,B>,
+    join:Arc<dyn Fn(M::Joined)->BoxFuture<'static,Result<O,BatchError>>+Send+Sync>,
+    shared:Option<Arc<Generation>>,
+}
+
+impl<G:Groups<K>,K:'static,M:Resolution<B>,I:Data,B:Shape> Partition<G,K,M,I,B>{
+    /// Assemble successful results in the original nested shape.
+    pub fn join<O:Data>(self,f:impl Fn(M::Joined)->O+State)->Step<Operation<G,K,M,I,B,O>>{
+        self.try_join(move |v|Ok(f(v)))
+    }
+    /// Assemble results or report a failure to the outer error hooks.
+    pub fn try_join<O:Data>(self,f:impl Fn(M::Joined)->Result<O,BatchError>+State)->Step<Operation<G,K,M,I,B,O>>{
+        self.join_async(move |v|future::ready(f(v)))
+    }
+    /// Await result aggregation once all job finalizers have finished.
+    pub fn join_async<O:Data,F>(self,f:impl Fn(M::Joined)->F+State)->Step<Operation<G,K,M,I,B,O>>
+    where F:Future<Output=Result<O,BatchError>>+Send+'static{
+        let c=&self.builder.config;
+        let shared=(c.capacity==CapacityScope::Shared).then(||Arc::new(Generation::create(&self.builder.groups,c)));
+        Step::new(Operation(Arc::new(Definition{partition:self,join:Arc::new(move |v|f(v).boxed()),shared})))
+    }
+}
+
+impl<G:Groups<K>,K,M:Resolution<B>,I:Data,B:Shape,O:Data> Clone for Operation<G,K,M,I,B,O>{
+    fn clone(&self)->Self{Self(self.0.clone())}
+}
+impl<G:Groups<K>,K:'static,M:Resolution<B>,I:Data,B:Shape,O:Data> Unit for Operation<G,K,M,I,B,O>{
+    type Input=I;
+    type Output=O;
+    type Error=BatchError;
+    type Mode=crate::Async;
+    fn id(&self)->Arc<str>{self.0.partition.builder.config.name.clone()}
+    fn identity(&self)->String{self.0.partition.builder.config.identity.to_string()}
+}
+
+impl<G:Groups<K>,K:'static,M:Resolution<B>,I:Data,B:Shape,O:Data,S:State> Process<S> for Operation<G,K,M,I,B,O>
+where B:Run<S>{
+    fn plan(&self)->Plan<I,O,BatchError,S>{
+        let def=self.0.clone();
+        let mut p=Plan::domain(self.id(),move |input,ctx|def.invoke(input,ctx));
+        p.supervised=self.0.partition.builder.config.supervised;
+        p
+    }
+}
+
+impl<G:Groups<K>,K:'static,M:Resolution<B>,I:Data,B:Shape,O:Data> Definition<G,K,M,I,B,O>{
+    async fn invoke<S:State>(self:Arc<Self>,input:I,mut ctx:Context<S>)->Result<O,BatchError>
+    where B:Run<S>{
+        let c=&self.partition.builder.config;
+        let timeout=ctx.timeout.take().or(c.timeout);
+        let generation=self.shared.clone().unwrap_or_else(||Arc::new(Generation::create(&self.partition.builder.groups,c)));
+        if c.global==0||c.pending==0||generation.groups.iter().any(|g|g.limit==0)||timeout.is_some_and(|d|d.is_zero()){
+            return Err(BatchError::new(c.engine.code("CNC_CONFIG","WRK_CONFIG"),"limits and deadlines must be positive"));
+        }
+        let parent=ctx.cancel.clone();
+        let signal=parent.child();
+        ctx.cancel=signal.clone();
+        let aborted=||BatchError::new(c.engine.code("CNC_ABORTED","WRK_ABORTED"),"cancelled");
+        if parent.check().is_err(){return Err(aborted())}
+        let timer=if let Some(duration)=timeout{
+            ctx.runtime().map_err(|_|BatchError::new("RT_EXECUTOR","a deadline requires an adapter"))?.sleep(duration)
+        }else{future::pending().boxed()};
+        let work=self.process(input,ctx,generation).boxed();
+        match future::select(future::select(parent.cancelled(),timer),work).await{
+            Either::Left((why,work))=>{
+                signal.cancel();
+                let _=work.await;
+                if matches!(why,Either::Left(_)){Err(aborted())}
+                else{Err(BatchError::new(c.engine.code("CNC_TIMEOUT","WRK_TIMEOUT"),"deadline expired"))}
+            }
+            Either::Right((result,_))=>if signal.check().is_err(){Err(aborted())}else{result},
+        }
+    }
+
+    async fn process<S:State>(&self,input:I,ctx:Context<S>,generation:Arc<Generation>)->Result<O,BatchError>
+    where B:Run<S>{
+        let id=unique();
+        let builder=&self.partition.builder;
+        let c=&builder.config;
+        let mut scope=Split{id,next:0,signal:ctx.cancel.clone()};
+        let handles=builder.groups.handles(&mut scope);
+        let jobs=(self.partition.split)(handles,input).await?;
+        let check=||ctx.check_cancelled().map_err(|_|BatchError::new(c.engine.code("CNC_ABORTED","WRK_ABORTED"),"cancelled"));
+        check()?;
+        let mut valid=Validation{split:id,engine:c.engine,path:vec![],leaves:vec![],limit:c.pending};
+        jobs.validate(&mut valid)?;
+        let tickets=generation.scheduler.admit(valid.leaves)?;
+        let mut dispatch=Dispatch{ctx:ctx.clone(),groups:generation.groups.clone(),tickets};
+        let r=jobs.dispatch(&mut dispatch).await;
+        check()?;
+        (self.join)(M::resolve(c.engine,r)?).await
+    }
+}

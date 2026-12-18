@@ -38,7 +38,7 @@ jobs:
           tool: cargo-llvm-cov@0.9.4
       - run: rustup component add llvm-tools-preview
       - run: cargo llvm-cov --workspace --all-features --no-report
-      - run: cargo llvm-cov report --show-missing-lines --fail-uncovered-lines 0 --fail-uncovered-functions 0
+      - run: cargo llvm-cov report --show-missing-lines --fail-under-lines 100 --fail-uncovered-lines 0 --fail-uncovered-functions 0
       - if: failure()
         run: |
           cargo llvm-cov report --json --output-path /tmp/coverage.json
