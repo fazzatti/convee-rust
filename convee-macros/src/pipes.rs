@@ -45,7 +45,7 @@ pub(crate) fn expand(attr:Tokens,item:ItemFn)->syn::Result<Tokens> {
     let mut names=std::collections::HashMap::new();
     for (pos,path) in paths.iter().enumerate(){
         let label=&path.segments.last().unwrap().ident;
-        let count=names.entry(label.to_string()).or_insert(0);
+        let count=names.entry(label.to_string()).or_insert(0usize);
         *count+=1;
         let accessor=if *count==1 {label.clone()}else{format_ident!("{}_{}",label,count)};
         let target=format_ident!("__Target_{}_{}",name,pos);

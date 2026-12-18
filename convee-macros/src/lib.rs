@@ -81,6 +81,7 @@ fn expand_step(attr:Tokens,mut item:ItemFn)->syn::Result<Tokens>{
             vars.push(slot);
         }
     }
+    let input_ty=if inputs.len()==1 {let t=&inputs[0];quote!(#t)}else{quote!((#(#inputs),*))};
     let (output,error,fallible)=result(&item.sig.output);
     let (mode,wait)=if item.sig.asyncness.is_some(){(quote!(::convee::Async),quote!(.await))}else{(quote!(::convee::Immediate),quote!())};
     let invoke=quote!(#original(#(#args),*) #wait);
@@ -101,7 +102,7 @@ fn expand_step(attr:Tokens,mut item:ItemFn)->syn::Result<Tokens>{
         #[derive(Clone,Copy)]
         #vis struct #ident;
         impl ::convee::Unit for #ident {
-            type Input=(#(#inputs),*);
+            type Input=#input_ty;
             type Output=#output;
             type Error=#error;
             type Mode=#mode;
