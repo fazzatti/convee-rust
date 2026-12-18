@@ -2,6 +2,7 @@
 # Use one checksummed solver distribution for proof runs and local replay.
 set -euo pipefail
 cd "$(dirname "$0")"
+python3 -B audit.py
 version=4.11.0
 case "$(uname -sm)" in
     "Darwin arm64") platform=arm64-macos-13; hash=c90c75e7d5db9c6ccbb7127840dfe43f0ac938b039a7ebed146d8ead383a572f ;;

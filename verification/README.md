@@ -7,6 +7,7 @@ The [workflow](../.github/workflows/ci.yml) checks the public SDK from four dire
 From the repository root, use a stable Rust version compatible with Wasmtime for the full suite.
 
 ```sh
+cargo fmt --all -- --check
 cargo test --locked --workspace --all-features
 cargo test --locked --workspace --no-default-features
 cargo test --locked --workspace
@@ -65,6 +66,8 @@ cargo kani setup
 (cd verification && cargo kani --output-format terse)
 python3 verification/mutations.py
 ```
+
+The [structural audit](audit.py) inventories the proof families, checks for disabled verification, and requires negative controls for every Kani harness. The three Kani assumptions restrict release to nonempty queues and live leases. The audit also checks local links in the guides. It runs at the start of `verify.sh`.
 
 The Dafny runner checks the archive hash before running the solver. CI verifies the Kani bundle digest too. [Mutation checks](mutations.py) change one production decision in an isolated copy, then require a real failed verification with a counterexample. Setup and compiler errors fail the check.
 

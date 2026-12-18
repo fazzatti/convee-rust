@@ -156,8 +156,8 @@ where
 {
     build(
         Arc::new(move || {
-            let mut run =
-                init().map_err(|e| Arc::<str>::from(crate::error::bounded(format_args!("{e:?}"))))?;
+            let mut run = init()
+                .map_err(|e| Arc::<str>::from(crate::error::bounded(format_args!("{e:?}"))))?;
             Ok(Box::new(move |i, ctx, _| {
                 run(i, &ctx).map_err(|e| ConveeError::application(e, ctx.frame))
             }))
