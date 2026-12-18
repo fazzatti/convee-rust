@@ -1,4 +1,4 @@
-//! Typed split and join operations shared by concurrent and parallel steps.
+#![doc = include_str!("README.md")]
 
 use crate::ownership::{OwnerError, Pool, Resource};
 use crate::{Cancellation, Context, Data, Plan, Process, State, Step, Unit, context::unique};

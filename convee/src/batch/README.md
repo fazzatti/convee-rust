@@ -1,0 +1,81 @@
+# Split and join
+
+`concurrent` schedules futures. `parallel` sends work to native threads. Both build a regular asynchronous step with one input and one output. The split defines **what runs**, the group limits define **how much can run at once**, and join computes the final value.
+
+## Typed jobs
+
+```rust
+use convee::prelude::*;
+
+async fn summarize() {
+    let count = step(|s: String| s.split_whitespace().count());
+    let title = step(|s: String| s.lines().next().unwrap_or_default().to_owned());
+
+    let analyze = concurrent((count, title))
+        .max_pending(128)
+        .split(|(words, heading), documents: Vec<String>| {
+            documents.into_iter()
+                .map(|s| (words.job(s.clone()), heading.job(s)))
+                .collect::<Vec<_>>()
+        })
+        .join(|rows| rows);
+
+    let rows: Vec<(usize, String)> = analyze(vec!["One\nTwo".into(), "Three".into()])
+        .await.unwrap();
+    assert_eq!(rows, vec![(2, "One".into()), (1, "Three".into())]);
+}
+
+#[cfg(feature = "tokio")]
+tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap()
+    .block_on(summarize());
+```
+
+A handle belongs to one split. `.job(input)` builds an inert description. Return a job, a tuple of one to eight elements, a vector, an array or a nested combination. Each occurrence runs once, even when cloned. An empty vector reaches join as an empty vector. A retained job from a previous split is rejected before any task starts.
+
+The result preserves positions regardless of completion order. A pair in the returned value introduces no scheduling barrier. Groups can make progress independently. The type of a job's input and its position in join are checked at compile time.
+
+```compile_fail
+use convee::prelude::*;
+let _ = concurrent(step(|n: u32| n + 1))
+    .split(|inc, _: ()| inc.job("wrong input"));
+```
+
+## Failure policy
+
+Default mode waits for all admitted work and its finalizers. Any job failure skips join and produces a `BatchError` with ordered `failures`. Each reports a group and zero-based path through the split tree. `failure.downcast::<E>()` retrieves the original child error when its type matches.
+
+Call `.collect()` before split to receive a `Settled<T, E>` at every leaf. A settled error contains `group`, `path` and the typed `ConveeError<E>`. You decide how to combine partial results.
+
+```rust
+use convee::prelude::*;
+
+async fn check() {
+    let parse = try_step(|s: String| s.parse::<u8>());
+    let totals = concurrent(parse)
+        .collect()
+        .split(|job, values: Vec<String>| {
+            values.into_iter().map(|s| job.job(s)).collect::<Vec<_>>()
+        })
+        .join(|results| results.into_iter().fold((0u64, 0usize), |(sum, errors), r| {
+            match r {
+                Ok(n) => (sum + u64::from(n), errors),
+                Err(_) => (sum, errors + 1),
+            }
+        }));
+    assert_eq!(totals(vec!["7".into(), "x".into()]).await.unwrap(), (7, 1));
+}
+
+#[cfg(feature = "tokio")]
+tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap()
+    .block_on(check());
+```
+
+Use `try_split` or `try_join` for application-level `Result<_, BatchError>`. `split_async` and `join_async` accept futures returning that result. Admission, cancellation and deadlines affect the whole batch even in collect mode. A batch failure enters the outer step's recovery hooks.
+
+## Capacity and cancellation
+
+`max_pending` defaults to 1,024 admitted leaves, queued and active combined. Validation and capacity checks apply to the whole batch before the first job hook. The scheduler takes the earliest eligible job and holds its slot through job cleanup. Job slots are released independently as their own lifecycles finish.
+
+A positive `timeout` covers split, queue wait, jobs and join, starting after the outer input hooks. `Context::with_timeout` overrides it. There is no default batch deadline. `handle.signal()` provides the invocation's cancellation signal. Queued work is skipped on cancellation. Started work must cooperate and is drained before the outer failure and finalizers. Long-running synchronous code can delay the deadline.
+
+Supervision is on by default and propagates through enclosing pipes. Run inside a configured executor. `.supervision(false)` leaves polling to the caller and can interrupt asynchronous cleanup if the future is abandoned.

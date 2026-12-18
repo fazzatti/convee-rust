@@ -1,5 +1,4 @@
-//! Typed WebAssembly exports with separate preparation and session lifetimes.
-//! Supply a custom adapter or use the optional Wasmtime component backend.
+#![doc = include_str!("README.md")]
 use crate::{
     Async,Data,Domain,Plan,Process,State,Step,Unit,context::{unique,lock},
     ownership::{OwnerError,Policy,Pool,Resource,Status},

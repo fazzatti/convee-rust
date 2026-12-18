@@ -31,23 +31,15 @@ def snippets(source):
     return re.findall(r"^```rust\n(.*?)^```", source.read_text(), re.S | re.M)
 
 
-def rejected(source, code, artifact):
+def rejected(source, code):
+    Path("src/main.rs").write_text(source)
     process = subprocess.run(
-        [
-            "rustc",
-            "--edition=2024",
-            "--crate-name=consumer",
-            "--emit=metadata",
-            "--error-format=json",
-            "--extern", f"convee={artifact}",
-            "-L", f"dependency={artifact.parent}",
-            "-",
-        ],
-        input=source,
+        ["cargo", "check", "--offline", "--message-format=json", "--bin", "convee-consumer"],
         text=True,
         capture_output=True,
     )
-    errors = [json.loads(line) for line in process.stderr.splitlines()]
+    messages = [json.loads(line) for line in process.stdout.splitlines()]
+    errors = [msg["message"] for msg in messages if msg["reason"] == "compiler-message"]
     assert process.returncode != 0, source
     codes = [e["code"]["code"] for e in errors if e.get("code")]
     if code not in codes:
@@ -86,12 +78,7 @@ convee-macros = {{ path = "../{macros.name}" }}
             (example,) = snippets(source)
             (app / "examples" / f"{name}.rs").write_text(example)
             run("cargo", "run", "--offline", "--example", name)
-        output = run("cargo", "build", "--offline", "--message-format=json", capture_output=True)
-        items = [json.loads(line) for line in output.stdout.splitlines()]
-        (artifact,) = [
-            Path(path) for item in items if item.get("target", {}).get("name") == "convee"
-            for path in item["filenames"] if path.endswith(".rlib")
-        ]
+        run("cargo", "check", "--offline")
         results = []
         for source, code in [
             ("let _ = pipe(step(|x: u8| x)).then(step(|x: String| x));", "E0271"),
@@ -109,5 +96,5 @@ convee-macros = {{ path = "../{macros.name}" }}
             ("trait HasDb {} #[step] fn read<S: HasDb>(ctx: &Context<S>) {} let _ = read.run_with(&Context::new(()), ());", "E0277"),
             ("#[step] fn check(n: u8) -> Result<u8,u8> { Err(n) } #[pipe] fn flow(){ pipe(check) } let _ = flow.with_plugin(plugin().recover(|x:u8|x)).steps().check().with_plugin(plugin().recover(|x:u8|x));", "E0277"),
         ]:
-            results.append(rejected("use convee::prelude::*;\nfn main() { " + source + " }\n", code, artifact))
+            results.append(rejected("use convee::prelude::*;\nfn main() { " + source + " }\n", code))
         assert all(results), "compile-fail diagnostic mismatch"

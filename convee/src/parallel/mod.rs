@@ -1,4 +1,4 @@
-//! Independent groups of dedicated native worker threads.
+#![doc = include_str!("README.md")]
 
 use crate::{
     Context, Data, Runtime, State, Step, Unit,

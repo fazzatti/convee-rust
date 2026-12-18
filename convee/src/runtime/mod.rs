@@ -1,7 +1,4 @@
-//! Cooperative cancellation and optional executor adapters.
-//!
-//! Plain steps and pipelines are driven by the caller. Supervised operations
-//! require a runtime that can keep polling a task after its caller is dropped.
+#![doc = include_str!("README.md")]
 
 use crate::{Context, ConveeError, Diagnostic, Domain, Outcome, State};
 use event_listener::Event;

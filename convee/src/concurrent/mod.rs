@@ -1,4 +1,4 @@
-//! Async tasks running on the calling executor, with bounded admission.
+#![doc = include_str!("README.md")]
 use crate::{
     Capture, Context, Outcome, Process, State, Step, Unit,
     batch::{

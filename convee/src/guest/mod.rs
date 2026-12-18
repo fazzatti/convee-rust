@@ -1,6 +1,4 @@
-//! Export selected, synchronous Rust processes through a generated WIT guest trait.
-//! The macro uses the process's ordinary execution path, including every hook.
-//! A host can bind each export separately and keep gates between calls.
+#![doc = include_str!("README.md")]
 
 use crate::{Outcome,Domain};
 

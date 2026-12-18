@@ -1,5 +1,4 @@
-//! Explicit ownership of reusable resources. Closing a generation never
-//! interrupts a user finalizer or grants admission during cleanup.
+#![doc = include_str!("README.md")]
 
 pub use crate::core::Phase;
 use crate::{Cancellation, Runtime, State, context::lock, core};

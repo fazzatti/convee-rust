@@ -1,0 +1,44 @@
+# Runtime and cancellation
+
+Ordinary calls and pipes use the caller's thread or future. A supervised call also needs an executor to keep running after the waiter goes away. Enable `tokio` for automatic detection inside Tokio, pass `runtime::Tokio(handle)` explicitly, or enable `smol` and pass `runtime::Smol`. An explicit adapter takes precedence.
+
+```rust
+use convee::prelude::*;
+
+async fn example() {
+    let wait = async_step_with(|(): (), ctx: Context| async move {
+        ctx.cancellation().cancelled().await;
+        Err::<(), _>("cancelled")
+    });
+    let ctx = Context::new(());
+    let run = wait.start(&ctx, ());
+    let result = run.cancel_and_wait().await;
+    assert_eq!(result.unwrap_err().domain(), Some(&"cancelled"));
+    assert!(ctx.check_cancelled().is_ok());
+}
+
+#[cfg(feature = "tokio")]
+tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap()
+    .block_on(example());
+```
+
+`start` submits eagerly. `Running::cancel` signals its child token. `cancel_and_wait` also waits through cleanup. Dropping a live handle signals cancellation and leaves draining to the executor. `supervised` starts when polled. Ordinary futures can be interrupted by their caller. Supervised batches also protect the outer pipe lifecycle.
+
+`Cancellation::default()` makes an independent signal. Use `child()` for downward propagation. Attach a token with `Context::with_cancellation`. Check `ctx.check_cancelled()` in CPU loops or await `ctx.cancellation().cancelled()` alongside I/O. A plain body decides how to represent cancellation. Batch coordination returns an aborted or timeout error after draining.
+
+## Bring an executor
+
+Implement `Runtime` on a thread-safe, owned type. `spawn` accepts a boxed `Task`, which must keep running without an attached join handle. `sleep` returns a nonblocking timer. With `parallel`, override `block_on` to enter any runtime needed by a dedicated worker thread. The default drives generic futures.
+
+```rust
+use convee::{Context, Runtime};
+
+fn request<R: Runtime>(runtime: R) -> Context {
+    Context::new(()).with_runtime(runtime)
+}
+
+#[cfg(feature = "smol")]
+assert!(request(convee::runtime::Smol).runtime().is_ok());
+```
+
+Supply a shared adapter with `with_shared_runtime`. Keep the runtime alive through shutdown. Tokio deadlines require time support. If a required executor is missing, rejects the task or shuts down, observe `RT_EXECUTOR`. Timers and cancellation are cooperative. They cannot stop a blocked OS thread or guarantee cleanup after process termination.
