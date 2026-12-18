@@ -263,3 +263,16 @@ async fn overlapping_preloads_share_both_success_and_error_and_can_retry(){
         assert_eq!(c.loads.load(SeqCst),if fail{2}else{1});
     }
 }
+
+#[tokio::test]
+async fn a_failed_last_replacement_exhausts_the_budget(){
+    let c=Counts::default();
+    let owner=wasm(c.clone()).max_restarts(1).persistent(Policy::default());
+    let run=owner.step("increment",add);
+    assert_eq!(run(255).await.unwrap_err().domain().unwrap().code(),"WASM_TRAP");
+    c.fail_start.store(true,SeqCst);
+    assert_eq!(run(1).await.unwrap_err().domain().unwrap().code(),"WASM_STARTUP");
+    assert_eq!(run(2).await.unwrap_err().domain().unwrap().code(),"WASM_UNAVAILABLE");
+    assert_eq!(c.starts.load(SeqCst),2);
+    owner.close().await.unwrap();
+}

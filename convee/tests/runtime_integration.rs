@@ -47,9 +47,7 @@ fn lost_or_rejected_tasks_do_not_hang() {
             .now_or_never()
             .unwrap()
             .unwrap_err();
-        let Some(Cause::Runtime(d)) = failure.cause else {
-            panic!()
-        };
+        let d = failure.runtime_cause().expect("runtime failure");
         assert_eq!(d.cause::<RuntimeError>(), Some(&reason));
     }
 }

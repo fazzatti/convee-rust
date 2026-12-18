@@ -69,8 +69,7 @@ async fn typed_domain_failure_is_recoverable_without_restarting() {
         .max_restarts(0)
         .with_plugin(plugin().recover(|e: WorkerError<i32>| {
             assert_eq!(e.code(), "WRK_TASK");
-            let WorkerError::Task(e) = e else { panic!() };
-            *e.domain().unwrap()
+            *e.task_error().unwrap().domain().unwrap()
         }));
     let owner = parallel(w)
         .split(|w, i: i32| w.job(i))
@@ -447,7 +446,7 @@ fn worker_error_classification_has_stable_codes() {
         (WorkerError::Timeout,"WRK_TIMEOUT"),
         (WorkerError::Unavailable,"WRK_UNAVAILABLE"),
         (WorkerError::Runtime,"RT_EXECUTOR"),
-    ]{assert_eq!(failure.code(),code)}
+    ]{assert_eq!(failure.code(),code);assert_eq!(failure.task_error().is_some(),code=="WRK_TASK")}
 }
 
 #[test]
@@ -466,4 +465,25 @@ async fn terminate_a_live_idle_generation_and_reject_another_warmup() {
     owner.ready().await.unwrap();
     owner.terminate().await.unwrap();
     assert_eq!(owner.ready().await.unwrap_err().code,"WRK_CLOSED");
+}
+
+#[tokio::test]
+async fn worker_limits_are_checked_before_creation_and_task_panics_retire_the_worker(){
+    let spec=worker(try_step(|x:u32|->Result<u32,()>{
+        assert_ne!(x,1);
+        if x==2 {Err(())}else{Ok(x)}
+    }));
+    for invalid in [
+        spec.clone().count(1025),
+        spec.clone().timeout(Duration::ZERO),
+        spec.clone().startup_timeout(Duration::ZERO),
+    ]{
+        let process=parallel(invalid).split(|g,x:u32|g.job(x)).join(|v|v);
+        assert_eq!(process(5).await.unwrap_err().domain().unwrap().code,"WRK_CONFIG");
+    }
+    let run=parallel(spec).collect().split(|g,_:()|[g.job(1),g.job(2),g.job(3)]).join(|v|v);
+    let [panic,task,ok]=run(()).await.unwrap();
+    assert_eq!(panic.unwrap_err().error.domain().unwrap().code(),"WRK_CRASH");
+    assert_eq!(task.unwrap_err().error.domain().unwrap().code(),"WRK_TASK");
+    assert_eq!(ok.unwrap(),3);
 }

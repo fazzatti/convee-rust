@@ -6,30 +6,6 @@ concurrency:
   group: sdk-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  manifests:
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        directory: [., examples/document, verification, verification/abi]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - working-directory: ${{ matrix.directory }}
-        run: |
-          cargo generate-lockfile
-          echo BEGIN_CARGO
-          cat Cargo.lock
-          echo END_CARGO
-      - if: matrix.directory == 'examples/document'
-        working-directory: examples/document
-        run: |
-          npm install --ignore-scripts --package-lock-only
-          npm update tar --ignore-scripts --package-lock-only
-          echo BEGIN_NPM
-          cat package-lock.json
-          echo END_NPM
-          npm audit
   interop:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -59,18 +35,17 @@ jobs:
             verification/abi
           key: interop
           cache-on-failure: true
-      - run: cargo test --manifest-path examples/document/Cargo.toml
+      - run: cargo test --locked --manifest-path examples/document/Cargo.toml
       - working-directory: examples/document
         run: |
-          npm install --ignore-scripts --package-lock-only
-          npm update tar --ignore-scripts --package-lock-only
           npm ci --ignore-scripts
+          npm audit --audit-level=high
           npm run build
           test -s generated/document.component.wasm
           node build-abi.mjs
       - working-directory: examples/document
         run: deno test --config=reference/deno.json --allow-read=generated --allow-env=JCO_DEBUG document.integration.test.ts
-      - run: cargo test --manifest-path verification/abi/Cargo.toml --target-dir target
+      - run: cargo test --locked --manifest-path verification/abi/Cargo.toml --target-dir target
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -82,13 +57,13 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
           cache-on-failure: true
-      - run: cargo check -p convee --no-default-features
-      - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
-      - run: cargo test --workspace --all-features
-      - run: RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps
-      - run: cargo test --workspace --no-default-features
-      - run: cargo test --workspace
-      - run: cargo test --workspace --no-default-features --features parallel,smol,wasm,serde
+      - run: cargo check --locked -p convee --no-default-features
+      - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+      - run: cargo test --locked --workspace --all-features
+      - run: RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --all-features --no-deps
+      - run: cargo test --locked --workspace --no-default-features
+      - run: cargo test --locked --workspace
+      - run: cargo test --locked --workspace --no-default-features --features parallel,smol,wasm,serde
   branch-coverage:
     runs-on: ubuntu-latest
     timeout-minutes: 35

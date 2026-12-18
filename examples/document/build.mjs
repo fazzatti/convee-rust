@@ -5,7 +5,7 @@ import { componentNew, transpile } from "@bytecodealliance/jco";
 
 const root = new URL("./", import.meta.url);
 const dest = new URL("generated/", root);
-execFileSync("cargo", ["build", "--release", "--target", "wasm32-unknown-unknown"], {
+execFileSync("cargo", ["build", "--locked", "--release", "--target", "wasm32-unknown-unknown"], {
   cwd: root, stdio: "inherit",
 });
 const core = await readFile(new URL(

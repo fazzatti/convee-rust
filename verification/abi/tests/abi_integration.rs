@@ -1,12 +1,7 @@
 //! Exercise all 59 top-level exports from the pinned TypeScript conformance world.
 use convee::{prelude::*,wasm::{Fault,component::{Component,wasmtime}}};
 
-wasmtime::component::bindgen!({
-    world: "abi",
-    path: "../../examples/document/reference/examples/rust-abi/wit",
-    additional_derives: [PartialEq],
-    wasmtime_crate: convee::wasm::component::wasmtime,
-});
+include!(concat!(env!("OUT_DIR"), "/bindings.rs"));
 
 fn binding(e:wasmtime::Error)->WasmError{
     Fault::new("WASM_BINDING",e.to_string()).into()
@@ -76,7 +71,8 @@ async fn canonical_abi_round_trips_on_both_sides_of_an_import(){
     flags!("flags-16",Flags16,B15);
     flags!("flags-17",Flags17,B16);
     flags!("flags-32",Flags32,B31);
-    same!("enum-256",Enum256,Enum256::C255);
+    let all=owner.unary::<Enum256,Enum256>("enum-256");
+    for case in CASES { assert_eq!(all(case).await.unwrap(),case) }
     same!("enum-257",Enum257,Enum257::C256);
     same!("echo-shade",Shade,Shade::Blue);
     let aligned=Aligned{

@@ -27,6 +27,13 @@ pub enum WorkerError<E> {
 }
 
 impl<E> WorkerError<E> {
+    /// Inspect a remote step failure with its original type and cleanup trace.
+    pub fn task_error(&self)->Option<&ConveeError<E>>{
+        match self{
+            Self::Task(error)=>Some(error),
+            _=>None,
+        }
+    }
     /// Stable code for handling infrastructure errors.
     pub fn code(&self) -> &'static str {
         match self {

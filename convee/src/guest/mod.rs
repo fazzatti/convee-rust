@@ -29,11 +29,9 @@ pub fn result<T,E:Domain>(outcome:Outcome<T,E>)->Result<T,E>{
 ///
 /// ```
 /// use convee::{export_steps, step};
-/// #[step]
-/// fn count(text: &str) -> u32 { text.split_whitespace().count() as u32 }
 /// struct Text;
 /// impl Text {
-///     export_steps! { fn words(text: String) -> u32 = count; }
+///     export_steps! { fn words(text: String) -> u32 = step(|s: String| s.split_whitespace().count() as u32); }
 /// }
 /// assert_eq!(Text::words("two words".into()), 2);
 /// ```

@@ -104,3 +104,13 @@ async fn ordinary_release_idle_reuse_and_terminal_paths() {
     assert_eq!(p.status().phase,Phase::Closed);
     assert!(matches!(p.enter(rt),Err(OwnerError::Closed)));
 }
+
+#[test]
+fn reject_zero_capacity_and_zero_idle_delay_before_resource_allocation(){
+    for (limit,policy) in [(0,None),(2,Some(Policy::default().idle_timeout(Duration::ZERO)))]{
+        let p=Pool::new(||Dummy(false),limit,policy);
+        assert!(matches!(p.enter(Some(Arc::new(Refuse))),Err(OwnerError::Configuration)));
+        assert_eq!(p.status().active,0);
+        assert_eq!(p.status().generation,0);
+    }
+}

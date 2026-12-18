@@ -305,6 +305,9 @@ struct Scenario{
 
 /// Keep the same job signature across success, overload, cancellation and failure.
 fn simulation(cap:usize,control:Arc<Scenario>)->Step<impl convee::Process<(),Input=Action,Output=u32,Error=BatchError,Mode=convee::Async>>{
+    simulation_with_limits(cap,8,8,control)
+}
+fn simulation_with_limits(cap:usize,global:usize,local:usize,control:Arc<Scenario>)->Step<impl convee::Process<(),Input=Action,Output=u32,Error=BatchError,Mode=convee::Async>>{
     let work=async_step(move|(action,signal):(Action,Cancellation)|{
         let control=control.clone();
         async move {
@@ -317,7 +320,7 @@ fn simulation(cap:usize,control:Arc<Scenario>)->Step<impl convee::Process<(),Inp
             }
         }
     });
-    concurrent(work).supervision(false).max_pending(cap).capacity_scope(CapacityScope::Shared)
+    concurrent(task(work).concurrency(local)).concurrency(global).supervision(false).max_pending(cap).capacity_scope(CapacityScope::Shared)
         .try_split(|w,action:Action|{
             if matches!(action,Action::CancelSplit){w.signal().cancel()}
             if matches!(action,Action::SplitFail){return Err(BatchError::new("SPLIT","invalid"))}
@@ -339,6 +342,10 @@ fn deadline_without_an_adapter_is_a_typed_configuration_failure(){
 #[tokio::test]
 async fn admission_and_deadlines_across_the_same_definition() {
     let control=Arc::new(Scenario{start:Default::default(),release:Default::default()});
+    for (cap,global,local) in [(0,2,1),(2,0,1),(2,2,0)]{
+        let invalid=simulation_with_limits(cap,global,local,control.clone());
+        assert_eq!(invalid.run(Action::Ok).await.unwrap_err().domain().unwrap().code,"CNC_CONFIG");
+    }
     let flow=simulation(2,control.clone());
     assert_eq!(flow.run(Action::Ok).await.unwrap(),1);
     for (action,expected) in [
@@ -366,4 +373,19 @@ async fn admission_and_deadlines_across_the_same_definition() {
     assert_eq!(hold.await.unwrap().unwrap(),3);
     let small=simulation(1,control);
     assert_eq!(small.run(Action::Ok).await.unwrap_err().domain().unwrap().code,"CNC_CAPACITY");
+}
+
+#[tokio::test]
+async fn first_and_later_children_propagate_supervision_to_the_same_pipeline(){
+    use convee::Unit;
+    for enabled in [true,false]{
+        let tasks=concurrent(step(|x:u32|x+1)).supervision(enabled)
+            .split(|g,x:u32|g.job(x)).join(|v|v);
+        let flow=pipe(tasks.clone()).then(step(|x:u32|x*2));
+        assert_eq!(flow.definition().supervises(),enabled);
+        assert_eq!(flow(2).await.unwrap(),6);
+        assert_eq!(flow.supervised(&Context::new(()),2).await.unwrap(),6);
+        let reverse=pipe(step(|x:u32|x*2)).then(tasks);
+        assert_eq!(reverse(2).await.unwrap(),5);
+    }
 }

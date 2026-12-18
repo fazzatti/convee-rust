@@ -49,3 +49,13 @@ fn the_logging_projection_is_bounded_and_keeps_utf8_intact() {
         assert_eq!(encoded["cleanup"][0]["frame"]["phase"],"Finally");
     }
 }
+
+#[test]
+fn failed_formatter_without_overflow_produces_a_safe_placeholder(){
+    struct Unprintable;
+    impl std::fmt::Debug for Unprintable{
+        fn fmt(&self,_:&mut std::fmt::Formatter<'_>)->std::fmt::Result {Err(std::fmt::Error)}
+    }
+    let bad=try_step(|_:()| Err::<(),_>(Unprintable));
+    assert_eq!(bad(()).unwrap_err().report().primary.as_deref(),Some("diagnostic unavailable"));
+}

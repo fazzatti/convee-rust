@@ -2,7 +2,10 @@ use super::*;
 
 #[test]
 fn rejects_ambiguous_pipe_declarations() {
+    assert!(pipes::expand(quote!(dynamic),parse_quote!(fn x(){pipe(a)})).is_err());
     for f in [
+        parse_quote!(fn x(){pipe(a,b)}),
+        parse_quote!(fn x(){pipe(a).then(b,c)}),
         parse_quote!(
             fn x() {
                 pipe(a).map(b)
@@ -61,6 +64,7 @@ fn rejects_invalid_steps() {
 
 #[test]
 fn diagnostics_for_missing_and_duplicate_hooks() {
+    assert!(plugins::expand(quote!(output),parse_quote!(fn pair(x:(u8,u8))->(u8,u8){x})).is_ok());
     for item in [
         parse_quote!(
             struct Invalid;
