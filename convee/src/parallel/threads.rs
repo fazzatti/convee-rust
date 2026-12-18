@@ -290,6 +290,12 @@ impl<I: Data, O: Data, E: Domain, X: Data + Default> Inner<I, O, E, X> {
 }
 
 impl<I: Data, O: Data, E: Domain, X: Data + Default> Resource for Threads<I, O, E, X> {
+    fn needs_drain(&self)->bool{
+        self.0.slots.iter().any(|s|{
+            let slot=s.try_lock().expect("all worker leases have settled");
+            slot.orphan.is_some()||slot.startup.is_some()
+        })
+    }
     fn release(&self) -> Result<(), OwnerError> {
         let mut failure = lock(&self.0.budget).failed.clone();
         for slot in &self.0.slots {

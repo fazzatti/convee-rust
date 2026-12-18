@@ -56,6 +56,10 @@ pub enum OwnerError {
 }
 
 pub(crate) trait Resource: State {
+    // An abandoned native call can need the caller's reactor to finish.
+    // Never join a thread in that state on the reactor itself.
+    fn needs_drain(&self)->bool{false}
+    fn defer(&self,job:Box<dyn FnOnce()+Send>)->Result<(),OwnerError>{defer(job)}
     fn release(&self) -> Result<(), OwnerError>;
 }
 
@@ -107,7 +111,7 @@ impl<R: Resource> Pool<R> {
     }
 
     #[cfg(feature = "parallel")]
-    pub fn terminate(&self, signal:impl FnOnce(&R)){
+    pub fn terminate(self:&Arc<Self>, signal:impl FnOnce(&R)){
         // Atomically stop admission and snapshot the live generation.
         let mut life=lock(&self.life);
         life.terminal=true;
@@ -179,7 +183,7 @@ impl<R: Resource> Pool<R> {
         })
     }
 
-    fn retire(&self) -> Result<(), OwnerError> {
+    fn retire(self:&Arc<Self>) -> Result<(), OwnerError> {
         let mut life = lock(&self.life);
         if !core::may_retire(life.status.phase, life.status.active, life.releasing) {
             return life.failure.clone().map_or(Ok(()), Err);
@@ -187,7 +191,20 @@ impl<R: Resource> Pool<R> {
         life.releasing = true;
         let generation = life.current.take();
         drop(life);
-        let result = generation.map_or(Ok(()), release);
+        if let Some(resource)=generation.as_ref().filter(|r|r.needs_drain()){ 
+            let pool=self.clone();
+            let held=resource.clone();
+            let scheduled=resource.defer(Box::new(move||{
+                let _=pool.finish_close(release(held));
+            }));
+            // Publishing a terminal error is safer than blocking an executor
+            // if the OS cannot create another reaper thread.
+            return scheduled.or_else(|failure|self.finish_close(Err(failure)));
+        }
+        self.finish_close(generation.map_or(Ok(()), release))
+    }
+
+    fn finish_close(&self,result:Result<(),OwnerError>)->Result<(),OwnerError>{
         let mut life = lock(&self.life);
         life.failure = result.clone().err();
         life.status.phase = core::after_close(
@@ -201,7 +218,7 @@ impl<R: Resource> Pool<R> {
         result
     }
 
-    fn begin_close(&self, terminal: bool, epoch: Option<u64>) ->u64 {
+    fn begin_close(self:&Arc<Self>, terminal: bool, epoch: Option<u64>) ->u64 {
         let mut life = lock(&self.life);
         let generation=life.status.generation;
         if epoch.is_some_and(|expected| !core::idle_matches(expected,life.epoch,life.status.active)) {
@@ -221,12 +238,12 @@ impl<R: Resource> Pool<R> {
     }
 
     #[cfg(any(test,feature="parallel",feature="wasm"))]
-    pub fn dispose(&self) {
+    pub fn dispose(self:&Arc<Self>) {
         self.begin_close(true, None);
     }
 
     #[cfg(any(test,feature="parallel",feature="wasm"))]
-    pub async fn close(&self, terminal: bool) -> Result<(), OwnerError> {
+    pub async fn close(self:&Arc<Self>, terminal: bool) -> Result<(), OwnerError> {
         let closing=self.begin_close(terminal, None);
         loop {
             let listener = self.changed.listen();
@@ -250,7 +267,12 @@ impl<R: Resource> Pool<R> {
         runtime: Option<Arc<dyn Runtime>>,
     ) -> Result<(), OwnerError> {
         let fresh = if self.policy.is_none() {
-            release(value)
+            if value.needs_drain(){
+                let held=value.clone();
+                value.defer(Box::new(move||{let _=release(held);}))
+            }else{
+                release(value)
+            }
         } else {
             Ok(())
         };
@@ -284,6 +306,18 @@ impl<R: Resource> Pool<R> {
         }
         fresh
     }
+}
+
+fn defer(job:impl FnOnce()+Send+'static)->Result<(),OwnerError>{
+    std::thread::Builder::new()
+        .name("convee-drain".into())
+        .spawn(job)
+        .map(drop)
+        .map_err(drain_error)
+}
+
+fn drain_error(error:std::io::Error)->OwnerError{
+    OwnerError::Cleanup(error.to_string().into())
 }
 
 fn release<R: Resource>(r: Arc<R>) -> Result<(), OwnerError> {

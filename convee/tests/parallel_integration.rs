@@ -497,3 +497,69 @@ async fn zero_idle_timeout_is_configuration_failure_on_warmup_and_call(){
     assert_eq!(owner.status().generation,0);
     owner.close().await.unwrap();
 }
+
+
+#[tokio::test]
+async fn abandoning_a_native_future_keeps_the_reactor_available_to_its_worker(){
+    // This deliberately runs on a single-thread reactor. A blocking join on
+    // drop would prevent the task that releases the worker from ever running.
+    let started=Arc::new(tokio::sync::Notify::new());
+    let drained=Arc::new(tokio::sync::Notify::new());
+    let (start,finish)=(started.clone(),drained.clone());
+    let work=async_step_with(move|():(),ctx:Context|{
+        let (start,finish)=(start.clone(),finish.clone());
+        async move{
+            start.notify_one();
+            ctx.cancellation().cancelled().await;
+            tokio::time::sleep(Duration::from_millis(1)).await;
+            finish.notify_one();
+            Ok::<_,()>(())
+        }
+    });
+    let batch=parallel(worker(work)).supervision(false).split(|g,_:()|g.job(())).join(|v|v);
+    let mut call=batch(());
+    tokio::select!{
+        _=started.notified()=>{},
+        _=&mut call=>panic!("worker completed before cancellation"),
+    }
+    drop(call);
+    tokio::time::timeout(Duration::from_secs(3),drained.notified()).await.unwrap();
+
+    let owner=batch.persistent(Policy::default().reopen_on_use(true));
+    let step=owner.step();
+    let mut call=step(());
+    tokio::select!{
+        _=started.notified()=>{},
+        _=&mut call=>panic!("worker completed before cancellation"),
+    }
+    drop(call);
+    tokio::time::timeout(Duration::from_secs(3),owner.close()).await.unwrap().unwrap();
+    assert_eq!(owner.status().phase,convee::ownership::Phase::Dormant);
+    assert!(futures::FutureExt::now_or_never(drained.notified()).is_some());
+    owner.dispose().await.unwrap();
+}
+
+#[tokio::test]
+async fn closing_an_abandoned_warmup_waits_without_stalling_the_executor(){
+    let (release,receive)=std::sync::mpsc::channel();
+    let gate=std::sync::Mutex::new(receive);
+    let started=Arc::new(tokio::sync::Notify::new());
+    let start=started.clone();
+    let w=worker_with(move||{
+        start.notify_one();
+        gate.lock().unwrap().recv_timeout(Duration::from_secs(4)).unwrap();
+        Ok::<_,()>(|n:u16,_:&Context|Ok::<_,()>(n))
+    });
+    let owner=parallel(w).split(|g,n|g.job(n)).join(|n|n).persistent(Policy::default());
+    let mut warm=Box::pin(owner.ready());
+    tokio::select!{
+        _=started.notified()=>{},
+        _=&mut warm=>panic!("warmup completed before release"),
+    }
+    drop(warm);
+    let mut close=Box::pin(owner.close());
+    assert!(futures::poll!(&mut close).is_pending());
+    release.send(()).unwrap();
+    close.await.unwrap();
+    assert_eq!(owner.status().phase,convee::ownership::Phase::Closed);
+}

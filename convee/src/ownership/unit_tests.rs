@@ -169,3 +169,24 @@ async fn panicking_idle_timer_permanently_retires_the_owner(){
     tokio::task::yield_now().await;
     assert_eq!(p.status().phase,Phase::Closed);
 }
+
+
+#[tokio::test]
+async fn deferred_cleanup_failure_is_terminal_even_when_reopening_is_enabled(){
+    struct Deferred{refuse:bool}
+    impl Resource for Deferred{
+        fn needs_drain(&self)->bool{true}
+        fn release(&self)->Result<(),OwnerError>{Err(OwnerError::Cleanup("release".into()))}
+        fn defer(&self,job:Box<dyn FnOnce()+Send>)->Result<(),OwnerError>{
+            if self.refuse{Err(drain_error(std::io::Error::other("launch")))}else{defer(job)}
+        }
+    }
+    for refuse in [false,true]{
+        let pool=Pool::new(move||Deferred{refuse},1,Some(Policy::default().reopen_on_use(true)));
+        pool.enter(None).unwrap().finish().unwrap();
+        let expected=OwnerError::Cleanup(if refuse{"launch"}else{"release"}.into());
+        assert_eq!(pool.close(false).await,Err(expected.clone()));
+        assert_eq!(pool.check(),Err(expected));
+        assert_eq!(pool.status().phase,Phase::Closed);
+    }
+}

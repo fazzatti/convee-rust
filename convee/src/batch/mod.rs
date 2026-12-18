@@ -285,6 +285,11 @@ pub(crate) struct Generation {
 }
 
 impl Resource for Generation {
+    #[cfg(feature="parallel")]
+    fn needs_drain(&self)->bool{
+        self.groups.iter().filter_map(|g|g.control.as_ref()).any(|c|c.needs_drain())
+    }
+
     fn release(&self) -> Result<(), OwnerError> {
         #[cfg(feature = "parallel")]
         {
