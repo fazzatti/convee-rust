@@ -283,3 +283,6 @@ where
 {
     function(move |v| f(v).boxed())
 }
+
+#[cfg(test)]
+mod unit_tests;

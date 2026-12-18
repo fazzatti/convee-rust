@@ -87,3 +87,20 @@ async fn expired_deadline_does_not_retain_or_revive_the_owner() {
     tokio::task::yield_now().await;
     assert!(weak.upgrade().is_none());
 }
+
+#[cfg(feature="tokio")]
+#[tokio::test(start_paused=true)]
+async fn ordinary_release_idle_reuse_and_terminal_paths() {
+    let fresh=Pool::new(||Dummy(false),1,None);
+    let rt=crate::runtime::current();
+    fresh.enter(rt.clone()).unwrap().finish().unwrap();
+    let p=Pool::new(||Dummy(false),1,Some(Policy::default().idle_timeout(Duration::from_secs(1))));
+    p.enter(rt.clone()).unwrap().finish().unwrap();
+    tokio::task::yield_now().await;
+    p.enter(rt.clone()).unwrap().finish().unwrap();
+    tokio::task::yield_now().await;
+    tokio::time::advance(Duration::from_secs(2)).await;
+    tokio::task::yield_now().await;
+    assert_eq!(p.status().phase,Phase::Closed);
+    assert!(matches!(p.enter(rt),Err(OwnerError::Closed)));
+}

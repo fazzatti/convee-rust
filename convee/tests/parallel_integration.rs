@@ -434,3 +434,35 @@ async fn failed_replacements_consume_budget_before_the_next_job() {
     assert_eq!(next.unwrap(), 9);
     assert_eq!(starts.load(Ordering::SeqCst), 3);
 }
+
+#[test]
+fn worker_error_classification_has_stable_codes() {
+    let error=try_step(|_:()|Err::<(),_>(()))(()).unwrap_err();
+    for (failure,code) in [
+        (WorkerError::Task(error),"WRK_TASK"),
+        (WorkerError::Startup("bad".into()),"WRK_STARTUP"),
+        (WorkerError::StartupTimeout,"WRK_STARTUP_TIMEOUT"),
+        (WorkerError::Crash,"WRK_CRASH"),
+        (WorkerError::Timeout,"WRK_TIMEOUT"),
+        (WorkerError::Unavailable,"WRK_UNAVAILABLE"),
+        (WorkerError::Runtime,"RT_EXECUTOR"),
+    ]{assert_eq!(failure.code(),code)}
+}
+
+#[test]
+fn warmup_rejections_and_terminal_close_share_the_call_boundary() {
+    use futures::FutureExt;
+    let owner=parallel(worker(step(|x:u32|x))).split(|w,x:u32|w.job(x)).join(|x|x)
+        .persistent(Policy::default());
+    assert_eq!(owner.ready().now_or_never().unwrap().unwrap_err().code,"RT_EXECUTOR");
+    owner.terminate().now_or_never().unwrap().unwrap();
+}
+
+#[tokio::test]
+async fn terminate_a_live_idle_generation_and_reject_another_warmup() {
+    let owner=parallel(worker(step(|x:u32|x))).split(|w,x:u32|w.job(x)).join(|x|x)
+        .persistent(Policy::default());
+    owner.ready().await.unwrap();
+    owner.terminate().await.unwrap();
+    assert_eq!(owner.ready().await.unwrap_err().code,"WRK_CLOSED");
+}

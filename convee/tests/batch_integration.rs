@@ -293,3 +293,75 @@ async fn job_construction_panic_is_local_and_releases_the_slot() {
     assert_eq!(a.unwrap_err().error.code(), "RT_PANIC");
     assert_eq!(b.unwrap(), 3);
 }
+
+#[derive(Clone,Copy)]
+enum Action { Ok, Fail, CancelSplit, AwaitCancel, SplitFail, TooMany, Hold, CancelActive }
+
+struct Scenario{
+    start:Arc<tokio::sync::Notify>,release:Arc<tokio::sync::Notify>,
+}
+
+/// Keep the same job signature across success, overload, cancellation and failure.
+fn simulation(cap:usize,control:Arc<Scenario>)->Step<impl convee::Process<(),Input=Action,Output=u32,Error=BatchError,Mode=convee::Async>>{
+    let work=async_step(move|(action,signal):(Action,Cancellation)|{
+        let control=control.clone();
+        async move {
+            match action {
+                Action::Fail=>Err("task"),
+                Action::AwaitCancel=>{signal.cancelled().await;Ok(7)},
+                Action::Hold=>{control.start.notify_one();control.release.notified().await;Ok(3)},
+                Action::CancelActive=>{signal.cancel();Ok(4)},
+                _=>Ok(1),
+            }
+        }
+    });
+    concurrent(work).supervision(false).max_pending(cap).capacity_scope(CapacityScope::Shared)
+        .try_split(|w,action:Action|{
+            if matches!(action,Action::CancelSplit){w.signal().cancel()}
+            if matches!(action,Action::SplitFail){return Err(BatchError::new("SPLIT","invalid"))}
+            let job=w.job((action,w.signal()));
+            let n=if matches!(action,Action::TooMany){3}else{1};
+            Ok(vec![([job.clone()],job);n])
+        }).join(|r|r[0].0[0])
+}
+
+#[test]
+fn deadline_without_an_adapter_is_a_typed_configuration_failure(){
+    use futures::FutureExt;
+    let flow=simulation(2,Arc::new(Scenario{start:Default::default(),release:Default::default()}));
+    let ctx=Context::new(()).with_timeout(Duration::from_millis(1));
+    let e=flow.run_with(&ctx,Action::Ok).now_or_never().unwrap().unwrap_err();
+    assert_eq!(e.domain().unwrap().code,"RT_EXECUTOR");
+}
+
+#[tokio::test]
+async fn admission_and_deadlines_across_the_same_definition() {
+    let control=Arc::new(Scenario{start:Default::default(),release:Default::default()});
+    let flow=simulation(2,control.clone());
+    assert_eq!(flow.run(Action::Ok).await.unwrap(),1);
+    for (action,expected) in [
+        (Action::Fail,"CNC_BATCH"),(Action::CancelSplit,"CNC_ABORTED"),
+        (Action::SplitFail,"SPLIT"),(Action::TooMany,"CNC_CAPACITY"),
+        (Action::CancelActive,"CNC_ABORTED"),
+    ] {
+        assert_eq!(flow.run(action).await.unwrap_err().domain().unwrap().code,expected);
+    }
+    let ctx=Context::new(());
+    let active=tokio::spawn(flow.run_with(&ctx,Action::AwaitCancel));
+    tokio::task::yield_now().await;
+    ctx.cancellation().cancel();
+    assert_eq!(active.await.unwrap().unwrap_err().domain().unwrap().code,"CNC_ABORTED");
+    assert_eq!(flow.run_with(&ctx,Action::Ok).await.unwrap_err().domain().unwrap().code,"CNC_ABORTED");
+    let ctx=Context::new(()).with_timeout(Duration::from_millis(1));
+    assert_eq!(flow.run_with(&ctx,Action::AwaitCancel).await.unwrap_err().domain().unwrap().code,"CNC_TIMEOUT");
+    let ctx=Context::new(()).with_timeout(Duration::ZERO);
+    assert_eq!(flow.run_with(&ctx,Action::Ok).await.unwrap_err().domain().unwrap().code,"CNC_CONFIG");
+    let hold=tokio::spawn(flow.run(Action::Hold));
+    // Both jobs are polled on this current-thread runtime before control returns.
+    control.start.notified().await;
+    assert_eq!(flow.run(Action::Ok).await.unwrap_err().domain().unwrap().code,"CNC_CAPACITY");
+    control.release.notify_waiters();
+    assert_eq!(hold.await.unwrap().unwrap(),3);
+    let small=simulation(1,control);
+    assert_eq!(small.run(Action::Ok).await.unwrap_err().domain().unwrap().code,"CNC_CAPACITY");
+}

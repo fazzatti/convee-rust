@@ -202,3 +202,9 @@ fn attribute_expansion_preserves_input_and_hook_contracts() {
         #[finally] fn finish(&self,c:&Context<State>){}
     })).is_ok());
 }
+
+#[test]
+fn borrowed_fallible_hook_and_single_argument_are_typed() {
+    assert!(expand_step(quote!(),parse_quote!(fn sum(s:&str)->usize{s.len()})).is_ok());
+    assert!(plugins::expand(quote!(input),parse_quote!(fn reject(v:u8)->Result<u8,()> { Ok(v) })).is_ok());
+}

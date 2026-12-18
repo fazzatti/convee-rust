@@ -62,6 +62,10 @@ pub enum Engine {
     Parallel,
 }
 impl Engine {
+    fn default_slots(self)->usize{
+        if self==Engine::Concurrent{8}else{usize::MAX}
+    }
+
     pub(crate) fn code(self, local: &'static str, remote: &'static str) -> &'static str {
         if self == Engine::Concurrent {
             local
@@ -204,11 +208,7 @@ impl<G: Groups<K>, K, M> Builder<G, K, M> {
                 name: format!("{prefix}-{identity}").into(),
                 identity,
                 engine,
-                global: if engine == Engine::Concurrent {
-                    8
-                } else {
-                    usize::MAX
-                },
+                global: engine.default_slots(),
                 capacity: CapacityScope::Invocation,
                 pending: 1024,
                 timeout: None,
