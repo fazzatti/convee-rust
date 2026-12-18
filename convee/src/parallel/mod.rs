@@ -34,8 +34,17 @@ pub(crate) trait Control: Resource {
     fn terminate(&self);
 }
 
-/// Run one group or a tuple of worker groups. Jobs in different groups need
-/// no matching partner and consume only their own group's capacity.
+/// Schedule jobs on one worker group or a tuple of independent groups.
+///
+/// The builder supplies typed handles to split. Each occurrence runs on
+/// one available thread. Join receives the original result order. Threads
+/// are scoped to the call unless the finished step is made persistent.
+///
+/// # Errors
+///
+/// A batch that exceeds capacity is rejected before dispatch. Worker
+/// failures are collected in [`crate::BatchError`] or passed to join in
+/// collect mode. Startup failure, panic and timeout never replay a job.
 pub fn parallel<G: Groups<Native>>(groups: G) -> Builder<G, Native> {
     Builder::new(groups, Engine::Parallel)
 }

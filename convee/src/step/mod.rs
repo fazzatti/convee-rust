@@ -197,11 +197,30 @@ impl<D: Unit> Step<D> {
     }
 
     /// Derive a local version with a typed plugin. Ancestors stay unchanged.
+    ///
+    /// Pass a nonempty plugin whose hooks fit the current input, output
+    /// and error types. Calling the returned step runs this plugin after
+    /// earlier registrations in each phase. Its error type reflects any
+    /// new gate failures, translations and total recoveries.
+    ///
+    /// The compiler rejects incompatible hooks. To add an asynchronous
+    /// hook to a synchronous step, call [`Step::as_async`] first.
     pub fn with_plugin<P: Attach<D>>(&self, plugin: P) -> Step<Decorated<D, P>> {
         Step::new(Decorated(self.definition.clone(), plugin))
     }
 
-    /// Execute using a caller-supplied run context. Hooks and children share its state.
+    /// Execute using a caller-supplied run context.
+    ///
+    /// The definition consumes the input and creates a fresh invocation.
+    /// Hooks and child steps share the supplied run's state and history.
+    /// The call returns an [`Outcome`] for synchronous steps and a future
+    /// resolving to that outcome for asynchronous steps.
+    ///
+    /// # Errors
+    ///
+    /// Unrecovered body and hook failures, runtime faults and cleanup
+    /// failures are returned with their originating frames. A cleanup
+    /// failure preserves the earlier cause, if any.
     pub fn run_with<S: State>(&self, ctx: &Context<S>, input: D::Input) -> CallResult<D>
     where
         D: Process<S>,
@@ -349,7 +368,15 @@ fn function<I: Data, O: Data, E: Domain, M: Mode>(
     })
 }
 
-/// Wrap an infallible synchronous function. Direct calls return a framework result.
+/// Wrap a synchronous function that takes one owned input and returns a value.
+///
+/// The returned step is callable with the same input. Its successful outcome
+/// contains that value. Use a tuple for multiple arguments and `()` for none.
+///
+/// # Errors
+///
+/// The body has no domain error. A panic that unwinds through the body is
+/// captured as `RT_PANIC`. Use [`try_step`] for a body that returns `Result`.
 pub fn step<I: Data, O: Data>(
     f: impl Fn(I) -> O + State,
 ) -> Step<Function<I, O, Infallible, Immediate>> {
@@ -357,6 +384,15 @@ pub fn step<I: Data, O: Data>(
 }
 
 /// Wrap a synchronous function returning a typed result.
+///
+/// The callable takes the same input as `f`. The successful outcome carries
+/// `O`, including a value returned by a recovery hook.
+///
+/// # Errors
+///
+/// A returned `Err(E)` enters the recovery phase. If it reaches the caller,
+/// inspect the typed value via [`crate::ConveeError::domain`]. A panic that
+/// unwinds through the body becomes a runtime fault.
 pub fn try_step<I: Data, O: Data, E: Domain>(
     f: impl Fn(I) -> Result<O, E> + State,
 ) -> Step<Function<I, O, E, Immediate>> {
@@ -364,6 +400,15 @@ pub fn try_step<I: Data, O: Data, E: Domain>(
 }
 
 /// Wrap an asynchronous function returning a typed result.
+///
+/// Calling the step consumes one input and returns a future that resolves
+/// to an [`Outcome`]. The body runs on the executor polling that future.
+/// Use [`Step::start`] to give the lifecycle an independent task.
+///
+/// # Errors
+///
+/// A returned `Err(E)` enters recovery. Panics while creating or polling
+/// the body future become runtime faults under unwinding.
 pub fn async_step<I: Data, O: Data, E: Domain, F>(
     f: impl Fn(I) -> F + State,
 ) -> Step<Function<I, O, E, Async>>

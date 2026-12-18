@@ -85,8 +85,19 @@ impl<D: Unit> Groups<Local> for Step<D> {
     }
 }
 
-/// Create a bounded, supervised split-and-join operation. Supply one step
-/// or a tuple of steps or task configurations.
+/// Create a bounded, supervised split-and-join operation.
+///
+/// Supply a step, a [`task`] configuration, or a tuple of groups. The builder
+/// passes typed handles to the split function. Join receives results in
+/// the shape and order returned by split, regardless of completion order.
+/// The resulting step runs on the caller's executor with shared run state.
+///
+/// # Errors
+///
+/// Invalid settings and capacity violations reject the batch before any
+/// job starts. By default, job failures are aggregated into a
+/// [`crate::BatchError`] after draining. Choose `.collect()` to handle each
+/// job result in join. Supervision requires a runtime adapter.
 pub fn concurrent<G: Groups<Local>>(groups: G) -> Builder<G, Local> {
     Builder::new(groups, Engine::Concurrent)
 }

@@ -59,6 +59,20 @@ The core needs Rust 1.88 or newer. Attribute macros are enabled by default. Enab
 
 The [TypeScript SDK](https://github.com/fazzatti/convee) and this crate share the lifecycle and split-and-join model. Rust uses owned inputs, tuples for multiple parameters, typed `Result` values, immutable derivations, and trait bounds for context requirements. Native workers can move Rust values directly. WIT is the portable boundary for separately compiled components.
 
+| TypeScript use | Rust equivalent |
+| --- | --- |
+| `await sum(2, 3)` or `sum.run(2, 3)` | `sum((2, 3))?` for an immediate step, `sum((2, 3)).await?` for an async one |
+| Attach a plugin with `use` | Keep the derived value from `let configured = unit.with_plugin(policy)` |
+| One-off `runWith({ plugins, context }, input)` | `unit.with_plugin(policy).run_with(&ctx, input)` |
+| Remove a plugin by ID | `without_plugin(id)` for type-preserving edits, or reuse the original definition |
+| Select an inner step by name | `analyze.steps().normalize().with_plugin(policy)` |
+| `concurrent` with shared limits | `concurrent(task).capacity_scope(CapacityScope::Shared)` |
+| Worker module and count | `parallel(worker(unit).count(3))` with an independent Rust thread per active slot |
+| Persistent workers or WASM instances | `.persistent(policy)`, then explicit `close` or `dispose` |
+| Generated WIT bindings | `wasm(component).fresh()` with typed exports, or bind a custom engine |
+
+Rust threads exchange owned values and can share explicit handles such as `Arc`. Worker cancellation requests cooperation from the running code. A task blocked in native code can delay cleanup. See the [runtime guide](convee/src/runtime/README.md) before choosing a deadline.
+
 For the precise scope of the tests, cross-language comparisons, coverage gates and formal proofs, see [verification](verification/README.md).
 
 ## License

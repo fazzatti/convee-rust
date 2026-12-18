@@ -252,11 +252,11 @@ fn hook_history_records_its_own_failure_without_leaking_it_to_sibling_finalizers
     let reject = plugin().named("guard").try_input(|_: u8| Err("blocked"));
     let release = plugin()
         .named("release")
-        .try_finally(|_: Context| Err("locked"));
+        .try_finally(|_: Context| Err("release failed"));
     let observe = plugin().named("observe").on_finally_with(|ctx: &Context| {
         let message = ctx.current().error.unwrap();
         assert!(message.contains("blocked"));
-        assert!(!message.contains("locked"));
+        assert!(!message.contains("release failed"));
     });
     let unit = step(|v: u8| v)
         .with_plugin(reject)
@@ -269,7 +269,7 @@ fn hook_history_records_its_own_failure_without_leaking_it_to_sibling_finalizers
         assert_eq!(failure.cleanup.len(), 1);
         for (hook, reason) in [
             ("guard", "blocked"),
-            ("release", "locked"),
+            ("release", "release failed"),
             ("observe", "blocked"),
         ] {
             let saved = ctx.plugin(hook).unwrap();

@@ -23,7 +23,17 @@ pub struct Pipe<C> {
     identity: u64,
 }
 
-/// Start a pipeline with one step. Use `.then(...)` to append compatible children.
+/// Start a pipeline with one step, preserving its input and output types.
+///
+/// Append compatible children with `.then(...)`. Each consumes its
+/// predecessor's successful output. Including an async child makes the
+/// resulting callable asynchronous.
+///
+/// # Errors
+///
+/// Invalid direct identities return `PIP_DUPLICATE` before hooks start.
+/// If a child fails, downstream children are skipped and the failure
+/// enters pipeline recovery with its original trace.
 pub fn pipe<D: Unit>(first: Step<D>) -> Step<Pipe<First<D>>> {
     let identity = crate::context::unique();
     Step::new(Pipe {

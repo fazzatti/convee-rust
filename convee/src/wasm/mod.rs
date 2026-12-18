@@ -351,6 +351,16 @@ impl<B: Bindings> Clone for Module<B> {
 }
 
 /// Define a lazy module from an engine adapter.
+///
+/// The returned handle shares preparation across exports. Choose
+/// [`Module::fresh`] for an isolated instance per call or [`Module::persistent`]
+/// for a reusable instance. Constructing a module runs no guest code.
+///
+/// # Errors
+///
+/// Preparation faults surface during preload, eager preparation or the
+/// first call. An export step separates guest application errors from
+/// runtime faults using [`WasmError`].
 pub fn wasm<B: Bindings>(bindings: B) -> Module<B> {
     Module {
         code: Arc::new(Code {
