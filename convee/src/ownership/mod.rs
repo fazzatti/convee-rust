@@ -257,10 +257,9 @@ impl<R: Resource> Pool<R> {
             let sleep = rt.sleep(timeout);
             if rt
                 .spawn(Box::pin(async move {
-                    if let Either::Right(_) = future::select(cancel.cancelled(), sleep).await {
-                        if let Some(pool) = weak.upgrade() {
-                            pool.begin_close(false, Some(epoch))
-                        }
+                    if let Either::Right(_) = future::select(cancel.cancelled(), sleep).await
+                        && let Some(pool) = weak.upgrade(){
+                        pool.begin_close(false, Some(epoch))
                     }
                 }))
                 .is_err()

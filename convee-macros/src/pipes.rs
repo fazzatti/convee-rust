@@ -73,7 +73,7 @@ pub(crate) fn expand(attr: Tokens, item: ItemFn) -> syn::Result<Tokens> {
     for(pos,path)in paths.iter().enumerate(){
         let label=&path.segments.last().unwrap().ident;
         let mut accessor=label.clone();
-        let mut suffix=1;
+        let mut suffix=1usize;
         while !names.insert(accessor.to_string()){
             suffix+=1;
             accessor=format_ident!("{}_{}",label,suffix);

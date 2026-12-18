@@ -248,10 +248,8 @@ impl<I: Data, O: Data, E: Domain, X: Data + Default> Resource for Threads<I, O, 
         let mut failure = lock(&self.0.budget).failed.clone();
         for slot in &self.0.slots {
             let mut slot = slot.try_lock().expect("all worker leases have settled");
-            if let Some(thread) = slot.thread.take() {
-                if let Err(e) = thread.stop() {
-                    failure = Some(e)
-                }
+            if let Some(thread) = slot.thread.take() && let Err(e) = thread.stop(){
+                failure=Some(e)
             }
         }
         failure.map_or(Ok(()), Err)

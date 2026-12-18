@@ -188,14 +188,13 @@ pub struct Builder<G, K, M = All> {
     marker: PhantomData<fn() -> (K, M)>,
 }
 
+type Splitter<H,I,B>=Arc<dyn Fn(H,I)->BoxFuture<'static,Result<B,BatchError>>+Send+Sync>;
+type Joiner<J,O>=Arc<dyn Fn(J)->BoxFuture<'static,Result<O,BatchError>>+Send+Sync>;
+
 /// The split is typed. Join can now infer the exact shape and error mode of its input.
 pub struct Partition<G: Groups<K>, K, M, I, B> {
     builder: Builder<G, K, M>,
-    split: Arc<
-        dyn Fn(<G as Groups<K>>::Handles, I) -> BoxFuture<'static, Result<B, BatchError>>
-            + Send
-            + Sync,
-    >,
+    split: Splitter<G::Handles,I,B>,
 }
 
 impl<G: Groups<K>, K, M> Builder<G, K, M> {
@@ -322,7 +321,7 @@ pub struct Operation<G: Groups<K>, K, M: Resolution<B>, I, B: Shape, O> {
 
 struct Definition<G: Groups<K>, K, M: Resolution<B>, I, B: Shape, O> {
     partition: Partition<G, K, M, I, B>,
-    join: Arc<dyn Fn(M::Joined) -> BoxFuture<'static, Result<O, BatchError>> + Send + Sync>,
+    join: Joiner<M::Joined,O>,
 }
 
 impl<G: Groups<K>, K: 'static, M: Resolution<B>, I: Data, B: Shape> Partition<G, K, M, I, B> {

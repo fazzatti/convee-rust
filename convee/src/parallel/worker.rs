@@ -55,6 +55,7 @@ pub(super) struct Config {
 /// may retain non-Send state that never leaves its thread.
 pub(super) type Handler<I, O, E, X> =
     Box<dyn FnMut(I, Context<X>, Arc<dyn crate::Runtime>) -> Outcome<O, E>>;
+type Middleware<I,O,E,X,D>=Arc<dyn Fn(Step<Remote<I,O,E,X>>)->Step<D>+Send+Sync>;
 pub(super) type Factory<I, O, E, X> =
     Arc<dyn Fn() -> Result<Handler<I, O, E, X>, Arc<str>> + Send + Sync>;
 
@@ -63,7 +64,7 @@ pub struct Worker<I: Data, O: Data, E: Domain, X: Data + Default = (), D: Unit =
 {
     config: Config,
     factory: Factory<I, O, E, X>,
-    wrap: Arc<dyn Fn(Step<Remote<I, O, E, X>>) -> Step<D> + Send + Sync>,
+    wrap: Middleware<I,O,E,X,D>,
     pool: Option<Arc<Threads<I, O, E, X>>>,
 }
 
