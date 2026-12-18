@@ -1,7 +1,7 @@
 import { describe, it } from "@std/testing/bdd";
 import { pipe, plugin } from "@convee";
 import { persistentWasm, wasm, WasmError } from "@convee/wasm";
-import { bindings } from "./bindings.ts";
+import { bindings } from "@document/bindings";
 
 function check(condition: boolean) {
   if (!condition) throw new Error("Unexpected component result");

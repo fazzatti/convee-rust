@@ -1,7 +1,7 @@
 import { jcoBindings } from "@convee/wasm/jco";
-// @deno-types="./generated/document.d.ts"
-import { instantiate } from "./generated/document.js";
-import { modules } from "./generated/modules.ts";
+// @deno-types="@document/types"
+import { instantiate } from "@document/guest";
+import { modules } from "@document/assets";
 
 export const bindings = jcoBindings({
   instantiate,

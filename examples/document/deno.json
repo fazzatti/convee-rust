@@ -1,5 +1,9 @@
 {
   "imports": {
+    "@document/bindings": "./bindings.ts",
+    "@document/guest": "./generated/document.js",
+    "@document/types": "./generated/document.d.ts",
+    "@document/assets": "./generated/modules.ts",
     "@std/testing": "jsr:@std/testing@^1.0.0",
     "@convee": "jsr:@fifo/convee@2.4.1",
     "@convee/wasm": "jsr:@fifo/convee@2.4.1/wasm",

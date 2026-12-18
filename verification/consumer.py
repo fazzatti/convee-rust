@@ -94,7 +94,8 @@ convee-macros = {{ path = "../{macros.name}" }}
             ("let _ = pipe(step(|x: u8| x)).steps().last().previous();", "E0599"),
             ("let _ = try_step(|i: u8| Err::<u8,_>(i)).with_plugin(plugin().recover(|n: u8| n)).without_plugin(\"recover\");", "E0599"),
             ("trait HasDb {} #[step] fn read<S: HasDb>(ctx: &Context<S>) {} let _ = read.run_with(&Context::new(()), ());", "E0277"),
-            ("#[step] fn check(n: u8) -> Result<u8,u8> { Err(n) } #[pipe] fn flow(){ pipe(check) } let _ = flow.with_plugin(plugin().recover(|x:u8|x)).steps().check().with_plugin(plugin().recover(|x:u8|x));", "E0277"),
+            ("#[step] fn check(n: u8) -> Result<u8,u8> { Err(n) } #[pipe] fn flow(){ pipe(check) } let _ = flow.with_plugin(plugin().recover(|x:u8|x)).steps().check().with_plugin(plugin().recover(|x:u8|x));", "E0271"),
+            ("let _ = try_step(|x: u8| Err::<u8,u8>(x)).with_plugin(plugin().on_error(|x: u8| Err::<u8,u16>(x.into()))).with_plugin(plugin().recover(|x: u8| x));", "E0631"),
         ]:
             results.append(rejected("use convee::prelude::*;\nfn main() { " + source + " }\n", code))
         assert all(results), "compile-fail diagnostic mismatch"

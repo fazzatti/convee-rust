@@ -32,7 +32,7 @@ fn main() {
         assert_eq!(*name,format!("c{n}"));
         writeln!(out,"#[component(name = {name:?})] C{n},").unwrap();
     }
-    out.push_str("}\nconst CASES:[Enum256;256]=[");
+    out.push_str("}\npub const CASES:[Enum256;256]=[");
     for n in 0..256{
         writeln!(out,"Enum256::C{n},").unwrap();
     }

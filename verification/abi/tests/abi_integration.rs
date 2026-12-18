@@ -1,7 +1,14 @@
 //! Exercise all 59 top-level exports from the pinned TypeScript conformance world.
 use convee::{prelude::*,wasm::{Fault,component::{Component,wasmtime}}};
 
-include!(concat!(env!("OUT_DIR"), "/bindings.rs"));
+// The WIT flat-16 and flat-17 exports deliberately cross the canonical
+// flat-parameter threshold. Code generation must preserve their arity.
+#[allow(clippy::too_many_arguments)]
+mod bindings {
+    use super::wasmtime;
+    include!(concat!(env!("OUT_DIR"), "/bindings.rs"));
+}
+use bindings::*;
 
 fn binding(e:wasmtime::Error)->WasmError{
     Fault::new("WASM_BINDING",e.to_string()).into()
