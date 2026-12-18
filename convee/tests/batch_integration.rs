@@ -396,3 +396,65 @@ async fn first_and_later_children_propagate_supervision_to_the_same_pipeline(){
         assert_eq!(reverse(2).await.unwrap(),5);
     }
 }
+
+#[tokio::test]
+async fn split_or_join_rejection_survives_a_racing_abort(){
+    for fail_split in [true,false]{
+        let entered=Arc::new(tokio::sync::Notify::new());
+        let ctx=Context::new(());
+        let signal=ctx.cancellation().clone();
+        let (first,last)=(entered.clone(),entered.clone());
+        let work=concurrent(step(|i:u8|i))
+            .split_async(move|w,i:u8|{
+                let first=first.clone();
+                async move{
+                    if fail_split{
+                        first.notify_one();
+                        w.signal().cancelled().await;
+                        return Err(BatchError::new("SPLIT","split rejected"));
+                    }
+                    Ok(w.job(i))
+                }
+            })
+            .join_async(move|_:u8|{
+                let last=last.clone();
+                let signal=signal.clone();
+                async move{
+                    last.notify_one();
+                    signal.cancelled().await;
+                    Err::<(),_>(BatchError::new("JOIN","join rejected"))
+                }
+            });
+        let result=tokio::spawn(work.run_with(&ctx,2));
+        entered.notified().await;
+        ctx.cancellation().cancel();
+        let e=result.await.unwrap().unwrap_err();
+        assert_eq!(e.domain().unwrap().code,if fail_split{"SPLIT"}else{"JOIN"});
+    }
+}
+
+#[tokio::test(start_paused=true)]
+async fn late_join_is_drained_and_preserves_its_failure_over_a_timeout(){
+    for reject in [false,true]{
+        let complete=Arc::new(AtomicUsize::new(0));
+        let (joined,finalized)=(complete.clone(),complete.clone());
+        let work=concurrent(step(|i:u8|i))
+            .timeout(Duration::from_secs(1))
+            .split(|h,i:u8|h.job(i))
+            .join_async(move|n:u8|{
+                let joined=joined.clone();
+                async move{
+                    tokio::time::sleep(Duration::from_secs(2)).await;
+                    joined.fetch_add(1,Ordering::SeqCst);
+                    if reject{Err(BatchError::new("JOIN","join rejected"))}else{Ok(n)}
+                }
+            })
+            .with_plugin(plugin().on_finally(move||{
+                assert_eq!(finalized.fetch_add(1,Ordering::SeqCst),1);
+            }));
+        let error=work(1).await.unwrap_err();
+        assert!(error.cleanup.is_empty());
+        assert_eq!(complete.load(Ordering::SeqCst),2);
+        assert_eq!(error.domain().unwrap().code,if reject{"JOIN"}else{"CNC_TIMEOUT"});
+    }
+}

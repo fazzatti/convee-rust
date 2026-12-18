@@ -157,6 +157,44 @@ pub(crate) fn settle_guest<T,A,F>(
     }
 }
 
+/// Only the first supervising boundary needs to own an executor task.
+pub(crate) fn needs_task(requested:bool,already_supervised:bool)->bool{
+    requested && !already_supervised
+}
+
+/// An explicit split or join failure has precedence over a cancellation
+/// that races its callback. Task results yield to the stop request.
+pub(crate) enum BatchFailure<E>{
+    Callback(E),
+    Execution(E),
+}
+impl<E> From<E> for BatchFailure<E>{
+    fn from(value:E)->Self{Self::Execution(value)}
+}
+
+pub(crate) fn resolve_batch<T,E>(
+    result:Result<T,BatchFailure<E>>,
+    stopped:Option<E>,
+)->Result<T,E>{
+    match (result,stopped) {
+        (Err(BatchFailure::Callback(error)),_)=>Err(error),
+        (_,Some(reason))=>Err(reason),
+        (Err(BatchFailure::Execution(error)),None)=>Err(error),
+        (Ok(value),None)=>Ok(value),
+    }
+}
+
+/// Keep ownership of the running future while cancellation is delivered.
+/// Returning the error only after the work settles protects task cleanup.
+pub(crate) async fn stop_and_drain<T,E>(
+    cancel:impl FnOnce(),
+    work:impl Future<Output=Result<T,BatchFailure<E>>>,
+    reason:E,
+)->Result<T,E>{
+    cancel();
+    resolve_batch(work.await,Some(reason))
+}
+
 /// Size of a bounded report and the count of records it omitted.
 pub(crate) fn diagnostic_width(total:usize)->(usize,usize){
     (total.min(100),total.saturating_sub(100))

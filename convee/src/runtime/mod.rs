@@ -32,12 +32,28 @@ struct Signal {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Cancelled;
 
+// A child can outlive its parent. Reclaim an unshared ancestry iteratively
+// so a deeply nested fork does not recurse through Arc destructors.
+impl Drop for Signal {
+    fn drop(&mut self){
+        let mut next=self.parent.take();
+        while let Some(Cancellation(parent))=next{
+            next=Arc::into_inner(parent).and_then(|mut owned|owned.parent.take());
+        }
+    }
+}
+
 impl Cancellation {
+    fn ancestry(&self)->impl Iterator<Item=&Signal>{
+        std::iter::successors(Some(self.0.as_ref()),|p| p.parent.as_ref().map(|t|t.0.as_ref()))
+    }
+
     /// Create a linked one-way scope for an independently stoppable operation.
     pub fn child(&self) -> Self {
         Self(Arc::new(Signal {
             parent: Some(self.clone()),
-            ..Default::default()
+            cancelled:AtomicBool::new(false),
+            event:Event::new(),
         }))
     }
 
@@ -49,29 +65,25 @@ impl Cancellation {
 
     /// Return the current cancellation status.
     pub fn check(&self) -> Result<(), Cancelled> {
-        if self.0.cancelled.load(Ordering::Acquire) {
+        if self.ancestry().any(|s|s.cancelled.load(Ordering::Acquire)){
             Err(Cancelled)
-        } else if let Some(p) = &self.0.parent {
-            p.check()
-        } else {
+        }else{
             Ok(())
         }
     }
 
     /// Wait for a local or inherited request without missing an early signal.
+    /// The parent chain is walked once, without nested polls or recursion.
     pub fn cancelled(&self) -> BoxFuture<'_, ()> {
         async move {
-            let event = self.0.event.listen();
-            if self.check().is_err() {
-                return;
+            let mut listeners=Vec::new();
+            for signal in self.ancestry(){
+                // Subscribe before reading the flag to cover a concurrent cancel.
+                listeners.push(signal.event.listen());
+                if signal.cancelled.load(Ordering::Acquire){return}
             }
-            if let Some(p) = &self.0.parent {
-                future::select(event, p.cancelled()).await;
-            } else {
-                event.await;
-            }
-        }
-        .boxed()
+            let _=future::select_all(listeners).await;
+        }.boxed()
     }
 }
 

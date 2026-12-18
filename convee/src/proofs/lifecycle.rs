@@ -115,3 +115,18 @@ fn reports_account_for_every_omitted_entry(){
     assert_eq!(shown+omitted,total);
     assert_eq!(omitted==0,total<=100);
 }
+
+#[kani::proof]
+fn stop_signals_before_draining_and_never_reports_a_late_success(){
+    let (adapter_fails,task_fails):(bool,bool)=kani::any();
+    let state=Cell::new(0u8);
+    let work=async{
+        assert_eq!(state.replace(2),1);
+        if adapter_fails{Err(BatchFailure::Callback(10u8))}
+        else if task_fails{Err(BatchFailure::Execution(20))}
+        else{Ok(())}
+    };
+    let outcome=drive(stop_and_drain(||assert_eq!(state.replace(1),0),work,30));
+    assert_eq!(state.get(),2);
+    assert_eq!(outcome,if adapter_fails{Err(10)}else{Err(30)});
+}

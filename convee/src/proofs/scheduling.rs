@@ -54,3 +54,20 @@ fn cancellation_never_frees_running_capacity_twice(){
     assert_eq!(running+remaining+1,running+queued);
     assert!(fits(remaining+running,1,pending));
 }
+
+#[kani::proof]
+fn batch_resolution_preserves_callback_errors_and_stop_precedence(){
+    let (callback,failed,stopped,value):(bool,bool,bool,u8)=kani::any();
+    let outcome=if !failed{Ok(value)}else if callback{Err(BatchFailure::Callback(1u8))}else{Err(BatchFailure::Execution(2))};
+    let result=resolve_batch(outcome,stopped.then_some(3));
+    assert_eq!(result,if failed&&callback{Err(1)}else if stopped{Err(3)}else if failed{Err(2)}else{Ok(value)});
+}
+
+#[kani::proof]
+fn nested_supervision_reuses_an_existing_task(){
+    let (parent,first,second):(bool,bool,bool)=kani::any();
+    let created=needs_task(first||second,parent);
+    assert_eq!(created,!parent&&(first||second));
+    assert!(!needs_task(first,parent||created));
+    assert!(!needs_task(second,parent||created));
+}

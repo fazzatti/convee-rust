@@ -262,7 +262,7 @@ impl<I:Data,O:Data,E:Domain,S:State,G:Gates> Plan<I,O,E,S,G>{
     }
 
     pub fn execute(self, parent: Context<S>, input: I) -> BoxFuture<'static, Outcome<O,G::Combined<E>>> {
-        if self.supervised && !parent.supervised {
+        if crate::core::needs_task(self.supervised,parent.supervised) {
             return crate::runtime::supervise(parent, move |ctx| self.execute_inner(ctx, input))
                 .boxed();
         }

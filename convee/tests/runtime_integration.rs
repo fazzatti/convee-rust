@@ -233,3 +233,45 @@ async fn a_timer_that_fails_after_polling_still_drains_real_cleanups(){
     assert!(e.cleanup.is_empty());
     assert_eq!(calls.load(SeqCst),3);
 }
+
+#[test]
+fn very_deep_signals_wake_and_drop_without_recursive_polling(){
+    let root=Cancellation::default();
+    let child=root.child();
+    let sibling=root.child();
+    let mut deepest=child.clone();
+    for _ in 0..16_384 {deepest=deepest.child()}
+    deepest.check().unwrap();
+    let mut waiting=deepest.cancelled();
+    assert!((&mut waiting).now_or_never().is_none());
+    child.cancel();
+    child.cancel();
+    assert!(waiting.now_or_never().is_some());
+    assert!(deepest.check().is_err());
+    drop(deepest);
+    sibling.check().unwrap();
+    root.check().unwrap();
+    root.cancel();
+    assert!(sibling.child().cancelled().now_or_never().is_some());
+}
+
+#[tokio::test(flavor="multi_thread",worker_threads=2)]
+async fn listeners_racing_ancestor_cancellation_never_lose_the_notification(){
+    for round in 0..32{
+        let root=Cancellation::default();
+        let child=root.child();
+        let mut tasks=Vec::new();
+        for _ in 0..32{
+            let signal=child.child();
+            tasks.push(tokio::spawn(async move{
+                signal.cancelled().await;
+                assert!(signal.check().is_err());
+            }));
+        }
+        if round%2==0{tokio::task::yield_now().await}
+        root.cancel();
+        tokio::time::timeout(Duration::from_secs(10),async{
+            for task in tasks{task.await.unwrap()}
+        }).await.unwrap();
+    }
+}

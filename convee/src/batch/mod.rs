@@ -1,5 +1,6 @@
 #![doc = include_str!("README.md")]
 
+use crate::core::{BatchFailure,resolve_batch,stop_and_drain};
 use crate::ownership::{OwnerError, Pool, Resource};
 use crate::{Cancellation, Context, Data, Plan, Process, State, Step, Unit, context::unique};
 use futures::{
@@ -480,25 +481,20 @@ impl<G: Groups<K>, K: 'static, M: Resolution<B>, I: Data, B: Shape, O: Data>
         let work = self.process(input, ctx, generation).boxed();
         match future::select(future::select(parent.cancelled(), timer), work).await {
             Either::Left((why, work)) => {
-                signal.cancel();
-                let _ = work.await;
-                match why {
-                    Either::Left(_) => Err(aborted()),
-                    Either::Right((Ok(()),_)) => Err(BatchError::new(
+                let reason=match why {
+                    Either::Left(_) => aborted(),
+                    Either::Right((Ok(()),_)) => BatchError::new(
                         c.engine.code("CNC_TIMEOUT", "WRK_TIMEOUT"),
                         "deadline expired",
-                    )),
-                    Either::Right((Err(_),_)) => Err(BatchError::new(
+                    ),
+                    Either::Right((Err(_),_)) => BatchError::new(
                         "RT_EXECUTOR","the deadline timer failed",
-                    )),
-                }
+                    ),
+                };
+                stop_and_drain(||signal.cancel(),work,reason).await
             }
             Either::Right((result, _)) => {
-                if signal.check().is_err() {
-                    Err(aborted())
-                } else {
-                    result
-                }
+                resolve_batch(result,signal.check().err().map(|_|aborted()))
             }
         }
     }
@@ -508,7 +504,7 @@ impl<G: Groups<K>, K: 'static, M: Resolution<B>, I: Data, B: Shape, O: Data>
         input: I,
         ctx: Context<S>,
         generation: Arc<Generation>,
-    ) -> Result<O, BatchError>
+    ) -> Result<O, BatchFailure<BatchError>>
     where
         B: Run<S>,
     {
@@ -521,7 +517,7 @@ impl<G: Groups<K>, K: 'static, M: Resolution<B>, I: Data, B: Shape, O: Data>
             signal: ctx.cancel.clone(),
         };
         let handles = builder.groups.handles(&mut scope);
-        let jobs = (self.partition.split)(handles, input).await?;
+        let jobs = (self.partition.split)(handles, input).await.map_err(BatchFailure::Callback)?;
         let check = || {
             ctx.check_cancelled().map_err(|_| {
                 BatchError::new(c.engine.code("CNC_ABORTED", "WRK_ABORTED"), "cancelled")
@@ -544,7 +540,7 @@ impl<G: Groups<K>, K: 'static, M: Resolution<B>, I: Data, B: Shape, O: Data>
         };
         let r = jobs.dispatch(&mut dispatch).await;
         check()?;
-        (self.join)(M::resolve(c.engine, r)?).await
+        (self.join)(M::resolve(c.engine, r)?).await.map_err(BatchFailure::Callback)
     }
 }
 
