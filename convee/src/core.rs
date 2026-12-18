@@ -2,6 +2,10 @@
 use std::future::Future;
 
 /// Finite owner state machine. A dormant generation reopens on its next admission.
+///
+/// `Open` and `Dormant` can accept work while the owner is live. `Closing` rejects new
+/// calls until cleanup finishes. `Closed` is terminal even when automatic reopening was
+/// requested.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Phase {
     /// Accepting new invocations.

@@ -14,6 +14,9 @@ type RecoveryHook<I, O, E, N, S> = Hook<(ConveeError<E>, Arc<I>), Outcome<O, N>,
 type Body<I, O, E, S> = Hook<I, Outcome<O, E>, S>;
 
 /// A single invocation's private lifecycle. The runtime consumes the plan exactly once.
+///
+/// A custom `Process` supplies a new plan for each input. The plan owns the callbacks
+/// needed by its caller. Prefer the public step and plugin builders for ordinary use.
 #[doc(hidden)]
 pub struct Plan<I, O, E, S, G = std::convert::Infallible> {
     pub(crate) inputs: Vec<Transform<I, S, G>>,
@@ -42,6 +45,10 @@ pub(crate) async fn guarded<T, S>(
 }
 
 impl<I: Data, O: Data, E: Domain, S: State> Plan<I, O, E, S> {
+    /// Build a plan for a fallible application callback.
+    ///
+    /// The callback receives the effective input and the current context. Its future
+    /// returns a value or an error that the driver associates with this invocation.
     pub fn domain<F: Future<Output = Result<O, E>> + Send + 'static>(
         id: impl Into<Arc<str>>,
         f: impl FnOnce(I, Context<S>) -> F + Send + 'static,
@@ -54,6 +61,10 @@ impl<I: Data, O: Data, E: Domain, S: State> Plan<I, O, E, S> {
         })
     }
 
+    /// Build a plan whose callback produces a complete outcome.
+    ///
+    /// Use this for a nested process that already supplies a trace and cleanup failures.
+    /// The returned plan starts without plugin registrations.
     pub fn new<F: Future<Output = Outcome<O, E>> + Send + 'static>(
         id: impl Into<Arc<str>>,
         f: impl FnOnce(I, Context<S>) -> F + Send + 'static,
@@ -115,6 +126,10 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
 
     /// Wrap only the recovery lane. Preserve earlier phases and do not catch
     /// failures thrown by a sibling error hook in the same invocation.
+    ///
+    /// The callback receives the complete failure, the effective input and the hook
+    /// context. Returning a value resumes the output phase. An unrecovered failure
+    /// determines the new body error type.
     pub fn recover<N: Domain>(
         self,
         id: Arc<str>,
@@ -180,6 +195,10 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
         }
     }
 
+    /// Register an infallible input transformation.
+    ///
+    /// The callback receives the current input and hook context. Its future supplies the
+    /// replacement input. An unwinding panic stops the phase and enters cleanup.
     pub fn add_input<F: Future<Output = I> + Send + 'static>(
         &mut self,
         id: Arc<str>,
@@ -191,6 +210,10 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
         ));
     }
 
+    /// Register an infallible output transformation.
+    ///
+    /// The callback receives a successful or recovered output and hook context. Its future
+    /// supplies the value for the next output transformation or the caller.
     pub fn add_output<F: Future<Output = O> + Send + 'static>(
         &mut self,
         id: Arc<str>,
@@ -201,6 +224,10 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
             Box::new(move |v, c| async move { Ok(hook(v, c).await) }.boxed()),
         ));
     }
+    /// Register a fallible input transformation.
+    ///
+    /// The callback receives the effective input and context. Its rejection adds a typed
+    /// gate alternative and bypasses body recovery. All finalizers still run.
     pub fn try_input<H: Domain, F: Future<Output = Result<I, H>> + Send + 'static>(
         self,
         id: Arc<str>,
@@ -213,6 +240,10 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
         ));
         p
     }
+    /// Register a fallible output transformation.
+    ///
+    /// The returned plan includes the new gate error type. If the callback rejects an
+    /// output, later output handlers are skipped and cleanup still runs.
     pub fn try_output<H: Domain, F: Future<Output = Result<O, H>> + Send + 'static>(
         self,
         id: Arc<str>,
@@ -226,6 +257,10 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
         p
     }
 
+    /// Register a finalizer for all completed invocation paths.
+    ///
+    /// The callback takes the hook context and resolves to unit or a diagnostic. Each
+    /// failure joins the cleanup list without suppressing later finalizers.
     pub fn add_finally<F: Future<Output = Result<(), Diagnostic>> + Send + 'static>(
         &mut self,
         id: Arc<str>,
@@ -282,6 +317,10 @@ impl<I: Data, O: Data, E: Domain, S: State> Plan<I, O, E, S> {
 
 impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
     /// Request an independent task to drain this entire lifecycle on caller cancellation.
+    ///
+    /// Returns this plan with supervision enabled. The first poll requests an executor
+    /// unless a structural parent already owns the drain. An unavailable executor reports
+    /// `RT_EXECUTOR`.
     pub fn supervised(mut self) -> Self {
         self.supervised = true;
         self
@@ -289,6 +328,10 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
 
     /// Invoke a new root. A context may be a clone obtained from a callback.
     /// Its previous executor cannot guarantee a separate future will be polled.
+    ///
+    /// The returned future owns the input and shares state with the parent. It resolves
+    /// after cleanup. Domain, gate and runtime failures carry the corresponding invocation
+    /// trace.
     pub fn execute(
         self,
         parent: Context<S>,

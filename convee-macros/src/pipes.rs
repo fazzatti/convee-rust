@@ -110,7 +110,10 @@ pub(crate) fn expand(attr: Tokens, item: ItemFn) -> syn::Result<Tokens> {
         let index = &slots[pos];
         values[pos] = quote!(__change(self.0.#index));
         methods.push(quote! {
-            #[doc=concat!("Select child ",stringify!(#accessor)," for a local plugin.")]
+            #[doc=concat!("Select child `",stringify!(#accessor),"` by its position in this pipeline.")]
+            ///
+            /// Returns a typed selector. Use `get` to run the child alone or
+            /// `with_plugin` to derive a pipeline with one local change.
             pub fn #accessor(self)->#target<__Outer,#(#vars),*> { #target(self.0,self.1) }
         });
         selectors.push(quote!{
@@ -119,6 +122,9 @@ pub(crate) fn expand(attr: Tokens, item: ItemFn) -> syn::Result<Tokens> {
             #vis struct #target #selector_generics (#fields,__Outer);
             impl #selector_generics #target<__Outer,#(#vars),*>{
                 /// Derive a whole pipeline with just this child extended.
+                ///
+                /// The supplied plugin must match this occurrence's signature. The returned
+                /// pipeline retains sibling registrations and rechecks all outer policies.
                 pub fn with_plugin<__Plugin>(self,__plugin:__Plugin)
                     -> ::convee::Step<<__Outer as ::convee::pipe::Rebuild<#marker<#(#selected),*>>>::Derived>
                 where __Plugin: ::convee::plugin::Attach<#child>,
@@ -128,6 +134,10 @@ pub(crate) fn expand(attr: Tokens, item: ItemFn) -> syn::Result<Tokens> {
                     self.edit(|__child|__child.with_plugin(__plugin))
                 }
                 /// Remove matching registrations here, preserving the child error type.
+                ///
+                /// Only the selected position changes. The new pipeline keeps later
+                /// registrations and every other child, including repeated uses of the same
+                /// definition.
                 pub fn without_plugin(self,__id:impl Into<::std::sync::Arc<str>>)
                     -> ::convee::Step<<__Outer as ::convee::pipe::Rebuild<#marker<#(#filtered),*>>>::Derived>
                 where #child: ::convee::plugin::Filterable,
@@ -137,6 +147,10 @@ pub(crate) fn expand(attr: Tokens, item: ItemFn) -> syn::Result<Tokens> {
                     self.edit(|__child|__child.without_plugin(__id))
                 }
                 /// Derive the selected step and rebuild every enclosing layer.
+                ///
+                /// The callback receives this step and must return one with the same input
+                /// and output. The compiler checks the resulting error type against the
+                /// surrounding pipeline.
                 pub fn edit<__Updated>(self,__change:impl FnOnce(::convee::Step<#child>)->::convee::Step<__Updated>)
                     -> ::convee::Step<<__Outer as ::convee::pipe::Rebuild<#marker<#(#edited),*>>>::Derived>
                 where __Updated: ::convee::Unit<Input=#child::Input,Output=#child::Output>,
@@ -146,6 +160,9 @@ pub(crate) fn expand(attr: Tokens, item: ItemFn) -> syn::Result<Tokens> {
                     ::convee::pipe::Rebuild::rebuild(self.1,::convee::Step::new(#marker(#(#values),*)))
                 }
                 /// Inspect this child without applying a change.
+                ///
+                /// Returns a standalone step with its current policies. Calling it runs
+                /// only this child and leaves the parent definition unchanged.
                 pub fn get(self)->::convee::Step<#child>{ self.0.#index }
             }
         });

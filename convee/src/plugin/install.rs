@@ -172,6 +172,10 @@ impl<I: Data, O: Data, E: Domain, S: State> Handle<I, O, E, S> for Empty {
 }
 
 /// Resolve a domain error while preserving framework and cleanup failures.
+///
+/// The callback receives only the domain payload. A successful result can resolve that
+/// failure, but any pending cleanup diagnostics remain an error. The original frame trace
+/// follows a replacement error.
 pub async fn replace_async<O, E, N, F: Future<Output = Result<O, N>>>(
     error: ConveeError<E>,
     f: impl FnOnce(E) -> F,
