@@ -75,8 +75,8 @@ module Composition {
   ghost predicate Matches(children: seq<Child>, n: nat, seen: map<nat,nat>)
     requires n <= |children|
   {
-    (forall j :: 0 <= j < n ==> children[j].name in seen &&
-      seen[children[j].name] == children[j].key) &&
+    (forall j :: 0 <= j < n ==>
+      (children[j].name in seen && seen[children[j].name] == children[j].key)) &&
     (forall k :: k in seen ==> exists j :: 0 <= j < n && children[j].name == k)
   }
 
