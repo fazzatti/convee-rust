@@ -214,3 +214,6 @@ impl<R:Resource> Drop for Lease<R>{
         }
     }
 }
+
+#[cfg(test)]
+mod unit_tests;

@@ -48,3 +48,14 @@ fn accepts_plain_context_and_lifetime_arguments(){
     let s:Type=parse_quote!(Holder<'a,u32>);
     assert_eq!(params(&s,"Holder").unwrap().len(),1);
 }
+
+#[test]
+fn malformed_meta_and_inner_chains_are_rejected(){
+    assert!(expand_step(quote!(id),parse_quote!(fn f(){})).is_err());
+    assert!(plugins::expand(quote!(),parse_quote!(fn bad(){})).is_err());
+    assert!(pipes::expand(quote!(),parse_quote!(fn bad(){other(a).then(b)})).is_err());
+    assert!(!result(&parse_quote!(->Result<u8>)).2);
+    let mut p:syn::Path=parse_quote!(T);
+    p.segments.clear();
+    assert!(params(&Type::Path(syn::TypePath{qself:None,path:p}),"T").is_none());
+}

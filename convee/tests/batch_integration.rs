@@ -120,3 +120,49 @@ async fn deadline_cancels_queued_work_first_and_drains_the_running_job(){
     ctx.cancellation().cancel();
     assert_eq!(flow.run_with(&ctx,()).await.unwrap_err().domain().unwrap().code,"CNC_ABORTED");
 }
+
+#[test]
+fn disabling_supervision_requires_no_adapter_until_a_timer_is_requested(){
+    use futures::FutureExt;
+    let flow=concurrent(step(|v:i32|v)).supervision(false)
+        .split(|w,v:i32|w.job(v)).join(|v|v);
+    let pipe=pipe(flow.clone());
+    assert_eq!(pipe(1).now_or_never().unwrap().unwrap(),1);
+    let ctx=Context::new(()).with_timeout(Duration::from_secs(1));
+    let error=flow.run_with(&ctx,1).now_or_never().unwrap().unwrap_err();
+    assert!(error.domain().unwrap().to_string().starts_with("RT_EXECUTOR"));
+}
+
+#[tokio::test]
+async fn cancellation_while_splitting_skips_all_jobs_and_join(){
+    let started=Arc::new(tokio::sync::Notify::new());
+    let before=started.clone();
+    let ctx=Context::new(());
+    let flow=concurrent(step(|_:()|->(){panic!("not admitted")}))
+        .split_async(move|w,_:()|{
+            let before=before.clone();
+            async move{
+                before.notify_one();
+                w.signal().cancelled().await;
+                Ok(w.job(()))
+            }
+        }).join(|_|0);
+    let waiting=tokio::spawn(flow.run_with(&ctx,()));
+    started.notified().await;
+    ctx.cancellation().cancel();
+    assert_eq!(waiting.await.unwrap().unwrap_err().domain().unwrap().code,"CNC_ABORTED");
+    let cancelled=concurrent(step(|x:i32|x)).split(|w,i:i32|{w.signal().cancel();w.job(i)}).join(|v|v);
+    assert_eq!(cancelled(1).await.unwrap_err().domain().unwrap().code,"CNC_ABORTED");
+}
+
+#[tokio::test]
+async fn tuple_validation_is_atomic_and_late_errors_do_not_disappear(){
+    let flow=concurrent(try_step(|x:u8|Err::<u8,_>(x)))
+        .max_pending(2).split(|w,i:u8|(w.job(i),[w.job(i+1),w.job(i+2)]))
+        .join(|v|v);
+    assert_eq!(flow(1).await.unwrap_err().domain().unwrap().code,"CNC_CAPACITY");
+    let pair=concurrent(try_step(|x:u8|if x==1{Ok(x)}else{Err(x)}))
+        .split(|w,i:u8|(w.job(i),w.job(i+1))).join(|(a,b)|a+b);
+    let failure=pair(1).await.unwrap_err();
+    assert_eq!(failure.domain().unwrap().failures[0].path,[1]);
+}

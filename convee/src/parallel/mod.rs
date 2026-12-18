@@ -8,6 +8,21 @@ use crate::{
 use futures::future::BoxFuture;
 use std::sync::Arc;
 
+/// Custom thread construction for native workers. Implementations must return
+/// a join handle that runs the supplied body exactly once on another thread.
+pub trait ThreadFactory:State{
+    /// Start the given worker loop or report why no thread was created.
+    fn start(&self,run:Box<dyn FnOnce()+Send>)->std::io::Result<std::thread::JoinHandle<()>>;
+}
+
+/// Launch native workers with standard library threads.
+pub struct StandardThreads;
+impl ThreadFactory for StandardThreads{
+    fn start(&self,run:Box<dyn FnOnce()+Send>)->std::io::Result<std::thread::JoinHandle<()>>{
+        std::thread::Builder::new().name("convee-worker".into()).spawn(run)
+    }
+}
+
 /// Marks jobs that must execute on a dedicated native thread.
 #[derive(Clone,Copy)]
 pub struct Native;

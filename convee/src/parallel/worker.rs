@@ -48,6 +48,7 @@ pub(super) struct Config{
     pub timeout:Duration,
     pub startup:Duration,
     pub restarts:usize,
+    pub threads:Arc<dyn super::ThreadFactory>,
 }
 
 /// Local execution loop, constructed on the dedicated thread. A handler
@@ -71,7 +72,7 @@ impl<I:Data,O:Data,E:Domain,X:Data+Default,D:Unit> Clone for Worker<I,O,E,X,D>{
 
 fn build<I:Data,O:Data,E:Domain,X:Data+Default>(factory:Factory<I,O,E,X>,name:Arc<str>)->Worker<I,O,E,X>{
     Worker{
-        factory,config:Config{name,count:1,timeout:Duration::from_secs(30),startup:Duration::from_secs(10),restarts:2},
+        factory,config:Config{name,count:1,timeout:Duration::from_secs(30),startup:Duration::from_secs(10),restarts:2,threads:Arc::new(super::StandardThreads)},
         wrap:Arc::new(std::convert::identity),pool:None,
     }
 }
@@ -119,6 +120,11 @@ impl<I:Data,O:Data,E:Domain,X:Data+Default,D:Unit<Input=I,Output=O,Mode=Async>> 
     pub fn timeout(mut self,d:Duration)->Self{self.config.timeout=d;self}
     /// Set the deadline for an individual thread's initialization.
     pub fn startup_timeout(mut self,d:Duration)->Self{self.config.startup=d;self}
+    /// Customize native thread names, stack sizes or launch policy.
+    pub fn thread_factory(mut self,threads:impl super::ThreadFactory)->Self{
+        self.config.threads=Arc::new(threads);self
+    }
+
     /// Permit this many replacement starts after a crash or timeout in this generation.
     pub fn max_restarts(mut self,n:usize)->Self{self.config.restarts=n;self}
 

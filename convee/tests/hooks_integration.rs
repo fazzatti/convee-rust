@@ -123,3 +123,14 @@ async fn panic_in_async_finalizer_is_isolated(){
         .with_plugin(plugin().on_error(|_:()|Err::<u8,_>("unreachable")));
     assert_eq!(replace(()).unwrap(),2);
 }
+
+#[test]
+fn unavailable_snapshots_and_cleanup_only_faults(){
+    let unit=step(|v:usize|v);
+    let ctx=Context::with_capture((),Capture::None);
+    assert!(ctx.output_of(&unit).is_none());
+    assert_eq!(unit.run_with(&ctx,1).unwrap(),1);
+    assert!(ctx.output_of(&unit).is_none());
+    let e=unit.with_plugin(plugin().try_finally(|_:Context|Err("cleanup")))(3).unwrap_err();
+    assert!(e.domain().is_none());
+}

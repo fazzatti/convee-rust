@@ -108,3 +108,133 @@ async fn deadline_retires_worker_after_drain(){
     let err=flow(()).await.unwrap().unwrap_err();
     assert_eq!(err.error.domain().unwrap().code(),"WRK_TIMEOUT");
 }
+
+#[tokio::test]
+async fn worker_seed_and_retention_are_explicit(){
+    let inside=worker_with(||Ok::<_,()>(|v:i32,ctx:&Context<String>|{
+        assert_eq!(ctx.capture(),Capture::All);
+        if v<0{Err("negative")}else{Ok(ctx.state().clone())}
+    }));
+    let flow=parallel(inside).collect().split(|w,v:i32|w.job(v).with_context("fresh".into(),Capture::All))
+        .join(|v|v);
+    assert_eq!(flow(0).await.unwrap().unwrap(),"fresh");
+    assert_eq!(flow(-1).await.unwrap().unwrap_err().error.domain().unwrap().code(),"WRK_TASK");
+}
+
+#[tokio::test]
+async fn renewed_work_and_explicit_close_cancel_idle_timers(){
+    let flow=parallel(worker(step(|x:u32|x))).split(|w,x:u32|w.job(x)).join(|v|v);
+    let owner=flow.persistent(Policy::default().idle_timeout(Duration::from_secs(5)).reopen_on_use(true));
+    let run=owner.step();
+    assert_eq!(run(2).await.unwrap(),2);
+    assert_eq!(run(3).await.unwrap(),3);
+    owner.close().await.unwrap();
+    assert_eq!(owner.status().phase,convee::ownership::Phase::Dormant);
+    owner.dispose().await.unwrap();
+    assert!(owner.ready().await.is_err());
+}
+
+#[tokio::test]
+async fn idle_reopens_after_the_timer_fires(){
+    let owner=parallel(worker(step(|x:u32|x))).split(|w,x:u32|w.job(x)).join(|v|v)
+        .persistent(Policy::default().idle_timeout(Duration::from_millis(25)).reopen_on_use(true));
+    owner.ready().await.unwrap();
+    tokio::time::timeout(Duration::from_secs(3),async{
+        while owner.status().phase!=convee::ownership::Phase::Dormant{tokio::task::yield_now().await;}
+    }).await.unwrap();
+    assert_eq!(owner.step()(2).await.unwrap(),2);
+    assert_eq!(owner.status().generation,2);
+}
+
+#[tokio::test]
+async fn terminate_signals_active_work_without_abandoning_the_slot(){
+    let start=Arc::new(tokio::sync::Notify::new());
+    let worker_start=start.clone();
+    let unit=worker_with(move ||{
+        let start=worker_start.clone();
+        Ok::<_,()>(move |_:(),ctx:&Context|{
+            start.notify_one();
+            while ctx.check_cancelled().is_ok(){thread::yield_now()}
+            Ok::<_,()>(3)
+        })
+    });
+    let owner=parallel(unit).collect().split(|w,_:()|w.job(())).join(|r|r).persistent(Policy::default());
+    let running=tokio::spawn(owner.step()(()));
+    start.notified().await;
+    owner.terminate().await.unwrap();
+    assert_eq!(running.await.unwrap().unwrap().unwrap_err().error.domain().unwrap().code(),"WRK_UNAVAILABLE");
+    assert!(owner.step()(()).await.is_err());
+}
+
+struct Deny;
+impl convee::parallel::ThreadFactory for Deny{
+    fn start(&self,_:Box<dyn FnOnce()+Send>)->std::io::Result<thread::JoinHandle<()>>{
+        Err(std::io::Error::other("launch refused"))
+    }
+}
+
+#[tokio::test]
+async fn thread_launch_and_configuration_errors_are_visible(){
+    let denied=worker(step(|v:u32|v)).thread_factory(Deny);
+    let owner=parallel(denied).split(|w,v:u32|w.job(v)).join(|v|v).persistent(Policy::default());
+    assert_eq!(owner.ready().await.unwrap_err().code,"WRK_STARTUP");
+    let bad=worker(step(|v:u32|v)).timeout(Duration::ZERO);
+    let owner=parallel(bad).split(|w,v:u32|w.job(v)).join(|v|v).persistent(Policy::default());
+    assert_eq!(owner.ready().await.unwrap_err().code,"WRK_CONFIG");
+    assert_eq!(owner.step()(1).await.unwrap_err().domain().unwrap().code,"WRK_CONFIG");
+}
+
+#[tokio::test]
+async fn startup_timeout_and_panics_are_terminal(){
+    let slow=worker_with(||{
+        thread::sleep(Duration::from_millis(100));
+        Ok::<_,()>(|i:i32,_:&Context|Ok::<_,()>(i))
+    }).startup_timeout(Duration::from_millis(5));
+    let owner=parallel(slow).split(|w,v:i32|w.job(v)).join(|v|v).persistent(Policy::default());
+    assert_eq!(owner.ready().await.unwrap_err().code,"WRK_STARTUP_TIMEOUT");
+    let panic=worker_with(||->Result<fn(i32,&Context)->Result<i32,()>,()>{panic!("bad factory")});
+    let owner=parallel(panic).split(|w,v:i32|w.job(v)).join(|v|v).persistent(Policy::default());
+    assert_eq!(owner.ready().await.unwrap_err().code,"WRK_CRASH");
+}
+
+struct BadDrop;
+impl Drop for BadDrop{
+    fn drop(&mut self){panic!("cleanup failed")}
+}
+
+#[tokio::test]
+async fn unsafe_cleanup_poisoning_prevents_reuse(){
+    let make=||worker_with(||{
+        let cleanup=BadDrop;
+        Ok::<_,()>(move |i:i32,_:&Context|{
+            let _=&cleanup;
+            assert!(i>=0);
+            Ok::<_,()>(i)
+        })
+    });
+    let owner=parallel(make()).split(|w,i:i32|w.job(i)).join(|v|v)
+        .persistent(Policy::default().reopen_on_use(true));
+    assert_eq!(owner.step()(1).await.unwrap(),1);
+    assert!(owner.close().await.is_err());
+    assert_eq!(owner.status().phase,convee::ownership::Phase::Closed);
+    let fresh=parallel(make()).split(|w,i:i32|w.job(i)).join(|v|v);
+    assert_eq!(fresh(-1).await.unwrap_err().code(),"RT_000");
+}
+
+#[test]
+fn unsupervised_parallel_still_needs_a_worker_executor(){
+    use futures::FutureExt;
+    let owner=parallel(worker(step(|x:u8|x))).supervision(false).collect()
+        .split(|w,i:u8|w.job(i)).join(|v|v).persistent(Policy::default());
+    assert_eq!(owner.ready().now_or_never().unwrap().unwrap_err().code,"RT_EXECUTOR");
+    let e=owner.step()(3).now_or_never().unwrap().unwrap().unwrap_err();
+    assert_eq!(e.error.domain().unwrap().code(),"RT_EXECUTOR");
+}
+
+#[cfg(feature="smol")]
+#[tokio::test]
+async fn native_workers_accept_independent_executor_adapters(){
+    let ctx=Context::new(()).with_runtime(convee::runtime::Smol);
+    let flow=parallel(worker(step(|x:u32|x))).split(|w,x:u32|w.job(x)).join(|x|x);
+    assert_eq!(flow.run_with(&ctx,3).await.unwrap(),3);
+}

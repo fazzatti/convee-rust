@@ -136,7 +136,7 @@ impl<I:Data,O:Data,E:Domain,X:Data+Default> Inner<I,O,E,X>{
         let (tx,rx)=mpsc::channel::<Request<I,O,E,X>>();
         let (ready,started)=oneshot::channel();
         let init=self.factory.clone();
-        let join=thread::Builder::new().name("convee-worker".into()).spawn(move ||{
+        let join=self.config.threads.start(Box::new(move ||{
             let init=std::panic::catch_unwind(AssertUnwindSafe(||init()));
             let mut body=match init{
                 Ok(Ok(body))=>body,
@@ -149,7 +149,7 @@ impl<I:Data,O:Data,E:Domain,X:Data+Default> Inner<I,O,E,X>{
                 let Ok(value)=result else{break};
                 let _=job.reply.send(value);
             }
-        }).map_err(|e|WorkerError::Startup(e.to_string().into()))?;
+        })).map_err(|e|WorkerError::Startup(e.to_string().into()))?;
         slot.thread=Some(Thread{tx,join});
         match future::select(started,rt.sleep(self.config.startup)).await{
             Either::Left((Ok(Ok(())),_))=>Ok(()),
