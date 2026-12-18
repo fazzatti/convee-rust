@@ -128,15 +128,18 @@ pub trait Groups<K>: Data + sealed::Registry<K> {
     fn handles(&self, scope: &mut Split) -> Self::Handles;
 }
 
-macro_rules! groups{
-    ($(($ty:ident,$name:ident,$index:tt)),+)=>{
-        impl<K,$($ty:Groups<K>),+> sealed::Registry<K> for ($($ty,)+){}
-        impl<K,$($ty:Groups<K>),+> Groups<K> for ($($ty,)+){
-            type Handles=($($ty::Handles,)+);
-            fn register(&self,reg:&mut Registry){
+macro_rules! groups {
+    ($(($ty:ident, $name:ident, $index:tt)),+) => {
+        impl<K, $($ty: Groups<K>),+> sealed::Registry<K> for ($($ty,)+) {}
+
+        impl<K, $($ty: Groups<K>),+> Groups<K> for ($($ty,)+) {
+            type Handles = ($($ty::Handles,)+);
+
+            fn register(&self, reg: &mut Registry) {
                 $(self.$index.register(reg);)+
             }
-            fn handles(&self,scope:&mut Split)->Self::Handles{
+
+            fn handles(&self, scope: &mut Split) -> Self::Handles {
                 ($(self.$index.handles(scope),)+)
             }
         }

@@ -28,6 +28,8 @@ rustup component add llvm-tools-preview
 cargo install --locked --version 0.9.4 cargo-llvm-cov
 cargo llvm-cov --workspace --all-features --no-report
 cargo llvm-cov report --show-missing-lines --fail-under-regions 100 --fail-under-lines 100 --fail-uncovered-lines 0 --fail-uncovered-functions 0
+cargo llvm-cov report --json --summary-only --output-path target/stable-report.json
+python3 verification/inventory.py target/stable-report.json
 ```
 
 The separate branch gate uses the toolchain below. Run it in a clean checkout or clear prior coverage profiles first.
@@ -39,8 +41,11 @@ cargo llvm-cov --workspace --all-features --branch --no-report
 cargo llvm-cov report --branch --fail-under-regions 100 --fail-under-lines 100 --fail-uncovered-functions 0
 cargo llvm-cov report --branch --json --output-path target/branches.json
 python3 verification/branches.py target/branches.json
+python3 verification/inventory.py target/branches.json
 unset RUSTUP_TOOLCHAIN
 ```
+
+Both reports pass a [source inventory check](inventory.py). Each production file must have function, line and region counters. Their sums must match the workspace totals. Unit tests live in separate files so running a test cannot inflate the production counts. The `convee` root only declares and re-exports modules and types. Adding definitions there requires reviewing the inventory.
 
 The [branch gate](branches.py) requires a nonempty branch count and every reported outcome covered. LLVM coverage measures compiler-instrumented locations. It cannot establish correctness for every input, execution path or thread schedule.
 

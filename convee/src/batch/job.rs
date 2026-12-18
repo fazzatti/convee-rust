@@ -227,24 +227,32 @@ impl<S: State, T: Run<S>, const N: usize> Run<S> for [T; N] {
     }
 }
 
-macro_rules! tuples{
-    ($(($ty:ident,$name:ident,$index:tt)),+)=>{
-        impl<$($ty:Shape),+> Shape for ($($ty,)+){
-            type Values=($($ty::Values,)+);
-            type Collected=($($ty::Collected,)+);
-            fn validate(&self,v:&mut Validation)->Result<(),BatchError>{
-                $(v.path.push($index);self.$index.validate(v)?;v.path.pop();)+
+macro_rules! tuples {
+    ($(($ty:ident, $name:ident, $index:tt)),+) => {
+        impl<$($ty: Shape),+> Shape for ($($ty,)+) {
+            type Values = ($($ty::Values,)+);
+            type Collected = ($($ty::Collected,)+);
+
+            fn validate(&self, v: &mut Validation) -> Result<(), BatchError> {
+                $(
+                    v.path.push($index);
+                    self.$index.validate(v)?;
+                    v.path.pop();
+                )+
                 Ok(())
             }
-            fn values(r:Self::Collected,failures:&mut Vec<Failure>)->Option<Self::Values>{
-                $(let $name=$ty::values(r.$index,failures);)+
+
+            fn values(r: Self::Collected, failures: &mut Vec<Failure>) -> Option<Self::Values> {
+                // Visit every position before short-circuiting on the first missing value.
+                $(let $name = $ty::values(r.$index, failures);)+
                 Some(($($name?,)+))
             }
         }
-        impl<S:State,$($ty:Run<S>),+> Run<S> for ($($ty,)+){
-            fn dispatch(self,state:&mut Dispatch<S>)->BoxFuture<'static,Self::Collected>{
-                $(let $name=self.$index.dispatch(state);)+
-                async move{futures::join!($($name),+)}.boxed()
+
+        impl<S: State, $($ty: Run<S>),+> Run<S> for ($($ty,)+) {
+            fn dispatch(self, state: &mut Dispatch<S>) -> BoxFuture<'static, Self::Collected> {
+                $(let $name = self.$index.dispatch(state);)+
+                async move { futures::join!($($name),+) }.boxed()
             }
         }
     };

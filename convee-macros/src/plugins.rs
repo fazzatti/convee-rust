@@ -306,7 +306,10 @@ pub(crate) fn expand(attr: Tokens, item: Item) -> syn::Result<Tokens> {
         impl<#bound #extra #(,#extra_params)*> ::convee::plugin::Install<__D,#state> for #ty
         where #state: ::convee::State, #(#requirements,)*
         {
-            fn install(&self,mut __plan: ::convee::Plan<__D::Input,__D::Output,__D::BodyError,#state,__D::Gates>)->::convee::Plan<__D::Input,__D::Output,Self::BodyError,#state,Self::Gates>{
+            fn install(
+                &self,
+                mut __plan: ::convee::Plan<__D::Input, __D::Output, __D::BodyError, #state, __D::Gates>,
+            ) -> ::convee::Plan<__D::Input, __D::Output, Self::BodyError, #state, Self::Gates> {
                 #(#callbacks)*
                 #recovery
             }

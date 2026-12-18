@@ -119,6 +119,7 @@ jobs:
       - run: |
           cargo llvm-cov report --branch --json --output-path /tmp/branch-report.json
           python3 verification/branches.py /tmp/branch-report.json
+          python3 verification/inventory.py /tmp/branch-report.json
           cargo llvm-cov report --branch --fail-under-regions 100 --fail-under-lines 100 --fail-uncovered-functions 0
   models:
     runs-on: ubuntu-latest
@@ -163,7 +164,10 @@ jobs:
       - run: rustup component add llvm-tools-preview
       - run: cargo llvm-cov --workspace --all-features --no-report
       - id: measure
-        run: cargo llvm-cov report --show-missing-lines --fail-under-regions 100 --fail-under-lines 100 --fail-uncovered-lines 0 --fail-uncovered-functions 0
+        run: |
+          cargo llvm-cov report --show-missing-lines --fail-under-regions 100 --fail-under-lines 100 --fail-uncovered-lines 0 --fail-uncovered-functions 0
+          cargo llvm-cov report --json --summary-only --output-path /tmp/stable-report.json
+          python3 verification/inventory.py /tmp/stable-report.json
       - if: failure() && steps.measure.outcome == 'failure'
         run: |
           cargo llvm-cov report --json --output-path /tmp/coverage.json

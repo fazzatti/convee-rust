@@ -164,7 +164,8 @@ def run():
         for name in ("Cargo.toml", "Cargo.lock"):
             shutil.copy2(SUITE / name, suite / name)
         src = root / "convee" / "src"
-        shutil.copytree(ROOT / "convee" / "src" / "proofs", src / "proofs")
+        for folder in ("proofs", "core"):
+            shutil.copytree(ROOT / "convee" / "src" / folder, src / folder)
         source = (ROOT / "convee" / "src" / "core.rs").read_text()
         failures = []
         for original, replacement, harness in DECISIONS:
