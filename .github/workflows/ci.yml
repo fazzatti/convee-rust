@@ -77,7 +77,12 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
           cache-on-failure: true
-      - run: cargo check --locked -p convee --no-default-features
+      - name: Check each backend without implicit dependencies
+        run: |
+          cargo check --locked -p convee --no-default-features
+          for feature in serde tokio smol parallel wasm wasmtime macros; do
+            cargo check --locked -p convee --no-default-features --features "$feature"
+          done
       - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
       - run: cargo test --locked --workspace --all-features
       - run: RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --all-features --no-deps
