@@ -1,4 +1,4 @@
-//! Typed domain failures and ordered, phase-aware diagnostics.
+#![doc = include_str!("README.md")]
 
 use std::{any::Any, fmt, sync::Arc};
 

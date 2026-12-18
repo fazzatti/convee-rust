@@ -1,0 +1,45 @@
+# Typed errors
+
+`Outcome<T, E>` is a `Result<T, ConveeError<E>>`. A domain failure keeps its original Rust type. A framework failure keeps a code, bounded message, location and original diagnostic value. Cleanup failures are recorded separately.
+
+```rust
+use convee::prelude::*;
+
+let reserve = try_step(|n: u16| if n > 3 { Err("sold out") } else { Ok(n) });
+let guarded = reserve
+    .with_plugin(plugin().try_input(|n: u16| if n == 0 { Err(0u8) } else { Ok(n) }))
+    .with_plugin(plugin().on_error(|_: &str| Err::<u16, _>(409u16)));
+
+let rejected: Outcome<u16, Either<u8, u16>> = guarded(0);
+assert_eq!(rejected.unwrap_err().domain(), Some(&Either::Left(0)));
+assert_eq!(guarded(4).unwrap_err().domain(), Some(&Either::Right(409)));
+assert_eq!(guarded(2).unwrap(), 2);
+```
+
+`on_error` can replace the body error with a different type. `recover` eliminates the domain error of the body by returning a value. Each fallible gate adds `Either<GateError, PreviousError>` around the visible result. Each `then` adds `Either<PrefixError, NextError>`. The type system rejects a recovery producing the wrong output.
+
+```compile_fail
+use convee::prelude::*;
+let parse = try_step(|s: String| s.parse::<u16>());
+let _ = parse.with_plugin(plugin().recover(|_| "wrong type"));
+```
+
+## Preserve the original failure
+
+```rust
+use convee::prelude::*;
+
+let operation = try_step(|_: ()| Err::<(), _>("body")).named("write")
+    .with_plugin(plugin().named("lease").try_finally(|_: Context| Err(17u16)));
+let error = pipe(operation).named("save")(()).unwrap_err();
+
+assert_eq!(error.code(), "RT_000");
+assert_eq!(error.domain(), Some(&"body"));
+assert_eq!(error.cleanup[0].cause::<u16>(), Some(&17));
+assert_eq!(error.trace[0].step.as_ref(), "write");
+assert_eq!(error.report().cleanup[0].frame.plugin.as_deref(), Some("lease"));
+```
+
+`RT_000` means at least one cleanup operation failed. In a cleanup-only failure, `cause` is absent. Inspect `domain()` and `runtime_cause()` independently of the overall code. `map` converts a typed domain cause while keeping cleanup and trace details. An unwinding panic during a hook or body is reported as `RT_PANIC`. Process termination, aborting panics and a stopped executor cannot guarantee cleanup.
+
+`report()` produces a logging projection. It caps each list at 100 entries and limits diagnostic strings to 1,024 characters. `omitted` counts additional entries. The `serde` feature makes reports serializable. Debug output can contain sensitive data, so redact application values before forwarding reports.

@@ -81,6 +81,7 @@ jobs:
       - run: cargo test --locked --workspace --no-default-features
       - run: cargo test --locked --workspace
       - run: cargo test --locked --workspace --no-default-features --features parallel,smol,wasm,serde
+      - run: python3 verification/consumer.py
   branch-coverage:
     runs-on: ubuntu-latest
     timeout-minutes: 35

@@ -1,4 +1,4 @@
-//! Typed Rust processes, lifecycle plugins and composable pipelines.
+#![doc = include_str!("../README.md")]
 #![deny(missing_docs)]
 extern crate self as convee;
 

@@ -1,0 +1,39 @@
+# Convee attribute macros
+
+Use the `convee` crate's default `macros` feature. Its prelude re-exports the attributes alongside the ordinary constructors. Keep the dependency named `convee` so the generated paths resolve.
+
+```rust
+use convee::prelude::*;
+
+#[step]
+fn square(n: u8) -> u16 { u16::from(n).pow(2) }
+
+#[step]
+fn render(n: u16) -> String { n.to_string() }
+
+#[plugin(input)]
+fn cap(n: &mut u8) { *n = (*n).min(10); }
+
+#[pipe]
+fn label() { pipe(square).then(render) }
+
+fn main() {
+    let limited = label.steps().square().with_plugin(cap);
+    assert_eq!(limited(12).unwrap(), "100");
+    assert_eq!(label(12).unwrap(), "144");
+}
+```
+
+## `#[step]`
+
+Annotate a free function. The generated name is a constant step you can call, inspect, compose or derive from. Use `#[step(id = "stable-name")]` for a custom identifier. The macro recognizes `Result<O, E>`, plain return values and `async fn`. Use the concrete `Result` spelling for fallible functions. Multiple ordinary parameters become a tuple. The framework injects one `Context<S>` or `&Context<S>`. Generic state requirements may specify capability traits.
+
+## `#[plugin]`
+
+Annotate a free function with `#[plugin(input)]`, `#[plugin(output)]`, `#[plugin(error)]` or `#[plugin(finally)]`. For a configurable plugin, put `#[plugin]` on an inherent `impl` of a cloneable, thread-safe struct and annotate methods with `#[input]`, `#[output]`, `#[error]` and `#[finally]`. Each phase may appear once. A read-only observer borrows its value, a mutator takes `&mut T`, and a replacement returns `T`. Errors may be returned as `Result` or `Recovery`. An async hook needs an async target.
+
+## `#[pipe]`
+
+Use a parameterless declaration containing a single `pipe(first).then(next)` expression of named definitions. Generated child selectors retain the rest of the pipeline after each edit. Repeat occurrences get numbered selectors. For closures or values assembled at runtime, compose with `pipe` or `chain!` directly.
+
+The examples in this guide are checked against the packaged SDK. The proc macro crate itself has no runtime dependency on it.

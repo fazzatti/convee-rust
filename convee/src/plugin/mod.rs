@@ -1,4 +1,4 @@
-//! Composable input, output, recovery and cleanup hooks.
+#![doc = include_str!("README.md")]
 use crate::{
     Async, Cause, Context, ConveeError, Data, Diagnostic, Domain, Immediate, Mode, Outcome, Phase,
     Plan, Process, State, Unit,

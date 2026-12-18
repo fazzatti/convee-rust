@@ -1,0 +1,61 @@
+# Pipelines
+
+Start with `pipe(first)` and append compatible steps with `.then(next)`. The final value becomes the pipeline output. A nested pipe behaves as one child, with its own plugin lifecycle.
+
+```rust
+use convee::prelude::*;
+
+let words = step(|s: String| s.split_whitespace().count()).named("words");
+let plural = step(|n: usize| format!("{n} words"));
+let label = pipe(words.clone()).then(plural).named("label");
+let extended = label.steps().last().previous()
+    .with_plugin(plugin().on_output(|n: usize| n + 1));
+assert_eq!(label("a b".into()).unwrap(), "2 words");
+assert_eq!(extended("a b".into()).unwrap(), "3 words");
+
+let display = chain![label, step(|s: String| s.to_uppercase())];
+assert_eq!(display("a b".into()).unwrap(), "2 WORDS");
+```
+
+Each connection checks types at compile time. A tuple or vector remains one value. The first unrecovered child failure skips later children. The parent can recover from the child failure, including a failure in a child's input or output hook. `Either::Left` identifies a failure in the prefix and `Either::Right` identifies the appended child. A single async child makes the entire chain async.
+
+```compile_fail
+use convee::prelude::*;
+let _ = pipe(step(|v: u8| v.to_string())).then(step(|v: u32| v + 1));
+```
+
+## Named selection
+
+The `macros` feature adds `#[pipe]`. Declare one chain of named steps or named pipelines. Select a direct child with `.steps().name()`. Use `.get()` for the child alone or `.with_plugin(...)` to derive the whole pipeline. Repeated uses of a child get suffixes such as `.count_2()`.
+
+```rust
+#[cfg(feature = "macros")]
+mod text {
+    use convee::prelude::*;
+
+    #[step]
+    pub fn trim(value: &str) -> String { value.trim().into() }
+
+    #[step]
+    pub fn count(value: &str) -> usize { value.split_whitespace().count() }
+
+    #[pipe]
+    pub fn analyze() { pipe(trim).then(count) }
+}
+#[cfg(feature = "macros")]
+{
+    use convee::prelude::*;
+    let version = text::analyze
+        .with_plugin(plugin().on_output(|n: usize| n * 10))
+        .steps().trim().with_plugin(plugin().on_output(|s: String| s + " end"))
+        .steps().count().with_plugin(plugin().on_output(|n: usize| n + 1));
+    assert_eq!(version(" one ".into()).unwrap(), 30);
+    assert_eq!(text::analyze(" one ".into()).unwrap(), 1);
+}
+```
+
+A derived child must still fit the enclosing plugins. If the changed error type is incompatible, attach a matching outer recovery to the new chain.
+
+## Identity
+
+Use `.named(...)` for stable names in manual chains. `children()` lists direct IDs and `validate()` checks them without running. Reuse of one definition is allowed. Two different definitions with the same direct ID, or a child sharing its parent's ID, produce `PIP_DUPLICATE` before any lifecycle hooks run. Context history keeps the last completion per ID.

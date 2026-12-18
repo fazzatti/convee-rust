@@ -1,4 +1,4 @@
-//! Typed run state with per-invocation frames and bounded per-identity history.
+#![doc = include_str!("README.md")]
 
 mod store;
 pub use store::Store;

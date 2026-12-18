@@ -1,4 +1,4 @@
-//! Nonempty, statically checked execution chains.
+#![doc = include_str!("README.md")]
 use crate::{
     Context, Data, Domain, Either, Merge, Mode, Outcome, Plan, Process, State, Step, Unit,
 };

@@ -7,6 +7,13 @@ license.workspace = true
 repository.workspace = true
 description = "Typed processes, pipelines and execution lifecycles for Rust"
 
+readme = "README.md"
+keywords = ["pipeline", "workflow", "concurrency", "plugins", "wasm"]
+categories = ["asynchronous", "concurrency"]
+
+[package.metadata.docs.rs]
+all-features = true
+
 [lints]
 workspace = true
 

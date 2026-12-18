@@ -1,0 +1,100 @@
+# Plugins
+
+A plugin supplies one or more hooks. Attach it to a step, pipeline or batch with `with_plugin`. Every attachment derives a new definition. For a one-off adjustment, invoke the derived value immediately.
+
+```rust
+use convee::prelude::*;
+
+let parse = try_step(|text: String| text.parse::<u32>());
+let policy = plugin().named("quantity")
+    .on_input(|s: String| s.trim().to_owned())
+    .recover(|_: std::num::ParseIntError| 0u32)
+    .on_output(|n: u32| n.min(99))
+    .on_finally(|| {});
+assert!(policy.info().supports(Phase::Input));
+let bounded = parse.with_plugin(policy);
+assert_eq!(bounded(" 107 ".into()).unwrap(), 99);
+assert_eq!(bounded("none".into()).unwrap(), 0);
+assert!(bounded.without_last_plugin()("none".into()).is_err());
+assert!(parse(" 107 ".into()).is_err());
+```
+
+## Hook order
+
+| Phase | Methods | What happens |
+| --- | --- | --- |
+| Input | `on_input`, `on_input_with`, `try_input`, `async_input` | Each registration transforms the previous effective input. A rejection skips the body |
+| Error | `on_error`, `on_error_with_input`, `on_error_with`, `recover` | A failed body supplies its typed error. Return `Err(next)` to continue or `Ok(output)` to recover |
+| Output | `on_output`, `on_output_with`, `try_output`, `async_output` | Transform the successful or recovered output |
+| Finally | `on_finally`, `on_finally_with`, `try_finally`, `async_finally` | Run all cleanup handlers, including those whose earlier hooks were skipped |
+
+Registrations run in attachment order within each phase. Handler declaration order is immaterial. A rejected input or output skips recovery at that level. An enclosing pipe can handle it. An unwinding error handler stops sibling recovery. Cleanup failures are aggregated in registration order.
+
+`on_failure` and `async_error` have access to the full `ConveeError` and effective input, including runtime and child cleanup failures. A successful return from those handlers explicitly accepts the failure. Prefer typed domain recovery when cleanup failures must remain visible.
+
+```rust
+use convee::prelude::*;
+
+let scale = plugin().named("scale")
+    .on_input_with(|n: u32, c: &Context<u32>| {
+        c.invocation().set("original", n);
+        n * c.state()
+    })
+    .on_finally_with(|c: &Context<u32>| {
+        let input = c.invocation().remove::<u32>("original").unwrap();
+        c.local().set("last", *input);
+    });
+let unit = step(|n: u32| n).with_plugin(scale);
+let ctx = Context::new(3u32);
+assert_eq!(unit.run_with(&ctx, 4).unwrap(), 12);
+assert_eq!(ctx.plugin_state("scale").get::<u32>("last").as_deref(), Some(&4));
+assert_eq!(unit.without_plugin("scale").run_with(&ctx, 4).unwrap(), 4);
+```
+
+`plugins()` returns registration metadata. `without_plugin(id)` omits matching outer registrations when the error type stays the same. `without_last_plugin()` restores the previous type even when the most recent plugin changed it.
+
+Use `#[plugin(input)]` on a single hook, or `#[plugin]` on a configuration's inherent implementation. A borrowed handler can observe `&T` or modify the current `&mut T` in place. Returning a value replaces the current value.
+
+```rust
+#[cfg(feature = "macros")]
+mod rules {
+    use convee::prelude::*;
+
+    #[plugin(input)]
+    pub fn normalize(s: &mut String) { s.make_ascii_lowercase(); }
+
+    #[derive(Clone)]
+    pub struct Limit(pub usize);
+
+    #[plugin]
+    impl Limit {
+        #[input]
+        fn check(&self, text: &String) -> Result<(), &'static str> {
+            if text.len() <= self.0 { Ok(()) } else { Err("too long") }
+        }
+
+        #[output]
+        fn suffix(&self, s: String) -> String { s + "!" }
+    }
+}
+#[cfg(feature = "macros")]
+{
+    use convee::prelude::*;
+    let shout = step(|s: String| s).with_plugin(rules::normalize).with_plugin(rules::Limit(3));
+    assert_eq!(shout("ABC".into()).unwrap(), "abc!");
+    assert!(shout("ABCD".into()).is_err());
+}
+```
+
+A plugin needs at least one hook. The builder accepts one registration per phase. Use `.as_async()` before attaching asynchronous hooks to synchronous definitions.
+
+```compile_fail
+use convee::prelude::*;
+let _ = step(|n: u8| n).with_plugin(plugin());
+```
+
+```compile_fail
+use convee::prelude::*;
+let delayed = plugin().async_output(|n: u8, _: Context| async move { Ok::<_, ()>(n) });
+let _ = step(|n: u8| n).with_plugin(delayed);
+```

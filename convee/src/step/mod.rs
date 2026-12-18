@@ -1,4 +1,4 @@
-//! Immutable, typed processes. A definition can run directly, in a chain, or as a job.
+#![doc = include_str!("README.md")]
 
 use crate::{
     Context, Domain, Outcome,
