@@ -10,9 +10,31 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - run: rustc --version && cargo --version
       - run: cargo check -p convee --no-default-features
       - run: cargo test --workspace --all-features
+  proofs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: cargo install --locked --version 0.68.0 kani-verifier
+      - run: cargo kani setup
+      - run: kani convee/src/core.rs --output-format terse
+  coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df
+        with:
+          tool: cargo-llvm-cov@0.9.4
+      - run: rustup component add llvm-tools-preview
+      - run: cargo llvm-cov --workspace --all-features --show-missing-lines --fail-uncovered-lines 0
