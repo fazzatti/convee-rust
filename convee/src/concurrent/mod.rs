@@ -102,3 +102,6 @@ impl<G, M> Builder<G, Local, M> {
         self
     }
 }
+
+impl<D:Unit> crate::batch::sealed::Registry<Local> for Step<D>{}
+impl<D:Unit> crate::batch::sealed::Registry<Local> for Task<D>{}

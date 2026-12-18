@@ -4,7 +4,7 @@
 pub use crate::core::Phase;
 use crate::{Cancellation, Runtime, State, context::lock, core};
 use event_listener::Event;
-use futures::future::{self, Either};
+use futures::{FutureExt,future::{self, Either}};
 use std::{
     panic::AssertUnwindSafe,
     sync::{Arc, Mutex},
@@ -108,8 +108,14 @@ impl<R: Resource> Pool<R> {
     }
 
     #[cfg(feature = "parallel")]
-    pub fn current(&self) -> Option<Arc<R>> {
-        lock(&self.life).current.clone()
+    pub fn terminate(&self, signal:impl FnOnce(&R)){
+        // Atomically stop admission and snapshot the live generation.
+        let mut life=lock(&self.life);
+        life.terminal=true;
+        let generation=life.current.clone();
+        drop(life);
+        if let Some(generation)=generation{signal(&generation)}
+        self.dispose()
     }
 
     #[cfg(any(test,feature="parallel",feature="wasm"))]
@@ -196,10 +202,11 @@ impl<R: Resource> Pool<R> {
         result
     }
 
-    fn begin_close(&self, terminal: bool, epoch: Option<u64>) {
+    fn begin_close(&self, terminal: bool, epoch: Option<u64>) ->u64 {
         let mut life = lock(&self.life);
+        let generation=life.status.generation;
         if epoch.is_some_and(|expected| !core::idle_matches(expected,life.epoch,life.status.active)) {
-            return;
+            return generation;
         }
         life.terminal |= terminal;
         if life.status.phase != Phase::Closed {
@@ -211,20 +218,25 @@ impl<R: Resource> Pool<R> {
             signal.cancel()
         }
         let _ = self.retire();
+        generation
     }
 
     #[cfg(any(test,feature="parallel",feature="wasm"))]
     pub fn dispose(&self) {
-        self.begin_close(true, None)
+        self.begin_close(true, None);
     }
 
     #[cfg(any(test,feature="parallel",feature="wasm"))]
     pub async fn close(&self, terminal: bool) -> Result<(), OwnerError> {
-        self.begin_close(terminal, None);
+        let closing=self.begin_close(terminal, None);
         loop {
             let listener = self.changed.listen();
             {
                 let life = lock(&self.life);
+                if life.status.generation!=closing {
+                    // A later generation implies that this close succeeded.
+                    return Ok(());
+                }
                 if life.status.phase != Phase::Closing {
                     return life.failure.clone().map_or(Ok(()), Err);
                 }
@@ -258,17 +270,17 @@ impl<R: Resource> Pool<R> {
             let epoch = life.epoch;
             let weak = Arc::downgrade(self);
             drop(life);
-            let sleep = rt.sleep(timeout);
-            if rt
-                .spawn(Box::pin(async move {
-                    if let Either::Right(_) = future::select(cancel.cancelled(), sleep).await
+            let scheduled=crate::runtime::timer(&rt,timeout).and_then(|sleep|{
+                crate::runtime::spawn(&rt,Box::pin(async move {
+                    let timer=AssertUnwindSafe(sleep).catch_unwind();
+                    if let Either::Right((result,_)) = future::select(cancel.cancelled(),timer).await
                         && let Some(pool) = weak.upgrade(){
-                        pool.begin_close(false, Some(epoch))
+                        pool.begin_close(result.is_err(), Some(epoch));
                     }
                 }))
-                .is_err()
-            {
-                self.begin_close(true, None);
+            });
+            if scheduled.is_err(){
+                self.begin_close(true, Some(epoch));
                 return Err(OwnerError::Configuration);
             }
         }

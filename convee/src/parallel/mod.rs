@@ -90,7 +90,7 @@ impl<D: Unit> Persistent<D> {
         let ticket = self
             .pool
             .enter(Some(rt.clone()))
-            .map_err(|e| BatchError::new("WRK_CLOSED", format!("{e:?}")))?;
+            .map_err(BatchError::worker_admission)?;
         let generation = ticket.resource();
         let calls = generation
             .groups
@@ -117,13 +117,11 @@ impl<D: Unit> Persistent<D> {
     /// Request cancellation on every worker and drain all calls. Native Rust
     /// threads must observe cancellation cooperatively.
     pub async fn terminate(&self) -> Result<(), OwnerError> {
-        let generation = self.pool.current();
-        self.pool.dispose();
-        if let Some(g) = generation {
+        self.pool.terminate(|g|{
             for ctl in g.groups.iter().filter_map(|g| g.control.as_ref()) {
                 ctl.terminate()
             }
-        }
+        });
         self.dispose().await
     }
 }

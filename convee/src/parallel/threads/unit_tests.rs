@@ -90,6 +90,7 @@ async fn thread_state_machine_covers_setup_runtime_and_replacement() {
     let late=make(Config{timeout:Duration::from_millis(10),..setup()},wait.clone());
     assert!(matches!(call(late).await,Err(WorkerError::Timeout)));
     let cancelled=make(setup(),wait);
+    cancelled.ready(rt.clone()).await.unwrap();
     cancelled.0.stop.cancel();
     assert!(matches!(call(cancelled).await,Err(WorkerError::Unavailable)));
     let terminal=group();
@@ -105,4 +106,85 @@ async fn thread_state_machine_covers_setup_runtime_and_replacement() {
     replacement.call((),Context::new(()),rt.clone()).await.unwrap();
     replacement.call((),Context::new(()),rt).await.unwrap();
     replacement.release().unwrap();
+}
+
+#[tokio::test]
+async fn abandoned_warmup_retains_its_original_startup_result(){
+    let (release,rx)=std::sync::mpsc::channel();
+    let gate=Mutex::new(rx);
+    let bad=Threads::<(),(),(),()>::new(group().0.config.clone(),Arc::new(move||{
+        lock(&gate).recv().unwrap();
+        Err("interrupted setup".into())
+    }));
+    let mut ready=bad.ready(Arc::new(TestRuntime));
+    assert!(futures::poll!(&mut ready).is_pending());
+    drop(ready);
+    release.send(()).unwrap();
+    assert_eq!(bad.ready(Arc::new(TestRuntime)).await.unwrap_err().code,"WRK_STARTUP");
+    assert!(!bad.available());
+    bad.release().unwrap();
+}
+
+#[tokio::test]
+async fn dropped_calls_cancel_and_quarantine_remote_work(){
+    use std::sync::atomic::{AtomicUsize,Ordering};
+    let starts=Arc::new(AtomicUsize::new(0));
+    let counter=starts.clone();
+    let ready=Arc::new(tokio::sync::Notify::new());
+    let wake=ready.clone();
+    let g=Threads::<(),(),(),()>::new(group().0.config.clone(),Arc::new(move||{
+        let initial=counter.fetch_add(1,Ordering::SeqCst)==0;
+        let wake=wake.clone();
+        Ok(Box::new(move|_,ctx,_|{
+            if initial{
+                wake.notify_one();
+                while ctx.check_cancelled().is_ok(){std::thread::yield_now()}
+            }
+            Ok(())
+        }))
+    }));
+    let rt=Arc::new(TestRuntime);
+    let ctx=Context::new(());
+    let mut run=Box::pin(g.call((),ctx.clone(),rt.clone()));
+    tokio::select!{
+        _=ready.notified()=>{},
+        _=&mut run=>panic!("job must still be active"),
+    }
+    drop(run);
+    assert!(ctx.check_cancelled().is_err());
+    g.call((),Context::new(()),rt).await.unwrap();
+    assert_eq!(starts.load(Ordering::SeqCst),2);
+    g.release().unwrap();
+}
+
+#[tokio::test]
+async fn runtime_panic_inside_the_step_retires_the_slot(){
+    let g=Threads::<(),(),(),()>::new(group().0.config.clone(),Arc::new(||Ok(Box::new(|_,ctx,_|{
+        Err(crate::ConveeError::fault(crate::Diagnostic::new("RT_PANIC",(),ctx.frame)))
+    }))));
+    let result=g.call((),Context::new(()),Arc::new(TestRuntime)).await;
+    assert!(matches!(result,Err(WorkerError::Crash)));
+    g.release().unwrap();
+}
+
+#[tokio::test]
+async fn panicking_adapters_do_not_leave_half_ready_slots(){
+    use crate::parallel::ThreadFactory;
+    struct Panics;
+    impl ThreadFactory for Panics{
+        fn start(&self,_:Box<dyn FnOnce()+Send>)->std::io::Result<thread::JoinHandle<()>>{panic!("denied")}
+    }
+    impl Runtime for Panics {
+        fn spawn(&self,_:Task)->Result<(),RuntimeError>{Err(RuntimeError::Shutdown)}
+        fn sleep(&self,_:std::time::Duration)->Task{panic!("unavailable")}
+    }
+    let g=Threads::new(Config{threads:Arc::new(Panics),..group().0.config.clone()},group().0.factory.clone());
+    assert_eq!(g.ready(Arc::new(TestRuntime)).await.unwrap_err().code,"WRK_STARTUP");
+    let g=group();
+    assert_eq!(g.ready(Arc::new(Panics)).await.unwrap_err().code,"RT_EXECUTOR");
+    let g=group();
+    g.ready(Arc::new(TestRuntime)).await.unwrap();
+    assert!(matches!(g.call((),Context::new(()),Arc::new(Panics)).await,Err(WorkerError::Runtime)));
+    g.call((),Context::new(()),Arc::new(TestRuntime)).await.unwrap();
+    g.release().unwrap();
 }

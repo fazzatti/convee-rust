@@ -114,3 +114,57 @@ fn reject_zero_capacity_and_zero_idle_delay_before_resource_allocation(){
         assert_eq!(p.status().generation,0);
     }
 }
+
+#[tokio::test]
+async fn a_waiter_observes_only_the_generation_it_closed(){
+    let p=Pool::new(|| Dummy(false),1,Some(Policy::default().reopen_on_use(true)));
+    let first=p.enter(None).unwrap();
+    let mut old=Box::pin(p.close(false));
+    assert!(futures::poll!(&mut old).is_pending());
+    first.finish().unwrap();
+    let second=p.enter(None).unwrap();
+    let mut current=Box::pin(p.close(false));
+    assert!(futures::poll!(&mut current).is_pending());
+    assert_eq!(old.now_or_never(),Some(Ok(())));
+    second.finish().unwrap();
+    current.await.unwrap();
+}
+
+#[tokio::test]
+async fn a_failed_timer_cannot_close_a_later_call(){
+    struct Reentrant{
+        pool:Arc<Pool<Dummy>>,
+        active:Mutex<Option<Lease<Dummy>>>,
+    }
+    impl Runtime for Reentrant{
+        fn spawn(&self,_:Task)->Result<(),RuntimeError>{
+            *lock(&self.active)=Some(self.pool.enter(Some(Arc::new(Refuse))).unwrap());
+            Err(RuntimeError::Shutdown)
+        }
+        fn sleep(&self,_:Duration)->Task{Box::pin(future::pending())}
+    }
+    let p=Pool::new(||Dummy(false),1,Some(Policy::default().idle_timeout(Duration::from_secs(1))));
+    let rt=Arc::new(Reentrant{pool:p.clone(),active:Mutex::new(None)});
+    assert_eq!(p.enter(Some(rt.clone())).unwrap().finish(),Err(OwnerError::Configuration));
+    assert_eq!(p.status().active,1);
+    assert_eq!(p.status().phase,Phase::Open);
+    p.dispose();
+    lock(&rt.active).take().unwrap().finish().unwrap();
+    assert_eq!(p.status().phase,Phase::Closed);
+}
+
+#[tokio::test]
+async fn panicking_idle_timer_permanently_retires_the_owner(){
+    struct Timer;
+    impl Runtime for Timer{
+        fn spawn(&self,task:Task)->Result<(),RuntimeError>{
+            tokio::spawn(task);
+            Ok(())
+        }
+        fn sleep(&self,_:Duration)->Task{Box::pin(async{panic!("missing reactor")})}
+    }
+    let p=Pool::new(||Dummy(false),1,Some(Policy::default().reopen_on_use(true).idle_timeout(Duration::from_secs(1))));
+    p.enter(Some(Arc::new(Timer))).unwrap().finish().unwrap();
+    tokio::task::yield_now().await;
+    assert_eq!(p.status().phase,Phase::Closed);
+}

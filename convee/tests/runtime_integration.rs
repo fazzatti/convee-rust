@@ -175,3 +175,19 @@ async fn a_supervised_child_preserves_outer_pipeline_finally_when_waiter_is_drop
     drop(task);
     tokio::time::timeout(Duration::from_secs(5),done.notified()).await.unwrap();
 }
+
+#[test]
+fn broken_adapter_returns_a_structured_executor_failure(){
+    struct Panics;
+    impl Runtime for Panics {
+        fn spawn(&self,_:Task)->Result<(),RuntimeError>{panic!("not initialized")}
+        fn sleep(&self,_:Duration)->Task{panic!("not initialized")}
+    }
+    let ctx=Context::new(()).with_runtime(Panics);
+    let err=step(|n:u8|n).start(&ctx,42).now_or_never().unwrap().unwrap_err();
+    assert_eq!(err.code(),"RT_EXECUTOR");
+    let batch=concurrent(step(|n:u8|n)).supervision(false).timeout(Duration::from_secs(1))
+        .split(|g,i:u8|g.job(i)).join(|x|x);
+    let failure=batch.run_with(&ctx,1).now_or_never().unwrap().unwrap_err();
+    assert_eq!(failure.domain().unwrap().code,"RT_EXECUTOR");
+}

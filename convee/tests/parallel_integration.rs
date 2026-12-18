@@ -487,3 +487,13 @@ async fn worker_limits_are_checked_before_creation_and_task_panics_retire_the_wo
     assert_eq!(task.unwrap_err().error.domain().unwrap().code(),"WRK_TASK");
     assert_eq!(ok.unwrap(),3);
 }
+
+#[tokio::test]
+async fn zero_idle_timeout_is_configuration_failure_on_warmup_and_call(){
+    let owner=parallel(worker(step(|x:u8|x))).split(|g,x:u8|g.job(x)).join(|v|v)
+        .persistent(Policy::default().idle_timeout(Duration::ZERO));
+    assert_eq!(owner.ready().await.unwrap_err().code,"WRK_CONFIG");
+    assert_eq!(owner.step()(1).await.unwrap_err().domain().unwrap().code,"WRK_CONFIG");
+    assert_eq!(owner.status().generation,0);
+    owner.close().await.unwrap();
+}

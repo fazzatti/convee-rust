@@ -22,7 +22,7 @@ struct Waiting {
 pub(super) struct Limits {
     pub global: usize,
     pub pending: usize,
-    pub groups: Vec<GroupSpec>,
+    pub groups: Arc<[GroupSpec]>,
     pub engine: Engine,
 }
 

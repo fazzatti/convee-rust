@@ -110,8 +110,12 @@ impl Split {
     }
 }
 
+// Only the built-in registry and its tuple combinations can construct handles.
+// This keeps the handle layout and native generation factory trusted.
+pub(crate) mod sealed { pub trait Registry<K> {} }
+
 #[doc(hidden)]
-pub trait Groups<K>: Data {
+pub trait Groups<K>: Data + sealed::Registry<K> {
     type Handles: Send + 'static;
     fn register(&self, reg: &mut Registry);
     fn handles(&self, scope: &mut Split) -> Self::Handles;
@@ -119,6 +123,7 @@ pub trait Groups<K>: Data {
 
 macro_rules! groups{
     ($(($ty:ident,$name:ident,$index:tt)),+)=>{
+        impl<K,$($ty:Groups<K>),+> sealed::Registry<K> for ($($ty,)+){}
         impl<K,$($ty:Groups<K>),+> Groups<K> for ($($ty,)+){
             type Handles=($($ty::Handles,)+);
             fn register(&self,reg:&mut Registry){
@@ -297,17 +302,21 @@ impl Resource for Generation {
     }
 }
 impl Generation {
-    fn create<K, G: Groups<K>>(groups: &G, c: &Config) -> Self {
-        let mut registry = Registry { groups: vec![] };
+    fn register<K,G:Groups<K>>(groups:&G)->Arc<[GroupSpec]>{
+        let mut registry=Registry{groups:vec![]};
         groups.register(&mut registry);
+        registry.groups.into()
+    }
+
+    fn new(groups:Arc<[GroupSpec]>,c:&Config)->Self {
         let limits = Limits {
             global: c.global,
             pending: c.pending,
             engine: c.engine,
-            groups: registry.groups.clone(),
+            groups: groups.clone(),
         };
         Self {
-            groups: registry.groups.into(),
+            groups,
             scheduler: Arc::new(Scheduler::new(limits)),
         }
     }
@@ -350,9 +359,13 @@ impl<G: Groups<K>, K: 'static, M: Resolution<B>, I: Data, B: Shape> Partition<G,
         let c = &self.builder.config;
         let policy = (c.capacity == CapacityScope::Shared).then(crate::ownership::Policy::default);
         let config = c.clone();
+        // Freeze local definitions here. User-defined Clone and id methods
+        // never execute under the pool's lifecycle mutex. Native worker
+        // groups allocate fresh slots in each generation.
         let groups = self.builder.groups.clone();
+        let local = (c.engine == Engine::Concurrent).then(||Generation::register(&groups));
         let pool = Pool::new(
-            move || Generation::create(&groups, &config),
+            move || Generation::new(local.clone().unwrap_or_else(||Generation::register(&groups)), &config),
             usize::MAX,
             policy,
         );
@@ -412,7 +425,7 @@ where
             self.pool.clone(),
             move |input, ctx, permit| async move {
                 let generation =
-                    permit.map_err(|e| BatchError::new("WRK_CLOSED", format!("{e:?}")))?;
+                    permit.map_err(BatchError::worker_admission)?;
                 def.invoke(input, ctx, generation).await
             },
         );
@@ -454,8 +467,8 @@ impl<G: Groups<K>, K: 'static, M: Resolution<B>, I: Data, B: Shape, O: Data>
         }
         let timer = if let Some(duration) = timeout {
             ctx.runtime()
-                .map_err(|_| BatchError::new("RT_EXECUTOR", "a deadline requires an adapter"))?
-                .sleep(duration)
+                .and_then(|rt|crate::runtime::timer(&rt,duration))
+                .map_err(|_| BatchError::new("RT_EXECUTOR", "a deadline requires a timer adapter"))?
         } else {
             future::pending().boxed()
         };
@@ -543,7 +556,7 @@ where
         let config = builder.config.clone();
         let groups = builder.groups.clone();
         self.pool = Pool::new(
-            move || Generation::create(&groups, &config),
+            move || Generation::new(Generation::register(&groups), &config),
             usize::MAX,
             Some(policy),
         );

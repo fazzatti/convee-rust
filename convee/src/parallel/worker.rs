@@ -318,3 +318,6 @@ impl<I: Data, O: Data, E: Domain, X: Data + Default, D: Unit<Input = I, Output =
         scope.handle()
     }
 }
+
+impl<I:Data,O:Data,E:Domain,X:Data+Default,D:Unit>
+    crate::batch::sealed::Registry<Native> for Worker<I,O,E,X,D>{}

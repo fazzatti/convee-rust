@@ -11,6 +11,7 @@ use futures::{
     future::{self, BoxFuture},
 };
 use std::{
+    panic::{catch_unwind,AssertUnwindSafe},
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -159,6 +160,16 @@ pub(crate) fn current() -> Option<Arc<dyn Runtime>> {
     None
 }
 
+pub(crate) fn spawn(rt:&Arc<dyn Runtime>,task:Task)->Result<(),RuntimeError>{
+    catch_unwind(AssertUnwindSafe(||rt.spawn(task)))
+        .unwrap_or_else(|_|Err(RuntimeError::Rejected("spawn panicked".into())))
+}
+
+pub(crate) fn timer(rt:&Arc<dyn Runtime>,duration:Duration)->Result<Task,RuntimeError>{
+    catch_unwind(AssertUnwindSafe(||rt.sleep(duration)))
+        .map_err(|_|RuntimeError::Rejected("timer construction panicked".into()))
+}
+
 struct CancelOnDrop(Option<Cancellation>);
 impl Drop for CancelOnDrop {
     fn drop(&mut self) {
@@ -209,7 +220,7 @@ pub(crate) fn start<S:State,T:Send+'static,E:Domain>(
     let signal=ctx.cancel.clone();
     let mut guard=CancelOnDrop(Some(signal.clone()));
     let (tx,rx)=oneshot::channel();
-    let spawned=ctx.runtime().and_then(|rt|rt.spawn(async move{
+    let spawned=ctx.runtime().and_then(|rt|spawn(&rt,async move{
         let value=operation(ctx).await;
         let _=tx.send(value);
     }.boxed()));
