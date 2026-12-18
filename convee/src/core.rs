@@ -1,4 +1,5 @@
 //! Pure decisions shared by executors and proof harnesses.
+use std::future::Future;
 
 /// Finite owner state machine. A dormant generation reopens on its next admission.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -54,7 +54,7 @@ jobs:
         with:
           cache-on-failure: true
       - run: cargo check -p convee --no-default-features
-      - run: cargo clippy --workspace --all-targets --all-features
+      - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
       - run: cargo test --workspace --all-features
   proofs:
     runs-on: ubuntu-latest
@@ -65,7 +65,7 @@ jobs:
           persist-credentials: false
       - run: cargo install --locked --version 0.68.0 kani-verifier
       - run: cargo kani setup
-      - run: kani convee/src/core.rs --edition 2024 --output-format terse
+      - run: kani convee/src/core.rs --output-format terse
   coverage:
     runs-on: ubuntu-latest
     timeout-minutes: 30
