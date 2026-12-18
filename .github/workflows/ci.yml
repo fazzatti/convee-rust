@@ -31,12 +31,14 @@ jobs:
           workspaces: |
             .
             examples/document
+            examples/document/reference/examples/rust-abi
           key: interop
           cache-on-failure: true
       - run: cargo test --manifest-path examples/document/Cargo.toml
       - working-directory: examples/document
         run: |
           npm ci --ignore-scripts
+          npm audit --json | node -e "let data = ''; process.stdin.on('data', c => data += c).on('end', () => { for (const [name, v] of Object.entries(JSON.parse(data).vulnerabilities)) console.log(name, v.severity, v.range, v.fixAvailable, v.via.map(x => x.title ?? x)); })" || true
           npm run build
           test -s generated/document.component.wasm
           node build-abi.mjs
@@ -58,6 +60,29 @@ jobs:
       - run: cargo check -p convee --no-default-features
       - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
       - run: cargo test --workspace --all-features
+  branch-coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      RUSTUP_TOOLCHAIN: nightly-2026-08-21
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install nightly-2026-08-21 --profile minimal --component llvm-tools-preview
+      - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df
+        with:
+          tool: cargo-llvm-cov@0.9.4
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          workspaces: ". -> target/llvm-cov-target"
+          key: branches
+          cache-on-failure: true
+      - run: cargo llvm-cov --workspace --all-features --branch --no-report
+      - run: |
+          cargo llvm-cov report --branch
+          cargo llvm-cov report --branch --json --output-path /tmp/branch-report.json
+          python3 verification/branches.py /tmp/branch-report.json
   proofs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
