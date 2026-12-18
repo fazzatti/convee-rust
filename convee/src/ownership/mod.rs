@@ -198,7 +198,7 @@ impl<R: Resource> Pool<R> {
 
     fn begin_close(&self, terminal: bool, epoch: Option<u64>) {
         let mut life = lock(&self.life);
-        if epoch.is_some_and(|expected| life.epoch != expected || life.status.active != 0) {
+        if epoch.is_some_and(|expected| !core::idle_matches(expected,life.epoch,life.status.active)) {
             return;
         }
         life.terminal |= terminal;
@@ -244,7 +244,7 @@ impl<R: Resource> Pool<R> {
             Ok(())
         };
         let mut life = lock(&self.life);
-        life.status.active -= 1;
+        life.status.active=core::release(life.status.active);
         if life.status.active > 0 {
             return fresh;
         }

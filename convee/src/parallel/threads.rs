@@ -176,11 +176,11 @@ impl<I: Data, O: Data, E: Domain, X: Data + Default> Inner<I, O, E, X> {
                     return Ok(());
                 }
                 if slot.initialized {
-                    if !core::may_restart(budget.used, self.config.restarts, true, false) {
+                    let Some(next)=core::restart(budget.used,self.config.restarts,budget.failed.is_some())else{
                         budget.unavailable = true;
                         return Err(WorkerError::Unavailable);
-                    }
-                    budget.used += 1;
+                    };
+                    budget.used=next;
                 }
             }
             let result = self.start(slot, rt.clone()).await;

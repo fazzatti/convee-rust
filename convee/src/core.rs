@@ -69,75 +69,91 @@ pub(crate) fn ambiguous(parent: bool, previous: bool, same: bool) -> bool {
     parent || (previous && !same)
 }
 
-#[cfg(kani)]
-mod proofs {
-    use super::*;
 
-    #[kani::proof]
-    fn ownership_and_recovery_safety() {
-        let (reopen, terminal, failed, active, taken, used, limit, initialized) = kani::any();
-        let phase = after_close(terminal, reopen, failed);
-        assert_eq!(accepts(phase, terminal), reopen && !terminal && !failed);
-        assert!(!accepts(Phase::Closing, terminal));
-        assert_eq!(accepts(Phase::Open, terminal), !terminal);
-        assert!(!may_retire(Phase::Open, active, taken));
-        assert_eq!(
-            may_retire(Phase::Closing, active, taken),
-            active == 0 && !taken
-        );
-        if may_restart(used, limit, initialized, failed) {
-            assert!(used + 1 <= limit);
-            assert!(initialized && !failed);
-        } else {
-            assert!(!initialized || failed || limit <= used);
-        }
-    }
+/// Execute input transformations, then the wrapped body with its recovery
+/// lane, then output transformations. A failure short-circuits only this
+/// sequence. Finalization is outside it on the driver's unconditional path.
+pub(crate) async fn run_gates<I,O,E,Input,Body,Output>(
+    input:Input,body:impl FnOnce(I)->Body,output:impl FnOnce(O)->Output,
+)->Result<O,E>
+where Input:Future<Output=Result<I,E>>,Body:Future<Output=Result<O,E>>,Output:Future<Output=Result<O,E>>{
+    let effective=input.await?;
+    let result=body(effective).await?;
+    output(result).await
+}
 
-    #[kani::proof]
-    fn direct_child_routing() {
-        let (p, seen, same) = kani::any();
-        assert_eq!(!ambiguous(p, seen, same), !p && (!seen || same));
-    }
+/// A pipeline edge. Pass the value directly and stop at the first failure.
+pub(crate) async fn advance<I,O,E,Before,After>(
+    previous:Before,next:impl FnOnce(I)->After,
+)->Result<O,E>
+where Before:Future<Output=Result<I,E>>,After:Future<Output=Result<O,E>>{
+    next(previous.await?).await
+}
 
-    #[kani::proof]
-    fn history_respects_policy() {
-        let tag: u8 = kani::any();
-        let (input, output) = retain(tag);
-        assert!(!input || output);
-        assert_eq!(input, tag == 2);
-        assert_eq!(output, (1..=2).contains(&tag));
-    }
-
-    #[kani::proof]
-    fn recovery_and_completion() {
-        let failed = kani::any();
-        let hook = kani::any();
-        let cleanup = kani::any();
-        let replay = recoverable(failed, hook);
-        assert_eq!(replay, failed && !hook);
-        assert_eq!(cleanup_overrides(cleanup), cleanup > 0);
-    }
-
-    #[kani::proof]
-    fn dispatch_preserves_both_limits() {
-        let (a, g, l, q) = kani::any();
-        if eligible(a, g, l, q) {
-            assert!(a + 1 <= g);
-            assert!(l + 1 <= q);
-        } else {
-            assert!(a >= g || l >= q);
-        }
-    }
-
-    #[kani::proof]
-    fn admission_matches_unbounded_sum() {
-        let (used, count, bound): (usize, usize, usize) = kani::any();
-        assert_eq!(
-            fits(used, count, bound),
-            (used as u128 + count as u128) <= bound as u128
-        );
+/// Visit every finalizer once. Its outcome may add a failure and can never
+/// terminate the walk or skip a later registration.
+pub(crate) async fn finalize<T,E,F>(
+    hooks:impl IntoIterator<Item=T>,
+    mut call:impl FnMut(T)->F,
+    mut failure:impl FnMut(E),
+) where F:Future<Output=Result<(),E>>{
+    for hook in hooks{
+        if let Err(e)=call(hook).await{failure(e)}
     }
 }
+
+/// No execution can count as a success when any cleanup operation failed.
+pub(crate) fn completed<O,E,F>(
+    result:Result<O,E>,failures:Vec<F>,attach:impl FnOnce(Option<E>,Vec<F>)->E,
+)->Result<O,E>{
+    if cleanup_overrides(failures.len()){Err(attach(result.err(),failures))}else{result}
+}
+
+pub(crate) fn keep(accepted:bool,removed:bool)->bool{
+    accepted && !removed
+}
+
+/// Select the earliest eligible occurrence, including when earlier groups
+/// are saturated. Queue mutation and notification are separate operations.
+pub(crate) fn select<T>(items:impl IntoIterator<Item=T>,eligible:impl FnMut(T)->bool)->Option<usize>{
+    items.into_iter().position(eligible)
+}
+
+#[derive(PartialEq,Eq,Debug)]
+pub(crate) enum Admission{Stale,Full,Accepted}
+pub(crate) fn occurrence(owner:u64,split:u64,position:usize,limit:usize)->Admission{
+    if owner!=split{Admission::Stale}
+    else if fits(position,1,limit){Admission::Accepted}
+    else{Admission::Full}
+}
+
+/// A leaving call or ticket always corresponds to one successful admission.
+pub(crate) fn release(count:usize)->usize{
+    count.checked_sub(1).expect("unbalanced admission")
+}
+
+pub(crate) fn idle_matches(expected:u64,current:u64,active:usize)->bool{
+    expected==current&&active==0
+}
+
+#[cfg(any(kani,feature="parallel",feature="wasm"))]
+pub(crate) fn restart(used:usize,limit:usize,cleanup_failed:bool)->Option<usize>{
+    may_restart(used,limit,true,cleanup_failed).then(||used+1)
+}
+
+#[cfg(any(kani,feature="wasm"))]
+pub(crate) fn retire_guest(failed:bool,declared:bool)->bool{
+    failed&&!declared
+}
+
+/// Size of a bounded report and the count of records it omitted.
+pub(crate) fn diagnostic_width(total:usize)->(usize,usize){
+    (total.min(100),total.saturating_sub(100))
+}
+
+#[cfg(kani)]
+#[path="proofs/mod.rs"]
+mod proofs;
 
 #[cfg(test)]
 mod unit_tests {

@@ -100,14 +100,12 @@ where
     ) -> BoxFuture<'static, Outcome<B::Output, Self::Error>> {
         let first = self.0.sequence(ctx.clone(), input);
         let next = self.1.clone();
-        async move {
-            let value = first.await.map_err(|e| e.map(Either::Left))?;
-            next.plan()
-                .execute(ctx, value)
-                .await
-                .map_err(|e| e.map(Either::Right))
-        }
-        .boxed()
+        crate::core::advance(
+            async move {first.await.map_err(|e|e.map(Either::Left))},
+            move |value|async move{
+                next.plan().execute(ctx,value).await.map_err(|e|e.map(Either::Right))
+            }
+        ).boxed()
     }
 }
 

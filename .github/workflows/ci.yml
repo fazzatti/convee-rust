@@ -65,7 +65,7 @@ jobs:
           persist-credentials: false
       - run: cargo install --locked --version 0.68.0 kani-verifier
       - run: cargo kani setup
-      - run: kani convee/src/core.rs --output-format terse
+      - run: kani convee/src/core.rs --edition 2024 --output-format terse
   coverage:
     runs-on: ubuntu-latest
     timeout-minutes: 30

@@ -96,15 +96,17 @@ impl<E:fmt::Debug> ConveeError<E>{
     /// Formatting uses the domain error's Debug implementation. Only use
     /// trusted formatters and apply your own logging and redaction policy.
     pub fn report(&self)->Report{
+        let (trace,extra_trace)=crate::core::diagnostic_width(self.trace.len());
+        let (cleanup,extra_cleanup)=crate::core::diagnostic_width(self.cleanup.len());
         Report{
             code:self.code(),
             primary:self.cause.as_ref().map(|cause|match cause{
                 Cause::Runtime(d)=>bounded(format_args!("{} {}",d.code,d.message)),
                 Cause::Domain(e)=>bounded(format_args!("{e:?}")),
             }),
-            trace:self.trace.iter().take(100).map(ReportFrame::from).collect(),
-            cleanup:self.cleanup.iter().take(100).map(ReportFailure::from).collect(),
-            omitted:self.trace.len().saturating_sub(100)+self.cleanup.len().saturating_sub(100),
+            trace:self.trace.iter().take(trace).map(ReportFrame::from).collect(),
+            cleanup:self.cleanup.iter().take(cleanup).map(ReportFailure::from).collect(),
+            omitted:extra_trace+extra_cleanup,
         }
     }
 }

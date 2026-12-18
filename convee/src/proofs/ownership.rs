@@ -1,0 +1,42 @@
+use super::*;
+
+#[kani::proof]
+fn last_lease_only_and_no_reopen_on_failed_release(){
+    let (active,terminal,reopen,failed) = kani::any();
+    kani::assume(active>0);
+    let next=release(active);
+    assert_eq!(may_retire(Phase::Closing,next,false),active==1);
+    assert!(!may_retire(Phase::Closing,next,true));
+    let phase=after_close(terminal,reopen,failed);
+    assert_eq!(phase==Phase::Dormant,!terminal&&reopen&&!failed);
+    assert!(!accepts(phase,true));
+}
+
+#[kani::proof]
+fn late_idle_events_cannot_retire_renewed_work(){
+    let (timer,current,active)=kani::any();
+    if idle_matches(timer,current,active){
+        assert_eq!(active,0);
+        assert_eq!(timer,current);
+    }else{
+        assert!(timer!=current||active!=0);
+    }
+    assert!(!idle_matches(current,current.wrapping_add(1),0));
+}
+
+#[kani::proof]
+fn repeated_faults_deplete_the_generation_budget(){
+    let (used,limit,failed)=kani::any();
+    if let Some(charged)=restart(used,limit,failed){
+        assert!(!failed&&charged==used+1&&charged<=limit);
+        assert_eq!(limit-charged,(limit-used)-1);
+        assert_eq!(restart(charged,limit,false).is_none(),charged==limit);
+    }else{assert!(used>=limit||failed)}
+}
+
+#[kani::proof]
+fn declared_guest_failures_are_the_only_reusable_failures(){
+    let (failed,declared)=kani::any();
+    if failed{assert_eq!(retire_guest(failed,declared),!declared)}
+    else{assert!(!retire_guest(failed,declared))}
+}

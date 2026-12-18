@@ -45,7 +45,7 @@ impl<D:Unit> Unit for Filtered<D>{
     fn supervises(&self)->bool{self.0.supervises()}
     fn registrations(&self,out:&mut Vec<PluginInfo>){
         self.0.registrations(out);
-        out.retain(|p|p.id!=self.1);
+        out.retain(|p|crate::core::keep(true,p.id==self.1));
     }
 }
 
@@ -71,7 +71,7 @@ impl<D:Select<S>,S:State> Select<S> for AsAsync<D>{
 }
 impl<D:Select<S>,S:State> Select<S> for Filtered<D>{
     fn select(&self,include:&dyn Fn(&str)->bool)->Plan<Self::Input,Self::Output,Self::BodyError,S,Self::Gates>{
-        self.0.select(&|id|include(id)&&id!=self.1.as_ref())
+        self.0.select(&|id|crate::core::keep(include(id),id==self.1.as_ref()))
     }
 }
 impl<D:Select<S>,S:State> Process<S> for Filtered<D>{

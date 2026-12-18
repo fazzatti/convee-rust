@@ -217,7 +217,7 @@ pub(crate) fn start<S:State,T:Send+'static,E:Domain>(
         let failure=|e|ConveeError::fault(Diagnostic::new("RT_EXECUTOR",e,frame.clone()));
         spawned.map_err(failure)?;
         let result=rx.await.map_err(|_|failure(RuntimeError::Shutdown))?;
-        guard.0=None;
+        guard.0.take();
         result
     }.boxed();
     Running{signal,result}

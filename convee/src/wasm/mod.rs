@@ -184,11 +184,11 @@ impl<B:Bindings> Generation<B>{
         }
         if state.current.is_none(){
             if state.started{
-                if !crate::core::may_restart(state.used,self.limit,true,state.cleanup.is_some()){
+                let Some(next)=crate::core::restart(state.used,self.limit,state.cleanup.is_some())else{
                     state.unavailable=true;
                     return Err(Fault::new("WASM_UNAVAILABLE","restart budget exhausted").into())
-                }
-                state.used+=1;
+                };
+                state.used=next;
             }
             match boundary(||self.code.binding.instantiate(&code)){
                 Ok(guest)=>{state.current=Some(guest);state.started=true;}
@@ -200,7 +200,7 @@ impl<B:Bindings> Generation<B>{
         }
         let guest=state.current.as_mut().expect("initialized session");
         let result=boundary(||Ok(run(guest))).unwrap_or_else(|e|Err(e.into()));
-        if matches!(result,Err(WasmError::Fault(_))){
+        if crate::core::retire_guest(result.is_err(),matches!(result,Err(WasmError::Application(_)))){
             state.retire()?;
         }
         result

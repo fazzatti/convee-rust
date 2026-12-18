@@ -37,7 +37,7 @@ impl Queue {
     fn dispatch(&mut self, limits: &Limits) -> Vec<oneshot::Sender<()>> {
         let mut ready = vec![];
         while self.running.len() < limits.global {
-            let Some(pos) = self.waiting.iter().position(|w| {
+            let Some(pos) = crate::core::select(&self.waiting,|w| {
                 crate::core::eligible(
                     self.running.len(),
                     limits.global,
@@ -88,7 +88,7 @@ impl Drop for Ticket {
     fn drop(&mut self) {
         let mut queue = lock(&self.scheduler.queue);
         if let Some(group) = queue.running.remove(&self.id) {
-            queue.counts[group] -= 1;
+            queue.counts[group]=crate::core::release(queue.counts[group]);
         } else {
             queue.waiting.retain(|w| w.id != self.id);
         }

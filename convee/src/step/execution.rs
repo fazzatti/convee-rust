@@ -273,9 +273,12 @@ impl<I:Data,O:Data,E:Domain,S:State,G:Gates> Plan<I,O,E,S,G>{
             let _scope=ctx.scope();
             let lifecycle = async {
                 if let Some(enter)=self.enter{enter(&ctx)}
-                let input = transform::<_,_,E,_>(&ctx,Phase::Input,input,self.inputs).await?;
-                let output=(self.body)(input,ctx.clone()).await.map_err(|e|e.map(|v|G::combine(Ok(v))))?;
-                transform::<_,_,E,_>(&ctx,Phase::Output,output,self.outputs).await
+                let view=&ctx;
+                crate::core::run_gates(
+                    transform::<_,_,E,_>(view,Phase::Input,input,self.inputs),
+                    |input|async move{(self.body)(input,view.clone()).await.map_err(|e|e.map(|v|G::combine(Ok(v))))},
+                    |output|transform::<_,_,E,_>(view,Phase::Output,output,self.outputs)
+                ).await
             };
             let mut result = guarded(&ctx, lifecycle)
                 .await
@@ -290,31 +293,31 @@ impl<I:Data,O:Data,E:Domain,S:State,G:Gates> Plan<I,O,E,S,G>{
                 ctx.record_error(crate::error::bounded(format_args!("{}",e)));
             }
             let mut failures = vec![];
-            for (id,hook) in self.finally {
-                let frame = ctx.hook(&id, Phase::Finally);
-        let _guard=frame.scope();
-                let task = async { hook((), frame.clone()).await };
-                if let Err(error) = guarded(&frame, task).await.and_then(|r| r) {
-                    failures.push(error);
-                }
+            let view=&ctx;
+            crate::core::finalize(self.finally, |(id,hook)|async move{
+                let frame=view.hook(&id,Phase::Finally);
+                let _guard=frame.scope();
+                let task=async{hook((),frame.clone()).await};
+                let result=guarded(&frame,task).await.and_then(|r|r);
                 frame.finish();
-            }
+                result
+            },|error|failures.push(error)).await;
             if let Some(release)=self.release{
                 let mut end=ctx.clone();
                 end.frame.phase=Phase::Finally;
                 let task=async{release((),end.clone()).await};
                 if let Err(error)=guarded(&end,task).await.and_then(|r|r){failures.push(error)}
             }
-            if crate::core::cleanup_overrides(failures.len()) {
-                let mut error = result.err().unwrap_or_else(|| ConveeError {
+            let result=crate::core::completed(result,failures,|earlier,failures|{
+                let mut error = earlier.unwrap_or_else(|| ConveeError {
                     cause: None,
                     trace: vec![ctx.frame.clone()],
                     cleanup: vec![],
                 });
                 error.cleanup.extend(failures);
                 ctx.record_error(crate::error::bounded(format_args!("{}",error)));
-                result = Err(error);
-            }
+                error
+            });
             ctx.finish();
             result
         }
