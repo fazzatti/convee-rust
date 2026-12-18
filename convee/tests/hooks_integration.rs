@@ -1,0 +1,91 @@
+use convee::prelude::*;
+use std::convert::Infallible;
+use std::sync::{Arc, atomic::{AtomicUsize,Ordering}};
+
+#[test]
+fn plugin_inspection_and_snapshots() {
+    let base = step(|x:i32|x).named("identity");
+    let audit=plugin().named("inspect")
+        .on_input(|x:i32|x+1)
+        .on_output(|x:i32|x*2)
+        .on_finally(||{});
+    assert_eq!(audit.id(),"inspect");
+    assert!(audit.info().supports(Phase::Output));
+    assert!(!audit.has_error());
+    let derived=base.with_plugin(audit.clone()).with_plugin(audit);
+    assert!(base.plugins().is_empty());
+    assert_eq!(derived.plugins().len(),2);
+    for policy in [Capture::None,Capture::Outputs,Capture::All] {
+        let ctx=Context::with_capture((),policy);
+        assert_eq!(ctx.run_id(),ctx.root_run_id());
+        assert_eq!(derived.run_with(&ctx,2).unwrap(),16);
+        let snapshot=ctx.previous().unwrap();
+        assert_eq!(snapshot.output::<i32>().is_some(), policy!=Capture::None);
+        assert_eq!(snapshot.input::<i32>().is_some(), policy==Capture::All);
+        assert_eq!(ctx.all().len(),1);
+        assert_eq!(ctx.plugins().len(),1);
+        assert_eq!(ctx.plugins()[0].frame.phase,Phase::Finally);
+    }
+}
+
+#[test]
+fn output_failure_skips_recovery_and_keeps_its_source() {
+    let bad=plugin().try_output(|_:i32|Err::<i32,_>("rejected")).recover(|_:Infallible|42);
+    let unit=step(|x:i32|x).with_plugin(bad);
+    let e=pipe(unit).run(42).unwrap_err();
+    assert_eq!(e.code(),"PLG_HOOK");
+    assert!(e.domain().is_none());
+    assert_eq!(e.trace.len(),2);
+    let Some(Cause::Runtime(d))=e.cause else{panic!("expected runtime failure")};
+    assert_eq!(d.cause::<&str>(),Some(&"rejected"));
+}
+
+#[test]
+fn panicked_recovery_cannot_be_recovered_by_another_hook_of_same_unit() {
+    let unit=try_step(|v:u32|Err::<u32,_>(v))
+        .with_plugin(plugin().on_error(|_:u32|->Result<u32,u32>{panic!("abort this lane")}))
+        .with_plugin(plugin().recover(|_:u32|5));
+    let e=unit(8).unwrap_err();
+    assert_eq!(e.code(),"RT_PANIC");
+    assert_eq!(e.trace.first().unwrap().phase,Phase::Error);
+    let bad=try_step(|_:u32|->Result<u32,u32>{std::panic::panic_any(0u8)})
+        .with_plugin(plugin().recover(|_:u32|3));
+    assert_eq!(bad(0).unwrap_err().code(),"RT_PANIC");
+}
+
+#[test]
+fn failed_finalizers_remain_visible_to_parent() {
+    let cleanup=plugin().try_finally(|_:Context|Err("released"));
+    let leaf=step(|x:u8|x).with_plugin(cleanup.clone());
+    let parent=pipe(leaf).with_plugin(plugin().recover(|_:Infallible|9));
+    assert_eq!(parent(3).unwrap_err().code(),"RT_000");
+    let recovered=parent.with_plugin(plugin().on_failure(|e:ConveeError<Infallible>,input:&u8|{
+        assert_eq!(e.cleanup.len(),1);
+        Ok::<_,ConveeError<()>>(*input)
+    }));
+    assert_eq!(recovered(3).unwrap(),3);
+    let child=try_step(|x:u8|Err::<u8,_>(x)).with_plugin(cleanup);
+    let flow=pipe(child).with_plugin(plugin().recover(|_:u8|5));
+    assert_eq!(flow(1).unwrap_err().code(),"RT_000");
+}
+
+#[tokio::test]
+async fn asynchronous_cleanup_and_recovery_use_current_run() {
+    let calls=Arc::new(AtomicUsize::new(0));
+    let count=calls.clone();
+    let ctx=Context::new(());
+    let token=ctx.cancellation().clone();
+    assert!(ctx.check_cancelled().is_ok());
+    let waiter=async {token.cancelled().await};
+    let cancel=async {tokio::task::yield_now().await;ctx.cancellation().cancel()};
+    tokio::join!(waiter,cancel);
+    token.cancelled().await;
+    assert!(ctx.check_cancelled().is_err());
+    let fail=async_step(|x:u8|async move{Err::<u8,u8>(x)})
+        .with_plugin(plugin().async_error(|e:ConveeError<u8>,i:Arc<u8>|async move{
+            assert_eq!(e.domain(),Some(&*i));
+            Ok::<_,ConveeError<u16>>(11)
+        }).on_finally(move||{count.fetch_add(1,Ordering::SeqCst);}));
+    assert_eq!(fail(9).await.unwrap(),11);
+    assert_eq!(calls.load(Ordering::SeqCst),1);
+}

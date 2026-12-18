@@ -111,7 +111,7 @@ fn expand_step(attr:Tokens,mut item:ItemFn)->syn::Result<Tokens>{
         impl #impl_g ::convee::Process<#state> for #ident #pred {
             #[allow(unused_parens)]
             fn plan(&self)->::convee::Plan<Self::Input, Self::Output, Self::Error,#state> {
-                ::convee::Plan::domain(#id, |(#(#vars),*), __ctx| async move { #invoke })
+                ::convee::Plan::domain(#id, |(#(#vars),*):Self::Input, __ctx| async move { #invoke })
             }
         }
         #[doc(hidden)]
