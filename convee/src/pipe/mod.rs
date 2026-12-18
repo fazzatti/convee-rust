@@ -114,7 +114,6 @@ where
 pub struct DuplicateId(pub Arc<str>);
 
 mod selection;
-#[doc(hidden)]
 pub use selection::*;
 
 impl<C: Chain> Pipe<C> {

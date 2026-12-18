@@ -4,16 +4,23 @@ use super::{Chain,First,Then,Pipe};
 use crate::{Merge,Step,Unit,step::AsAsync,plugin::{Attach,Decorated,Filtered,Filterable}};
 use std::sync::Arc;
 
+/// Provides typed access to the direct children of a pipeline.
 pub trait Selectable<R>:Unit{
+    /// Named or positional accessors for this exact pipeline.
     type Selection;
+    /// Remember the outer layers that will be replayed after the edit.
     fn select(&self,rebuild:R)->Self::Selection;
 }
 
+/// A path back to the outermost pipeline after replacing a selected step.
 pub trait Rebuild<D:Unit>{
+    /// Full definition after restoring the outer layers.
     type Derived:Unit;
+    /// Assemble the edited child and restore compatible wrappers.
     fn rebuild(self,child:Step<D>)->Step<Self::Derived>;
 }
 
+/// Complete an edit when there are no remaining outer layers.
 pub struct End;
 impl<D:Unit> Rebuild<D> for End{
     type Derived=D;
@@ -29,6 +36,7 @@ impl<D:Unit> Step<D>{
     }
 }
 
+/// Restore a registered plugin on the edited definition.
 pub struct Layer<P,R>(P,R);
 impl<D:Unit,P:Attach<D>,R:Rebuild<Decorated<D,P>>> Rebuild<D> for Layer<P,R>{
     type Derived=R::Derived;
@@ -43,6 +51,7 @@ impl<D:Selectable<Layer<P,R>>,P:Attach<D>,R> Selectable<R> for Decorated<D,P>{
     }
 }
 
+/// Restore an explicit asynchronous call boundary.
 pub struct Lift<R>(R);
 impl<D:Unit,R:Rebuild<AsAsync<D>>> Rebuild<D> for Lift<R>{
     type Derived=R::Derived;
@@ -55,6 +64,7 @@ impl<D:Selectable<Lift<R>>,R> Selectable<R> for AsAsync<D>{
     fn select(&self,rebuild:R)->Self::Selection{self.0.select(Lift(rebuild))}
 }
 
+/// Restore an immutable filter on outer registrations.
 pub struct Omit<R>(Arc<str>,R);
 impl<D:Filterable,R:Rebuild<Filtered<D>>> Rebuild<D> for Omit<R>{
     type Derived=R::Derived;
@@ -67,18 +77,21 @@ impl<D:Selectable<Omit<R>>,R> Selectable<R> for Filtered<D>{
     fn select(&self,rebuild:R)->Self::Selection{self.0.select(Omit(self.1.clone(),rebuild))}
 }
 
+/// Select a direct child from the end of a manual pipeline.
 pub struct Positions<C,R>(Pipe<C>,R);
 impl<C:Chain,R> Selectable<R> for Pipe<C>{
     type Selection=Positions<C,R>;
     fn select(&self,rebuild:R)->Self::Selection{Positions(self.clone(),rebuild)}
 }
 
+/// One position within a manual pipeline, including the return path.
 pub struct Cursor<C,R>(Pipe<C>,R);
 impl<C:Chain,R> Positions<C,R>{
     /// Select the last direct child of a manually constructed pipeline.
     pub fn last(self)->Cursor<C,R>{Cursor(self.0,self.1)}
 }
 
+/// Reattach the original suffix after editing a prefix.
 pub struct Append<B,R>(B,R);
 impl<A:Chain,B:Unit<Input=A::Output>,R:Rebuild<Pipe<Then<A,B>>>> Rebuild<Pipe<A>> for Append<B,R>
 where A::Mode:Merge<B::Mode>{
