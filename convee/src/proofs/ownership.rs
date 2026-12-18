@@ -36,7 +36,19 @@ fn repeated_faults_deplete_the_generation_budget(){
 
 #[kani::proof]
 fn declared_guest_failures_are_the_only_reusable_failures(){
-    let (failed,declared)=kani::any();
-    if failed{assert_eq!(retire_guest(failed,declared),!declared)}
-    else{assert!(!retire_guest(failed,declared))}
+    let (failed,declared,cleanup_failed,value):(bool,bool,bool,u8)=kani::any();
+    let cause=(value,None);
+    let outcome=if !failed{Ok(Ok(value))}else if declared{Ok(Err(value))}else{Err(cause)};
+    let mut calls=0u8;
+    let result=settle_guest(outcome,||{
+        calls+=1;
+        if cleanup_failed{Err((!value,None))}else{Ok(())}
+    },|original,release|(original.0,Some(release.0)));
+    if failed&&!declared{
+        assert_eq!(calls,1);
+        assert_eq!(result,Err((value,cleanup_failed.then_some(!value))));
+    }else{
+        assert_eq!(calls,0);
+        assert_eq!(result,outcome);
+    }
 }

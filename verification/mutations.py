@@ -21,7 +21,7 @@ DECISIONS = [
     ("tag == 1 || tag == 2", "tag == 1", "history_respects_policy"),
     ("failed && !hook_failed", "failed || hook_failed", "recovery_and_completion"),
     ("expected==current&&active==0", "expected==current||active==0", "late_idle_events_cannot_retire_renewed_work"),
-    ("failed&&!declared", "failed&&declared", "declared_guest_failures_are_the_only_reusable_failures"),
+    ("Err(combine(fault,release))", "Err(combine(release,fault))", "declared_guest_failures_are_the_only_reusable_failures"),
 ]
 
 

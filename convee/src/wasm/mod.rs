@@ -228,13 +228,12 @@ impl<B:Bindings> Generation<B>{
         let _active=Active::mark(self.owner);
         self.ensure(&mut state,&code)?;
         let guest=state.current.as_mut().expect("initialized session");
-        let result=boundary(||Ok(run(guest))).unwrap_or_else(|e|Err(e.into()));
-        if crate::core::retire_guest(result.is_err(),matches!(result,Err(WasmError::Application(_))))
-            && let Err(release)=state.retire()
-            && let Err(WasmError::Fault(fault))=result{
-            return Err(Fault::cleanup(fault,release).into())
-        }
-        result
+        let result=boundary(||match run(guest){
+            Ok(value)=>Ok(Ok(value)),
+            Err(WasmError::Application(domain))=>Ok(Err(domain)),
+            Err(WasmError::Fault(fault))=>Err(fault),
+        });
+        crate::core::settle_guest(result,||state.retire(),Fault::cleanup)?.map_err(WasmError::Application)
     }
 }
 

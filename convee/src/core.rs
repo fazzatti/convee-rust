@@ -143,8 +143,18 @@ pub(crate) fn restart(used:usize,limit:usize,cleanup_failed:bool)->Option<usize>
 }
 
 #[cfg(any(kani,feature="wasm"))]
-pub(crate) fn retire_guest(failed:bool,declared:bool)->bool{
-    failed&&!declared
+pub(crate) fn settle_guest<T,A,F>(
+    result:Result<Result<T,A>,F>,
+    retire:impl FnOnce()->Result<(),F>,
+    combine:impl FnOnce(F,F)->F,
+)->Result<Result<T,A>,F>{
+    match result {
+        Ok(value)=>Ok(value),
+        Err(fault)=>match retire(){
+            Ok(())=>Err(fault),
+            Err(release)=>Err(combine(fault,release)),
+        }
+    }
 }
 
 /// Size of a bounded report and the count of records it omitted.
