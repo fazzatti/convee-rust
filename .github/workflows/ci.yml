@@ -103,9 +103,15 @@ jobs:
         with:
           persist-credentials: false
       - run: cargo install --locked --version 0.68.0 kani-verifier
-      - run: cargo kani setup
+      - name: Verify and install the Kani bundle
+        run: |
+          bundle=kani-0.68.0-x86_64-unknown-linux-gnu.tar.gz
+          curl -fsSL --proto '=https' --retry 3 --retry-connrefused "https://github.com/model-checking/kani/releases/download/kani-0.68.0/$bundle" -o "$RUNNER_TEMP/$bundle"
+          echo "32e2b484d73ede0bbf64a2cf0879c4259422497d8aec4ee67d448de9ae7843d3  $RUNNER_TEMP/$bundle" | sha256sum --check -
+          cargo kani setup --use-local-bundle "$RUNNER_TEMP/$bundle"
       - working-directory: verification
         run: cargo kani --output-format terse
+      - run: python3 verification/mutations.py
   coverage:
     runs-on: ubuntu-latest
     timeout-minutes: 30

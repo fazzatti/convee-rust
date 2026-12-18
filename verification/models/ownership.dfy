@@ -11,22 +11,22 @@ module Ownership {
   }
 
   function Apply(s: State, terminal: bool, e: Event): Next {
-    var unchanged := Transition(s,terminal,false);
+    var noChange := Transition(s,terminal,false);
     match e
     case Enter =>
-      if terminal || s.phase !in {Open,Dormant} then unchanged
+      if terminal || s.phase !in {Open,Dormant} then noChange
       else Transition(Pool(Open,s.active+1,s.epoch+1,
               if s.generation == 0 || s.phase == Dormant then s.generation+1 else s.generation),false,true)
     case Leave =>
-      if s.active == 0 then unchanged else Transition(s.(active := s.active-1),terminal,true)
-    case Close => if s.phase == Closed then unchanged else Transition(s.(phase := Closing),terminal,true)
+      if s.active == 0 then noChange else Transition(s.(active := s.active-1),terminal,true)
+    case Close => if s.phase == Closed then noChange else Transition(s.(phase := Closing),terminal,true)
     case Idle(stamp) =>
-      if stamp != s.epoch || s.active != 0 || s.phase == Closed then unchanged
+      if stamp != s.epoch || s.active != 0 || s.phase == Closed then noChange
       else Transition(s.(phase := Closing),terminal,true)
     case Dispose =>
       Transition(s.(phase := if s.phase == Closed then Closed else Closing),true,true)
     case Finish(reopen,failed) =>
-      if s.phase != Closing || s.active > 0 then unchanged
+      if s.phase != Closing || s.active > 0 then noChange
       else Transition(s.(phase := if !terminal && reopen && !failed then Dormant else Closed),terminal,true)
   }
 
