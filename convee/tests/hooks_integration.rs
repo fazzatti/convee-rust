@@ -24,6 +24,7 @@ fn plugin_inspection_and_snapshots() {
         assert_eq!(snapshot.input::<i32>().is_some(), policy==Capture::All);
         assert_eq!(ctx.all().len(),1);
         assert_eq!(ctx.plugins().len(),1);
+        assert_eq!(ctx.plugin("inspect").unwrap().frame.phase,Phase::Finally);
         assert_eq!(ctx.plugins()[0].frame.phase,Phase::Finally);
     }
 }

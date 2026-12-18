@@ -152,6 +152,11 @@ impl<S> Context<S> {
         lock(&self.root.history).steps.values().cloned().collect()
     }
 
+    /// Latest finished hook of a specific plugin.
+    pub fn plugin(&self,id:&str)->Option<Snapshot>{
+        lock(&self.root.history).plugins.get(id).cloned()
+    }
+
     /// Latest snapshot for each plugin, sorted by identity.
     pub fn plugins(&self) -> Vec<Snapshot> {
         lock(&self.root.history).plugins.values().cloned().collect()

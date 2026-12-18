@@ -69,6 +69,7 @@ impl<I:Data,O:Data,E:Domain,S:State> Handle<I,O,E,S> for Empty {
     fn handle(&self,_:&Arc<str>,plan:Plan<I,O,E,S>)->Plan<I,O,E,S>{plan}
 }
 
+/// Resolve a domain error while preserving framework and cleanup failures.
 pub async fn replace_async<O,E,N,F:Future<Output=Result<O,N>>>(error:ConveeError<E>,f:impl FnOnce(E)->F)->Outcome<O,N>{
     let ConveeError {cause,trace,cleanup}=error;
     let cause=match cause {
