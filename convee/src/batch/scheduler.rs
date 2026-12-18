@@ -87,13 +87,18 @@ impl Ticket {
 impl Drop for Ticket {
     fn drop(&mut self) {
         let mut queue = lock(&self.scheduler.queue);
-        if let Some(group) = queue.running.remove(&self.id) {
+        let cancelled = if let Some(group) = queue.running.remove(&self.id) {
             queue.counts[group] = crate::core::release(queue.counts[group]);
+            None
         } else {
-            queue.waiting.retain(|w| w.id != self.id);
-        }
+            let index = crate::core::select(&queue.waiting, |w| w.id == self.id)
+                .expect("admitted ticket is running or queued");
+            queue.waiting.remove(index)
+        };
         let ready = queue.dispatch(&self.scheduler.limits);
         drop(queue);
+        // Dropping a sender can synchronously run an executor's wake callback.
+        drop(cancelled);
         notify(ready);
     }
 }
@@ -147,3 +152,6 @@ impl Scheduler {
         Ok(tickets)
     }
 }
+
+#[cfg(test)]
+mod unit_tests;
