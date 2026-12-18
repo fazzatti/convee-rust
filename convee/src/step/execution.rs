@@ -1,0 +1,144 @@
+//! One driver for synchronous, asynchronous, nested and recovered invocations.
+use super::{Data, State};
+use crate::{Cause, Context, ConveeError, Diagnostic, Domain, Outcome, Phase};
+use futures::{FutureExt, future::BoxFuture};
+use std::{panic::AssertUnwindSafe, sync::Arc};
+
+pub(crate) type Hook<I,O,S> = Box<dyn FnOnce(I, Context<S>) -> BoxFuture<'static,O> + Send>;
+pub(crate) type Transform<T,S> = (Arc<str>, Hook<T, Result<T,Diagnostic>, S>);
+pub(crate) type Finalizer<S> = (Arc<str>, Hook<(), Result<(),Diagnostic>, S>);
+type Body<I,O,E,S> = Hook<I,Outcome<O,E>,S>;
+
+/// A single invocation's private lifecycle. The runtime consumes the plan exactly once.
+#[doc(hidden)]
+pub struct Plan<I,O,E,S> {
+    pub(crate) inputs: Vec<Transform<I,S>>,
+    pub(crate) outputs: Vec<Transform<O,S>>,
+    pub(crate) finally: Vec<Finalizer<S>>,
+    pub(crate) body: Body<I,O,E,S>,
+    pub(crate) id: Arc<str>,
+}
+
+pub(crate) async fn guarded<T,S>(
+    ctx:&Context<S>, f:impl Future<Output=T>,
+) -> Result<T,Diagnostic> {
+    AssertUnwindSafe(f).catch_unwind().await.map_err(|payload| {
+        let message=payload.downcast_ref::<String>().cloned()
+            .or_else(||payload.downcast_ref::<&str>().map(|s|s.to_string()))
+            .unwrap_or_else(||"non-string panic".into());
+        Diagnostic::new("RT_PANIC",message,ctx.frame.clone())
+    })
+}
+
+impl<I:Data,O:Data,E:Domain,S:State> Plan<I,O,E,S> {
+    pub fn domain<F:Future<Output=Result<O,E>>+Send+'static>(
+        id:impl Into<Arc<str>>, f: impl FnOnce(I, Context<S>) -> F + Send+'static,
+    ) -> Self {
+        Self::new(id, move |input,ctx| async move {
+            let frame=ctx.frame.clone();
+            f(input,ctx).await.map_err(|e|ConveeError::application(e,frame))
+        })
+    }
+
+    pub fn new<F:Future<Output=Outcome<O,E>>+Send+'static>(
+        id:impl Into<Arc<str>>, f:impl FnOnce(I,Context<S>)->F+Send+'static,
+    ) -> Self {
+        Self {
+            inputs:vec![],outputs:vec![],finally:vec![],id:id.into(),
+            body:Box::new(move |v,ctx| async move {
+                let task=async { f(v,ctx.clone()).await };
+                let result=guarded(&ctx, task).await.map_err(ConveeError::fault)?;
+                if let Err(e)=&result {
+                    ctx.record_error(e.to_string());
+                }
+                result
+            }.boxed()),
+        }
+    }
+
+    /// Wrap only the recovery lane. Preserve earlier phases and do not catch
+    /// failures thrown by a sibling error hook in the same invocation.
+    pub(crate) fn recover<N:Domain>(
+        self,id:Arc<str>, hook: Hook<(ConveeError<E>,Arc<I>),Outcome<O,N>,S>,
+    ) -> Plan<I,O,N,S> {
+        let Plan {inputs,outputs,finally,body,id:step}=self;
+        Plan {
+            inputs,outputs,finally,id:step,
+            body:Box::new(move |v,ctx| async move {
+                let input=ctx.current_input::<I>();
+                let result=body(v,ctx.clone()).await;
+                let hook_failed=ctx.recovery_failed();
+                if !crate::core::recoverable(result.is_err(),hook_failed) {
+                    return result.map_err(|e| e.map(|_| unreachable!("hook failure has no domain cause")));
+                }
+                let error=result.err().expect("checked failure");
+                let frame=ctx.hook(&id,Phase::Error);
+                let call=async {hook((error,input),frame.clone()).await};
+                let recovered=guarded(&frame,call).await.unwrap_or_else(|d| Err(ConveeError::fault(d)));
+                if let Err(e)=&recovered {
+                    if matches!(&e.cause,Some(Cause::Runtime(d)) if d.frame==frame.frame) {
+                        ctx.fail_recovery();
+                    }
+                    ctx.record_error(e.to_string());
+                }
+                frame.finish();
+                recovered
+            }.boxed()),
+        }
+    }
+
+    pub fn execute(self,parent:Context<S>,input:I) -> BoxFuture<'static,Outcome<O,E>> {
+        async move {
+            let ctx=parent.enter(self.id);
+            let mut result=async {
+                let input=transform(&ctx,Phase::Input,input,self.inputs).await?;
+                let output=(self.body)(input,ctx.clone()).await?;
+                transform(&ctx,Phase::Output,output,self.outputs).await
+            }.await;
+            if let Err(e)=&mut result {
+                if e.trace.last().is_none_or(|frame|frame.step!=ctx.frame.step) {
+                    e.trace.push(ctx.frame.clone());
+                }
+                ctx.record_error(e.to_string());
+            }
+            let mut failures=vec![];
+            for (id,hook) in self.finally {
+                let frame=ctx.hook(&id,Phase::Finally);
+                let task=async { hook((),frame.clone()).await };
+                if let Err(error)=guarded(&frame,task).await.and_then(|r|r) {
+                    failures.push(error);
+                }
+                frame.finish();
+            }
+            if crate::core::cleanup_overrides(failures.len()) {
+                let mut error=result.err().unwrap_or_else(||ConveeError{
+                    cause:None,trace:vec![ctx.frame.clone()],cleanup:vec![],
+                });
+                error.cleanup.extend(failures);
+                ctx.record_error(error.to_string());
+                result=Err(error);
+            }
+            ctx.finish();
+            result
+        }.boxed()
+    }
+}
+
+async fn transform<T:Data,S:State,E:Domain>(
+    ctx:&Context<S>,phase:Phase,mut value:T, hooks:Vec<Transform<T,S>>,
+) -> Outcome<T,E> {
+    let record=|v:&T| match phase {
+        Phase::Input=>ctx.input(Arc::new(v.clone())),
+        _=>ctx.output(Arc::new(v.clone())),
+    };
+    record(&value);
+    for (id,hook) in hooks {
+        let frame=ctx.hook(&id,phase);
+        let call=async { hook(value,frame.clone()).await };
+        let result=guarded(&frame,call).await.and_then(|r|r);
+        frame.finish();
+        value=result.map_err(ConveeError::fault)?;
+        record(&value);
+    }
+    Ok(value)
+}

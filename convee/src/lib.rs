@@ -1,3 +1,20 @@
-//! Typed processes and pipelines for Rust.
+//! Typed Rust processes, lifecycle plugins and composable pipelines.
+#![deny(missing_docs)]
+extern crate self as convee;
 
+pub mod context;
 mod core;
+pub mod error;
+pub mod plugin;
+pub mod runtime;
+pub mod step;
+
+pub use context::{Capture, Context, RunContext, Snapshot};
+pub use error::{Cause, ConveeError, Diagnostic, Domain, Either, Frame, Outcome, Phase};
+pub use plugin::{Plugin, plugin};
+pub use step::{Async, Data, Immediate, Merge, Mode, Plan, Process, State, Step, Unit, async_step, step, try_step};
+
+/// Common constructors, traits and macro names.
+pub mod prelude {
+    pub use crate::{Capture, Cause, Context, ConveeError, Either, Outcome, Phase, RunContext, Step, async_step, plugin, step, try_step};
+}

@@ -5,9 +5,44 @@ pub(crate) fn fits(used: usize, incoming: usize, bound: usize) -> bool {
     used <= bound && incoming <= bound - used
 }
 
+/// Capture tags are None=0, Outputs=1 and All=2.
+pub(crate) fn retain(tag: u8) -> (bool, bool) {
+    (tag == 2, tag == 1 || tag == 2)
+}
+
+/// Strict recovery boundary. A hook can replace the domain error, but
+/// an actual hook failure is terminal for this unit.
+pub(crate) fn recoverable(failed: bool, hook_failed: bool) -> bool {
+    failed && !hook_failed
+}
+
+/// Exactly one return path after cleanup.
+pub(crate) fn cleanup_overrides(failures: usize) -> bool {
+    failures != 0
+}
+
 #[cfg(kani)]
 mod proofs {
     use super::*;
+
+    #[kani::proof]
+    fn history_respects_policy() {
+        let tag: u8 = kani::any();
+        let (input, output) = retain(tag);
+        assert!(!input || output);
+        assert_eq!(input, tag == 2);
+        assert_eq!(output, (1..=2).contains(&tag));
+    }
+
+    #[kani::proof]
+    fn recovery_and_completion() {
+        let failed = kani::any();
+        let hook = kani::any();
+        let cleanup = kani::any();
+        let replay = recoverable(failed, hook);
+        assert_eq!(replay, failed && !hook);
+        assert_eq!(cleanup_overrides(cleanup), cleanup > 0);
+    }
 
     #[kani::proof]
     fn admission_matches_unbounded_sum() {

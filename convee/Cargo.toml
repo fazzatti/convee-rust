@@ -17,6 +17,7 @@ tokio = ["dep:tokio"]
 parallel = []
 
 [dependencies]
+event-listener = "5"
 convee-macros = { version = "=0.1.0", path = "../convee-macros", optional = true }
 tokio = { version = "1", features = ["rt", "time"], optional = true }
 futures = { version = "0.3", default-features = false, features = ["std", "async-await"] }

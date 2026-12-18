@@ -1,0 +1,145 @@
+//! Typed domain failures and ordered, phase-aware diagnostics.
+
+use std::{any::Any, fmt, sync::Arc};
+
+/// A domain error can travel with its execution without a string conversion.
+pub trait Domain: fmt::Debug + Send + Sync + 'static {}
+impl<T: fmt::Debug + Send + Sync + 'static> Domain for T {}
+
+/// The branch that produced a domain failure in a chain or combined operation.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Either<A, B> {
+    /// An earlier stage failed.
+    Left(A),
+    /// The added stage failed.
+    Right(B),
+}
+
+/// Stage at which a failure occurred.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Phase {
+    /// Input transformation.
+    Input,
+    /// Wrapped operation.
+    Run,
+    /// Error recovery.
+    Error,
+    /// Output transformation.
+    Output,
+    /// Cleanup after execution.
+    Finally,
+}
+
+/// One nested location in an execution trace.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Frame {
+    /// Invocation tree identifier.
+    pub run_id: u64,
+    /// Step or pipeline identity.
+    pub step: Arc<str>,
+    /// Present while executing a plugin.
+    pub plugin: Option<Arc<str>>,
+    /// Active lifecycle phase.
+    pub phase: Phase,
+}
+
+/// A bounded diagnostic message and its originating frame.
+#[derive(Clone, Debug)]
+pub struct Diagnostic {
+    /// Stable SDK error code.
+    pub code: &'static str,
+    /// Human readable detail, truncated to 1024 characters.
+    pub message: String,
+    /// Origin of the failure.
+    pub frame: Frame,
+    source: Arc<dyn Any + Send + Sync>,
+}
+
+impl Diagnostic {
+    pub(crate) fn new<T: Domain>(code: &'static str, cause: T, frame: Frame) -> Self {
+        Self {
+            code,
+            message: format!("{cause:?}").chars().take(1024).collect(),
+            frame,
+            source: Arc::new(cause),
+        }
+    }
+
+    /// Inspect the original hook or framework error without parsing its message.
+    pub fn cause<T: Domain>(&self) -> Option<&T> {
+        self.source.downcast_ref()
+    }
+}
+
+/// Primary cause of an execution failure, independent from its cleanup failures.
+#[derive(Clone, Debug)]
+pub enum Cause<E> {
+    /// A typed domain error.
+    Domain(E),
+    /// Configuration, hook or runtime failure.
+    Runtime(Diagnostic),
+}
+
+/// Unrecovered error with its ordered cleanup failures and nested trace.
+///
+/// A failure exclusively during cleanup has no primary cause. An enclosing pipeline
+/// observes the complete child failure. Use [`Self::domain`] to match domain cases.
+#[derive(Clone, Debug)]
+pub struct ConveeError<E> {
+    /// Original cause, if execution failed before finalization.
+    pub cause: Option<Cause<E>>,
+    /// Origin first, followed by enclosing execution frames.
+    pub trace: Vec<Frame>,
+    /// All finalizer failures in registration order.
+    pub cleanup: Vec<Diagnostic>,
+}
+
+/// A completed call, including all of its finalizers.
+pub type Outcome<T, E> = Result<T, ConveeError<E>>;
+
+impl<E> ConveeError<E> {
+    /// Return a typed application failure, including when cleanup also failed.
+    pub fn domain(&self) -> Option<&E> {
+        match self.cause.as_ref()? {
+            Cause::Domain(value) => Some(value),
+            Cause::Runtime(_) => None,
+        }
+    }
+
+    /// Stable top-level code. Cleanup takes precedence over the original failure.
+    pub fn code(&self) -> &'static str {
+        match (&self.cause, self.cleanup.is_empty()) {
+            (_, false) => "RT_000",
+            (Some(Cause::Runtime(d)), _) => d.code,
+            _ => "DOMAIN",
+        }
+    }
+
+    /// Convert a domain error while preserving trace and cleanup details.
+    pub fn map<F>(self, f: impl FnOnce(E) -> F) -> ConveeError<F> {
+        ConveeError {
+            cause: self.cause.map(|cause| match cause {
+                Cause::Domain(e) => Cause::Domain(f(e)),
+                Cause::Runtime(d) => Cause::Runtime(d),
+            }),
+            trace: self.trace,
+            cleanup: self.cleanup,
+        }
+    }
+
+    pub(crate) fn fault(d: Diagnostic) -> Self {
+        Self { trace: vec![d.frame.clone()], cause: Some(Cause::Runtime(d)), cleanup: vec![] }
+    }
+
+    pub(crate) fn application(e: E, frame: Frame) -> Self {
+        Self { cause: Some(Cause::Domain(e)), trace: vec![frame], cleanup: vec![] }
+    }
+}
+
+impl<E: fmt::Debug> fmt::Display for ConveeError<E> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} {:?} ({} cleanup failures)", self.code(), self.cause, self.cleanup.len())
+    }
+}
+
+impl<E: Domain> std::error::Error for ConveeError<E> {}
