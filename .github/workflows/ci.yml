@@ -66,6 +66,38 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install ${{ matrix.toolchain }} --profile minimal
       - run: cargo +${{ matrix.toolchain }} test --locked --workspace --features parallel,wasm,tokio,smol,serde
+  format:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, web]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - if: matrix.shard == 'web'
+        uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
+        with:
+          deno-version: "2.9.6"
+      - run: |
+          python3 - <<'PY'
+          import pathlib, subprocess
+          shard = '${{ matrix.shard }}'
+          def tracked(*patterns):
+              return sorted(subprocess.check_output(['git','ls-files',*patterns],text=True).splitlines())
+          if shard == 'web':
+              paths = tracked('*.ts','*.mjs')
+              subprocess.run(['deno','fmt',*paths], check=True)
+          else:
+              paths = tracked('*.rs')[int(shard)::6]
+              subprocess.run(['rustfmt','--edition','2024','--config','skip_children=true',*paths], check=True)
+          for path in paths:
+              print('FORMATTED',path)
+              print(pathlib.Path(path).read_text(),end='')
+              print('END_FORMATTED')
+          PY
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 30

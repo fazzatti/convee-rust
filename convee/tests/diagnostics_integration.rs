@@ -105,10 +105,10 @@ fn native_worker_sources_keep_task_diagnostics(){
     let worker=WorkerError::Task(Box::new(error));
     assert!(worker.to_string().contains("17"));
     assert_eq!(worker.source().unwrap().downcast_ref::<convee::ConveeError<i32>>().unwrap().domain(),Some(&17));
-    let start=WorkerError::<()>::Startup("broken init".into());
+    let start=WorkerError::<i32>::Startup("broken init".into());
     assert!(start.to_string().contains("broken init"));
     assert!(start.source().is_none());
-    assert_eq!(WorkerError::<()>::Timeout.to_string(),"WRK_TIMEOUT");
+    assert_eq!(WorkerError::<i32>::Timeout.to_string(),"WRK_TIMEOUT");
 }
 
 #[cfg(feature="wasm")]
