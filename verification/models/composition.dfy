@@ -14,9 +14,20 @@ module Composition {
     ensures Chain(edges+rest,input) == Chain(rest,Chain(edges,input))
     decreases |edges|
   {
-    if edges != [] && input.Value? {
+    if |edges| == 0 {
+      assert edges == [] && edges+rest == rest;
+      assert Chain(edges,input) == input;
+    } else if input.Value? {
+      assert edges+rest != [];
+      assert (edges+rest)[0] == edges[0];
       assert (edges+rest)[1..] == edges[1..]+rest;
+      assert Chain(edges+rest,input) == Chain(edges[1..]+rest,edges[0](input.v));
       Append(edges[1..],rest,edges[0](input.v));
+      assert Chain(edges,input) == Chain(edges[1..],edges[0](input.v));
+    } else {
+      assert Chain(edges+rest,input) == input;
+      assert Chain(edges,input) == input;
+      assert Chain(rest,input) == input;
     }
   }
 
@@ -61,7 +72,7 @@ module Composition {
   lemma ComposedFilters(regs: seq<Hook>, first: set<nat>, second: set<nat>)
     ensures Keep(Keep(regs,first),second) == Keep(regs,first+second)
     ensures |Keep(regs,first)| <= |regs|
-    ensures forall r :: r in regs ==> ((r in Keep(regs,first)) == (r.id !in first))
+    ensures forall r :: (r in Keep(regs,first)) == (r in regs && r.id !in first)
     decreases |regs|
   {
     if |regs| != 0 {
@@ -69,6 +80,27 @@ module Composition {
       var tail := Keep(regs[1..],first);
       assert ([regs[0]]+tail)[1..] == tail;
       ComposedFilters(regs[1..],first,second);
+      var r := regs[0];
+      var remainder := regs[1..];
+      assert Keep(tail,second) == Keep(remainder,first+second);
+      assert r.id in first+second <==> r.id in first || r.id in second;
+      if r.id in first {
+        assert Keep(regs,first) == tail;
+        assert Keep(regs,first+second) == Keep(remainder,first+second);
+      } else {
+        assert Keep(regs,first) == [r]+tail;
+        assert ([r]+tail)[0] == r;
+        assert [r]+tail != [];
+        assert Keep([r]+tail,second) ==
+          (if r.id in second then [] else [r]) + Keep(tail,second);
+      }
+      forall item | true
+        ensures (item in Keep(regs,first)) == (item in regs && item.id !in first)
+      {
+        assert (item in tail) == (item in remainder && item.id !in first);
+        assert (item in regs) == (item == r || item in remainder);
+        assert (item in Keep(regs,first)) == ((item == r && r.id !in first) || item in tail);
+      }
     }
   }
 
@@ -76,8 +108,16 @@ module Composition {
     ensures Keep(left+right,mask) == Keep(left,mask)+Keep(right,mask)
     decreases |left|
   {
-    if left != [] {
+    if |left| == 0 {
+      assert left == [] && left+right == right;
+      assert Keep(left,mask) == [];
+    } else {
+      assert left+right != [] && left != [];
+      assert (left+right)[0] == left[0];
       assert (left+right)[1..] == left[1..]+right;
+      var head := if left[0].id in mask then [] else [left[0]];
+      assert Keep(left+right,mask) == head + Keep(left[1..]+right,mask);
+      assert Keep(left,mask) == head + Keep(left[1..],mask);
       StableConcatenation(left[1..],right,mask);
     }
   }

@@ -46,6 +46,22 @@ jobs:
       - working-directory: examples/document
         run: deno test --config=reference/deno.json --allow-read=generated --allow-env=JCO_DEBUG document.integration.test.ts
       - run: cargo test --locked --manifest-path verification/abi/Cargo.toml --target-dir target
+  compatibility:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, toolchain: "1.88.0" }
+          - { os: windows-latest, toolchain: stable }
+          - { os: macos-latest, toolchain: stable }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install ${{ matrix.toolchain }} --profile minimal
+      - run: cargo +${{ matrix.toolchain }} test --locked --workspace --features parallel,wasm,tokio,smol,serde
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 30

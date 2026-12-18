@@ -44,7 +44,11 @@ module Scheduling {
   lemma Admit(counts: seq<nat>, limits: seq<nat>, global: nat, queued: nat, cap: nat, size: nat)
     requires Fits(counts,limits,global,queued,cap)
     ensures Fits(counts,limits,global,queued+size,cap) == (size <= cap - (Sum(counts)+queued))
-    ensures forall n :: 0 <= n <= queued ==> Fits(counts,limits,global,queued-n,cap)
+  {}
+
+  lemma CancelQueued(counts:seq<nat>,limits:seq<nat>,global:nat,queued:nat,cap:nat,n:nat)
+    requires Fits(counts,limits,global,queued,cap) && n <= queued
+    ensures Fits(counts,limits,global,queued-n,cap)
   {}
 
   method Choose(queue: seq<bool>) returns (selected: nat)
