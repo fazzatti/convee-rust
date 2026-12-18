@@ -1,7 +1,7 @@
 #![doc = include_str!("README.md")]
 use crate::{
-    Async, Cause, Context, ConveeError, Data, Domain, Immediate, Mode, Outcome, Phase, Plan, Process,
-    State, Unit,
+    Async, Cause, Context, ConveeError, Data, Domain, Immediate, Mode, Outcome, Phase, Plan,
+    Process, State, Unit,
 };
 use futures::FutureExt;
 mod gates;

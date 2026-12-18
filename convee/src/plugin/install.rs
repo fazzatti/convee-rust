@@ -137,9 +137,7 @@ impl<S: State, H: Domain, F: Fn(Context<S>) -> Result<(), H> + Data> Finish<S> f
         let f = self.0.clone();
         hooks.push((
             id.clone(),
-            Box::new(move |(), c| {
-                async move { f(c.clone()).map_err(|e| c.failure(e)) }.boxed()
-            }),
+            Box::new(move |(), c| async move { f(c.clone()).map_err(|e| c.failure(e)) }.boxed()),
         ));
     }
 }

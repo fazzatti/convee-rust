@@ -94,7 +94,7 @@ deno run --config=examples/document/reference.json --allow-read=examples/documen
 cargo test --locked --manifest-path verification/abi/Cargo.toml --target-dir target
 ```
 
-- The [document guest](../examples/document/README.md) runs natively and through two real hosts.
+- The [document guest](../examples/document/README.md) runs natively and through two real hosts. The [native host test](abi/tests/component_integration.rs) also executes guest steps on separate worker groups, checks plugin scopes, preserves a typed WIT application failure through collect mode, and closes, reopens and disposes the pool.
 - The [lifecycle driver](abi/traces.ts) generates four execution modes times 256 fault masks. [Rust](abi/tests/lifecycle_integration.rs) compares all 1,024 event sequences, result values or failures and checks cleanup precedence.
 - The [batch driver](abi/batches.ts) and its [Rust counterpart](abi/tests/batches_integration.rs) exercise both concurrency and native workers. They compare 256 all-or-collect outcomes with nested pairs, repeated descriptors, every subset of six failures and state boundaries on fresh, persistent and reopened workers.
 - The [ABI suite](abi/tests/abi_integration.rs) covers all 59 top-level functions of the pinned WIT world, including a host callback, Unicode, integer boundaries, composite types, error payloads and the 16-to-17 parameter transition. [The build script](abi/build.rs) generates the 256-case enum with the required one-byte representation for Wasmtime 48.0.12.
