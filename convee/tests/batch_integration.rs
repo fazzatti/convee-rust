@@ -363,6 +363,13 @@ async fn admission_and_deadlines_across_the_same_definition() {
     assert_eq!(flow.run_with(&ctx,Action::Ok).await.unwrap_err().domain().unwrap().code,"CNC_ABORTED");
     let ctx=Context::new(()).with_timeout(Duration::from_millis(1));
     assert_eq!(flow.run_with(&ctx,Action::AwaitCancel).await.unwrap_err().domain().unwrap().code,"CNC_TIMEOUT");
+    struct FailedTimer;
+    impl Runtime for FailedTimer{
+        fn spawn(&self,_:convee::runtime::Task)->Result<(),convee::RuntimeError>{unreachable!()}
+        fn sleep(&self,_:Duration)->convee::runtime::Task{Box::pin(async{panic!("unavailable")})}
+    }
+    let broken=Context::new(()).with_runtime(FailedTimer).with_timeout(Duration::from_secs(1));
+    assert_eq!(flow.run_with(&broken,Action::AwaitCancel).await.unwrap_err().domain().unwrap().code,"RT_EXECUTOR");
     let ctx=Context::new(()).with_timeout(Duration::ZERO);
     assert_eq!(flow.run_with(&ctx,Action::Ok).await.unwrap_err().domain().unwrap().code,"CNC_CONFIG");
     let hold=tokio::spawn(flow.run(Action::Hold));

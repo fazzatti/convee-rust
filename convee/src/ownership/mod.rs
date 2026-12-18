@@ -3,7 +3,7 @@
 pub use crate::core::Phase;
 use crate::{Cancellation, Runtime, State, context::lock, core};
 use event_listener::Event;
-use futures::{FutureExt,future::{self, Either}};
+use futures::future::{self, Either};
 use std::{
     panic::AssertUnwindSafe,
     sync::{Arc, Mutex},
@@ -269,9 +269,8 @@ impl<R: Resource> Pool<R> {
             let epoch = life.epoch;
             let weak = Arc::downgrade(self);
             drop(life);
-            let scheduled=crate::runtime::timer(&rt,timeout).and_then(|sleep|{
+            let scheduled=crate::runtime::timer(&rt,timeout).and_then(|timer|{
                 crate::runtime::spawn(&rt,Box::pin(async move {
-                    let timer=AssertUnwindSafe(sleep).catch_unwind();
                     if let Either::Right((result,_)) = future::select(cancel.cancelled(),timer).await
                         && let Some(pool) = weak.upgrade(){
                         pool.begin_close(result.is_err(), Some(epoch));

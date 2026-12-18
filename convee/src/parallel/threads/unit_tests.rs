@@ -204,3 +204,43 @@ async fn termination_during_initial_start_cannot_publish_a_ready_worker(){
     assert_eq!(ready.await.unwrap_err().code,"WRK_UNAVAILABLE");
     g.release().unwrap();
 }
+
+
+#[tokio::test]
+async fn panicking_deadline_poll_drains_setup_and_active_work(){
+    struct BadClock;
+    impl Runtime for BadClock{
+        fn spawn(&self,_:Task)->Result<(),RuntimeError>{Err(RuntimeError::Shutdown)}
+        fn sleep(&self,_:std::time::Duration)->Task{Box::pin(async{panic!("lost timer")})}
+    }
+    let started=Arc::new(tokio::sync::Notify::new());
+    let phase=started.clone();
+    let (go,rx)=std::sync::mpsc::channel();
+    let rx=Mutex::new(rx);
+    let g=Threads::<(),(),(),()>::new(group().0.config.clone(),Arc::new(move||{
+        phase.notify_one();
+        lock(&rx).recv().unwrap();
+        Ok(Box::new(|_,_,_|Ok(())))
+    }));
+    let mut warm=g.ready(Arc::new(BadClock));
+    assert!(futures::poll!(&mut warm).is_pending());
+    started.notified().await;
+    go.send(()).unwrap();
+    assert_eq!(warm.await.unwrap_err().code,"RT_EXECUTOR");
+    assert!(!g.available());
+    g.release().unwrap();
+    let done=Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let flag=done.clone();
+    let g=Threads::<(),(),(),()>::new(group().0.config.clone(),Arc::new(move||{
+        let flag=flag.clone();
+        Ok(Box::new(move|_,ctx,_|{
+            while ctx.check_cancelled().is_ok(){std::thread::yield_now()}
+            flag.store(true,std::sync::atomic::Ordering::SeqCst);
+            Ok(())
+        }))
+    }));
+    g.ready(Arc::new(TestRuntime)).await.unwrap();
+    assert!(matches!(g.call((),Context::new(()),Arc::new(BadClock)).await,Err(WorkerError::Runtime)));
+    assert!(done.load(std::sync::atomic::Ordering::SeqCst));
+    g.release().unwrap();
+}

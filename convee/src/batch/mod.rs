@@ -477,13 +477,15 @@ impl<G: Groups<K>, K: 'static, M: Resolution<B>, I: Data, B: Shape, O: Data>
             Either::Left((why, work)) => {
                 signal.cancel();
                 let _ = work.await;
-                if matches!(why, Either::Left(_)) {
-                    Err(aborted())
-                } else {
-                    Err(BatchError::new(
+                match why {
+                    Either::Left(_) => Err(aborted()),
+                    Either::Right((Ok(()),_)) => Err(BatchError::new(
                         c.engine.code("CNC_TIMEOUT", "WRK_TIMEOUT"),
                         "deadline expired",
-                    ))
+                    )),
+                    Either::Right((Err(_),_)) => Err(BatchError::new(
+                        "RT_EXECUTOR","the deadline timer failed",
+                    )),
                 }
             }
             Either::Right((result, _)) => {

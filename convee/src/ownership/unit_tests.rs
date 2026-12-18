@@ -1,3 +1,4 @@
+use futures::FutureExt;
 use super::*;
 use crate::runtime::{RuntimeError, Task};
 

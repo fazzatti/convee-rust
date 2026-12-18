@@ -157,10 +157,10 @@ impl<I: Data, O: Data, E: Domain, X: Data + Default> Threads<I, O, E, X> {
                     // Native code cannot be killed safely. Keep the slot until the
                     // remote job has actually finished, even for a late response.
                     let _ = rx.await;
-                    if matches!(why, Either::Left(_)) {
-                        WorkerError::Timeout
-                    } else {
-                        WorkerError::Unavailable
+                    match why {
+                        Either::Left((Ok(()),_)) => WorkerError::Timeout,
+                        Either::Left((Err(_),_)) => WorkerError::Runtime,
+                        Either::Right(_) => WorkerError::Unavailable,
                     }
                 }
             };
@@ -279,8 +279,9 @@ impl<I: Data, O: Data, E: Domain, X: Data + Default> Inner<I, O, E, X> {
             Either::Left((Ok(Ok(())), _)) => Ok(()),
             Either::Left((Ok(Err(e)), _)) => Err(WorkerError::Startup(e)),
             Either::Left((Err(_), _)) => Err(WorkerError::Crash),
-            Either::Right((_, rx)) => {
+            Either::Right((timed, rx)) => {
                 let _ = rx.await;
+                timed.map_err(|_|WorkerError::Runtime)?;
                 Err(WorkerError::StartupTimeout)
             }
         }

@@ -191,3 +191,45 @@ fn broken_adapter_returns_a_structured_executor_failure(){
     let failure=batch.run_with(&ctx,1).now_or_never().unwrap().unwrap_err();
     assert_eq!(failure.domain().unwrap().code,"RT_EXECUTOR");
 }
+
+
+struct BrokenClock;
+impl Runtime for BrokenClock {
+    fn spawn(&self, task:Task)->Result<(),RuntimeError>{tokio::spawn(task);Ok(())}
+    fn sleep(&self,_:Duration)->Task{
+        Box::pin(async{
+            tokio::task::yield_now().await;
+            panic!("reactor lost")
+        })
+    }
+}
+
+#[tokio::test]
+async fn a_timer_that_fails_after_polling_still_drains_real_cleanups(){
+    use std::sync::atomic::{AtomicUsize,Ordering::SeqCst};
+    let ctx=Context::new(()).with_runtime(BrokenClock);
+    let calls=Arc::new(AtomicUsize::new(0));
+    let (begin,end,outer)=(calls.clone(),calls.clone(),calls.clone());
+    let work=async_step_with(move|():(),c:Context|{
+        begin.fetch_add(1,SeqCst);
+        async move{
+            c.cancellation().cancelled().await;
+            Ok::<_,()>(())
+        }
+    }).with_plugin(plugin().async_finally(move|_:Context|{
+        let end=end.clone();
+        async move{
+            tokio::task::yield_now().await;
+            assert_eq!(end.fetch_add(1,SeqCst),1);
+            Ok::<_,()>(())
+        }
+    }));
+    let batch=concurrent(work).concurrency(1).timeout(Duration::from_secs(1))
+        .split(|w,_:()|[w.job(()),w.job(())])
+        .join(|_|->(){panic!("no join")})
+        .with_plugin(plugin().on_finally(move||{assert_eq!(outer.fetch_add(1,SeqCst),2);}));
+    let e=batch.run_with(&ctx,()).await.unwrap_err();
+    assert_eq!(e.domain().unwrap().code,"RT_EXECUTOR");
+    assert!(e.cleanup.is_empty());
+    assert_eq!(calls.load(SeqCst),3);
+}

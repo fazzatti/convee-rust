@@ -162,9 +162,17 @@ pub(crate) fn spawn(rt:&Arc<dyn Runtime>,task:Task)->Result<(),RuntimeError>{
         .unwrap_or_else(|_|Err(RuntimeError::Rejected("spawn panicked".into())))
 }
 
-pub(crate) fn timer(rt:&Arc<dyn Runtime>,duration:Duration)->Result<Task,RuntimeError>{
-    catch_unwind(AssertUnwindSafe(||rt.sleep(duration)))
-        .map_err(|_|RuntimeError::Rejected("timer construction panicked".into()))
+type Deadline=BoxFuture<'static,Result<(),RuntimeError>>;
+
+// Both halves of a timer adapter can fail. Convert a panic while polling
+// into a normal resolution so callers can cancel and drain outstanding work.
+pub(crate) fn timer(rt:&Arc<dyn Runtime>,duration:Duration)->Result<Deadline,RuntimeError>{
+    let future=catch_unwind(AssertUnwindSafe(||rt.sleep(duration)))
+        .map_err(|_|RuntimeError::Rejected("timer construction panicked".into()))?;
+    Ok(async move {
+        AssertUnwindSafe(future).catch_unwind().await
+            .map_err(|_|RuntimeError::Rejected("timer polling panicked".into()))
+    }.boxed())
 }
 
 struct CancelOnDrop(Option<Cancellation>);
