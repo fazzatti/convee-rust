@@ -14,7 +14,7 @@ type Dispose<T>=Arc<dyn Fn(&mut T)->Result<(),Fault>+Send+Sync>;
 
 /// A typed Wasmtime binding descriptor. Construct one module per collection
 /// of exports and reuse it to avoid preparing the same code repeatedly.
-pub struct Component<T=()>{
+pub struct Component<T:'static=()>{
     engine:Engine,
     source:Source,
     digest:Option<[u8;32]>,
@@ -57,7 +57,7 @@ impl Component{
     }
 }
 
-impl<T> Component<T>{
+impl<T:'static> Component<T>{
     /// Reject an integrity mismatch before parsing any component code.
     pub fn sha256(mut self,digest:[u8;32])->Self{self.digest=Some(digest);self}
 
