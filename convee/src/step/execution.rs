@@ -15,6 +15,7 @@ pub struct Plan<I,O,E,S> {
     pub(crate) inputs: Vec<Transform<I,S>>,
     pub(crate) outputs: Vec<Transform<O,S>>,
     pub(crate) finally: Vec<Finalizer<S>>,
+    pub(crate) invalid:Option<Arc<str>>,
     pub(crate) body: Body<I,O,E,S>,
     pub(crate) id: Arc<str>,
 }
@@ -44,7 +45,7 @@ impl<I:Data,O:Data,E:Domain,S:State> Plan<I,O,E,S> {
         id:impl Into<Arc<str>>, f:impl FnOnce(I,Context<S>)->F+Send+'static,
     ) -> Self {
         Self {
-            inputs:vec![],outputs:vec![],finally:vec![],id:id.into(),
+            invalid:None,inputs:vec![],outputs:vec![],finally:vec![],id:id.into(),
             body:Box::new(move |v,ctx| async move {
                 let task=async { f(v,ctx.clone()).await };
                 let result=guarded(&ctx, task).await.map_err(ConveeError::fault)?;
@@ -61,9 +62,9 @@ impl<I:Data,O:Data,E:Domain,S:State> Plan<I,O,E,S> {
     pub(crate) fn recover<N:Domain>(
         self,id:Arc<str>, hook: Hook<(ConveeError<E>,Arc<I>),Outcome<O,N>,S>,
     ) -> Plan<I,O,N,S> {
-        let Plan {inputs,outputs,finally,body,id:step}=self;
+        let Plan {invalid,inputs,outputs,finally,body,id:step}=self;
         Plan {
-            inputs,outputs,finally,id:step,
+            invalid,inputs,outputs,finally,id:step,
             body:Box::new(move |v,ctx| async move {
                 let input=ctx.current_input::<I>();
                 let result=body(v,ctx.clone()).await;
@@ -90,6 +91,9 @@ impl<I:Data,O:Data,E:Domain,S:State> Plan<I,O,E,S> {
     pub fn execute(self,parent:Context<S>,input:I) -> BoxFuture<'static,Outcome<O,E>> {
         async move {
             let ctx=parent.enter(self.id);
+            if let Some(id)=self.invalid {
+                return Err(ConveeError::fault(Diagnostic::new("PIP_DUPLICATE",id,ctx.frame)));
+            }
             let mut result=async {
                 let input=transform(&ctx,Phase::Input,input,self.inputs).await?;
                 let output=(self.body)(input,ctx.clone()).await?;

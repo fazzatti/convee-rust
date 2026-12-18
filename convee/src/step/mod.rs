@@ -9,7 +9,7 @@ pub use execution::Plan;
 
 /// Shared application data must be safe to pass between executor threads.
 pub trait State: Send + Sync + 'static {}
-impl<S: Send + Sync + 'static> State for S {}
+impl<S: Send + Sync + 'static + ?Sized> State for S {}
 
 /// A value that can be retained in a run snapshot. Use Arc for large payloads.
 pub trait Data: State + Clone {}

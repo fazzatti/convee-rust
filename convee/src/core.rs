@@ -21,9 +21,19 @@ pub(crate) fn cleanup_overrides(failures: usize) -> bool {
     failures != 0
 }
 
+pub(crate) fn ambiguous(parent:bool,previous:bool,same:bool)->bool{
+    parent || (previous && !same)
+}
+
 #[cfg(kani)]
 mod proofs {
     use super::*;
+
+    #[kani::proof]
+    fn direct_child_routing() {
+        let (p,seen,same) = kani::any();
+        assert_eq!(!ambiguous(p,seen,same), !p && (!seen || same));
+    }
 
     #[kani::proof]
     fn history_respects_policy() {
