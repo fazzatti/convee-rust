@@ -190,3 +190,15 @@ fn malformed_meta_and_inner_chains_are_rejected() {
         .is_none()
     );
 }
+
+#[test]
+fn attribute_expansion_preserves_input_and_hook_contracts() {
+    assert!(expand_step(quote!(id="args"),parse_quote!(async fn example(v:&[u8],s:String)->Result<u32,()> {unimplemented!()})).is_ok());
+    assert!(plugins::expand(quote!(),parse_quote!(impl Rules {
+        fn helper(&self){}
+        #[input] fn add(&self,v:&mut u8){}
+        #[error] fn recover(&self,e:u8,v:&u8)->Recovery<u8,u16>{Err(2)}
+        #[output] fn check(&self,v:&u8){}
+        #[finally] fn finish(&self,c:&Context<State>){}
+    })).is_ok());
+}
