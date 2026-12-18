@@ -63,6 +63,22 @@ module Lifecycle {
     if lane != [] { assert trace[0] == Error; }
   }
 
+  datatype Repair = Value(v: int) | Translation(e: int)
+  datatype Resolved = Returned(value: int) | Propagated(error: int) | CleanupOnly
+
+  function TypedRecovery(attempt: Repair, cleanup: seq<int>): Resolved {
+    match attempt
+      case Value(x) => if cleanup == [] then Returned(x) else CleanupOnly
+      case Translation(e) => Propagated(e)
+  }
+
+  lemma PreserveCleanup(attempt: Repair, cleanup: seq<int>)
+    ensures TypedRecovery(attempt,cleanup).Returned? <==> attempt.Value? && cleanup == []
+    ensures attempt.Value? && cleanup != [] ==> TypedRecovery(attempt,cleanup) == CleanupOnly
+    ensures attempt.Translation? ==> TypedRecovery(attempt,cleanup) == Propagated(attempt.e)
+    ensures attempt.Value? && cleanup == [] ==> TypedRecovery(attempt,cleanup) == Returned(attempt.v)
+  {}
+
   function FailedIndexes(xs: seq<bool>, offset: nat): seq<nat>
     decreases |xs|
   {

@@ -18,6 +18,19 @@ module Context {
     ensures level == All ==> Project(s,level) == s
   {}
 
+  function SaveHook(active: View, failure: Field, level: Level): View {
+    var selected := if failure == Empty then active.error else failure;
+    Project(Scope(active.id, active.input, active.output, selected), level)
+  }
+
+  lemma HookHistory(active: View, failure: Field, sibling: Field, level: Level)
+    ensures SaveHook(active,Empty,level) == Project(active,level)
+    ensures level != All ==> SaveHook(active,failure,level).error == Empty
+    ensures level == All && failure != Empty ==> SaveHook(active,failure,level).error == failure
+    ensures SaveHook(active,failure,level).input == SaveHook(active,sibling,level).input
+    ensures SaveHook(active,failure,level).output == SaveHook(active,sibling,level).output
+  {}
+
   // History is keyed by definition id. Live invocations have independent
   // frames even when both executions use the same process definition.
   function Finish(history: map<nat,View>, id: nat, s: View, level: Level): map<nat,View> {

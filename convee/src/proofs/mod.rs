@@ -36,6 +36,36 @@ fn history_respects_policy() {
 }
 
 #[kani::proof]
+fn hook_history_respects_capture_and_isolates_sibling_failures() {
+    let (tag, current, hook, sibling): (u8, Option<u8>, Option<u8>, Option<u8>) = kani::any();
+    let keep = retain(tag).0;
+    let saved = projected_error(current, hook, keep);
+    let another = projected_error(current, sibling, keep);
+    if tag == 2 {
+        assert_eq!(saved, if hook.is_some() { hook } else { current });
+        assert_eq!(another, if sibling.is_some() { sibling } else { current });
+    } else {
+        assert_eq!(saved, None);
+        assert_eq!(another, None);
+    }
+    assert_eq!(projected_error(current, None, keep), current.filter(|_| keep));
+}
+
+#[kani::proof]
+fn typed_recovery_preserves_cleanup_and_translation() {
+    let (result, dirty): (Result<u8, u16>, bool) = kani::any();
+    let outcome = typed_recovery(result, dirty);
+    assert_eq!(outcome.is_ok(), result.is_ok() && !dirty);
+    assert_eq!(outcome.err().flatten(), result.err());
+    if !dirty {
+        assert_eq!(outcome.ok(), result.ok());
+    }
+    if dirty && result.is_ok() {
+        assert_eq!(outcome, Err(None));
+    }
+}
+
+#[kani::proof]
 fn recovery_and_completion() {
     let failed = kani::any();
     let hook = kani::any();

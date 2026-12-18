@@ -50,9 +50,9 @@ The [branch gate](branches.py) requires a nonempty branch count and every report
 
 | Area | Properties | Dafny model |
 | --- | --- | --- |
-| Invocation | Input and output barriers, recovery, finalizer order and error precedence | [Lifecycle](models/lifecycle.dfy) |
+| Invocation | Input and output barriers, typed recovery with pending cleanup, finalizer order and error precedence | [Lifecycle](models/lifecycle.dfy) |
 | Composition | Chaining, short-circuiting, derivation and stable filtering | [Composition](models/composition.dfy) |
-| Run history | Capture policy, independent IDs and last completion | [Context](models/context.dfy) |
+| Run history | Capture policy, per-hook failure history, independent IDs and last completion | [Context](models/context.dfy) |
 | Batches | Positions and independent completion order | [Batch](models/batch.dfy) |
 | Admission | Both capacity bounds, FIFO eligibility, cancellation and release | [Scheduling](models/scheduling.dfy) |
 | Supervision | One task per supervising boundary, stop precedence, one drain and descendant cancellation | [Supervision](models/supervision.dfy) |

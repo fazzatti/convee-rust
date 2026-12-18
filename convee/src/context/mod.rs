@@ -48,11 +48,11 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
-    fn retain(&mut self, policy: Capture) {
+    fn retain(&mut self, policy: Capture, failure: Option<String>) {
         let (input, output) = crate::core::retain(policy as u8);
+        self.error = crate::core::projected_error(self.error.take(), failure, input);
         if !input {
             self.input = None;
-            self.error = None;
         }
         if !output {
             self.output = None
@@ -238,7 +238,7 @@ impl<S> Context<S> {
         let mut snap = lock(&self.live).clone();
         snap.frame = self.frame.clone();
         if !self.active.load(Ordering::Acquire) {
-            snap.retain(self.capture());
+            snap.retain(self.capture(), None);
         }
         snap
     }
@@ -388,10 +388,7 @@ impl<S> Context<S> {
         let mut snap = self.current();
         // A failed hook owns its diagnostic. Sibling cleanup hooks must
         // still see the outcome that triggered the cleanup phase.
-        if let Some(message) = failure {
-            snap.error = Some(message);
-        }
-        snap.retain(self.capture());
+        snap.retain(self.capture(), failure);
         let mut h = lock(&self.root.history);
         let (old, last) = if let Some(id) = &self.frame.plugin {
             (h.plugins.insert(id.clone(), snap), None)

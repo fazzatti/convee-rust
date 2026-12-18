@@ -50,6 +50,17 @@ MUTATIONS = {
         ("tag == 1 || tag == 2", "tag < 3"),
         ("(tag == 2, tag == 1", "(tag >= 1, tag == 1"),
     ],
+    "hook_history_respects_capture_and_isolates_sibling_failures": [
+        ("if keep_error { hook.or(current) }", "if !keep_error { hook.or(current) }"),
+        ("hook.or(current)", "current.or(hook)"),
+        ("hook.or(current)", "hook"),
+        ("hook.or(current)", "current"),
+    ],
+    "typed_recovery_preserves_cleanup_and_translation": [
+        ("Ok(value) if !has_cleanup", "Ok(value) if has_cleanup"),
+        ("Ok(value) if !has_cleanup", "Ok(value) if true"),
+        ("Err(next) => Err(Some(next))", "Err(_) => Err(None)"),
+    ],
     "recovery_and_completion": [
         ("failed && !hook_failed", "failed || hook_failed"),
         ("failed && !hook_failed", "failed"),

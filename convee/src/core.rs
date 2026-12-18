@@ -55,6 +55,29 @@ pub(crate) fn retain(tag: u8) -> (bool, bool) {
     (tag == 2, tag == 1 || tag == 2)
 }
 
+/// A hook may own a different diagnostic than the invocation that contains
+/// it. Retention applies equally to either source, including on recovery.
+pub(crate) fn projected_error<T>(
+    current: Option<T>,
+    hook: Option<T>,
+    keep_error: bool,
+) -> Option<T> {
+    if keep_error { hook.or(current) } else { None }
+}
+
+/// Domain-only recovery cannot acknowledge a child cleanup failure.
+/// Err(None) retains a cleanup-only outcome after a successful replacement.
+pub(crate) fn typed_recovery<O, E>(
+    result: Result<O, E>,
+    has_cleanup: bool,
+) -> Result<O, Option<E>> {
+    match result {
+        Ok(value) if !has_cleanup => Ok(value),
+        Ok(_) => Err(None),
+        Err(next) => Err(Some(next)),
+    }
+}
+
 /// Strict recovery boundary. A hook can replace the domain error, but
 /// an actual hook failure is terminal for this unit.
 pub(crate) fn recoverable(failed: bool, hook_failed: bool) -> bool {

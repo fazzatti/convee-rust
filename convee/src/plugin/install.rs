@@ -190,11 +190,12 @@ pub async fn replace_async<O, E, N, F: Future<Output = Result<O, N>>>(
         cleanup,
     } = error;
     let cause = match cause {
-        Some(Cause::Domain(e)) => match f(e).await {
-            Ok(v) if cleanup.is_empty() => return Ok(v),
-            Ok(_) => None,
-            Err(next) => Some(Cause::Domain(next)),
-        },
+        Some(Cause::Domain(e)) => {
+            match crate::core::typed_recovery(f(e).await, !cleanup.is_empty()) {
+                Ok(value) => return Ok(value),
+                Err(next) => next.map(Cause::Domain),
+            }
+        }
         Some(Cause::Runtime(d)) => Some(Cause::Runtime(d)),
         None => None,
     };
