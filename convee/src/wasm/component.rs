@@ -38,8 +38,8 @@ impl Component{
     pub fn file(path:impl Into<PathBuf>)->Self{
         let path=path.into();
         Self::from_source(move|limit|{
-            let file=std::fs::File::open(&path).map_err(load_error)?;
-            read_source(file,limit)
+            let mut file=std::fs::File::open(&path).map_err(load_error)?;
+            read_source(&mut file,limit)
         })
     }
 
@@ -72,7 +72,7 @@ impl Component{
 
 fn load_error(e:std::io::Error)->Fault{Fault::new("WASM_LOAD",e.to_string())}
 
-fn read_source(source:impl Read,limit:usize)->Result<Arc<[u8]>,Fault>{
+fn read_source(source:&mut dyn Read,limit:usize)->Result<Arc<[u8]>,Fault>{
     let mut bytes=Vec::new();
     source.take((limit as u64).saturating_add(1)).read_to_end(&mut bytes).map_err(load_error)?;
     Ok(bytes.into())
@@ -211,13 +211,13 @@ mod unit_tests {
 
     #[test]
     fn file_reads_are_bounded_even_when_size_is_unknown(){
-        let bytes=read_source(std::io::repeat(7),30).unwrap();
+        let bytes=read_source(&mut std::io::repeat(7),30).unwrap();
         assert_eq!(bytes.as_ref(),[7;31]);
-        assert_eq!(read_source(&b"ok"[..],usize::MAX).unwrap().as_ref(),b"ok");
+        assert_eq!(read_source(&mut &b"ok"[..],usize::MAX).unwrap().as_ref(),b"ok");
         struct Broken;
         impl Read for Broken{
             fn read(&mut self,_:&mut [u8])->std::io::Result<usize>{Err(std::io::Error::other("I/O failure"))}
         }
-        assert_eq!(read_source(Broken,10).unwrap_err().code,"WASM_LOAD");
+        assert_eq!(read_source(&mut Broken,10).unwrap_err().code,"WASM_LOAD");
     }
 }

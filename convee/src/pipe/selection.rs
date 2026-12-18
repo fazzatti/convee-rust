@@ -1,0 +1,116 @@
+//! Rebuild edited child paths inside out. Outer plugins are re-checked
+//! against the new error type, even when the inner edit changes that type.
+use super::{Chain,First,Then,Pipe};
+use crate::{Merge,Step,Unit,step::AsAsync,plugin::{Attach,Decorated,Filtered,Filterable}};
+use std::sync::Arc;
+
+pub trait Selectable<R>:Unit{
+    type Selection;
+    fn select(&self,rebuild:R)->Self::Selection;
+}
+
+pub trait Rebuild<D:Unit>{
+    type Derived:Unit;
+    fn rebuild(self,child:Step<D>)->Step<Self::Derived>;
+}
+
+pub struct End;
+impl<D:Unit> Rebuild<D> for End{
+    type Derived=D;
+    fn rebuild(self,child:Step<D>)->Step<D>{child}
+}
+
+impl<D:Unit> Step<D>{
+    /// Inspect or derive the direct children of a pipeline. Named pipes
+    /// provide an accessor per child. A manual chain uses last and previous.
+    /// Any existing outer plugins must also accept the edited pipeline.
+    pub fn steps(&self)-><D as Selectable<End>>::Selection where D:Selectable<End>{
+        self.definition.select(End)
+    }
+}
+
+pub struct Layer<P,R>(P,R);
+impl<D:Unit,P:Attach<D>,R:Rebuild<Decorated<D,P>>> Rebuild<D> for Layer<P,R>{
+    type Derived=R::Derived;
+    fn rebuild(self,child:Step<D>)->Step<Self::Derived>{
+        self.1.rebuild(child.with_plugin(self.0))
+    }
+}
+impl<D:Selectable<Layer<P,R>>,P:Attach<D>,R> Selectable<R> for Decorated<D,P>{
+    type Selection=D::Selection;
+    fn select(&self,rebuild:R)->Self::Selection{
+        self.0.select(Layer(self.1.clone(),rebuild))
+    }
+}
+
+pub struct Lift<R>(R);
+impl<D:Unit,R:Rebuild<AsAsync<D>>> Rebuild<D> for Lift<R>{
+    type Derived=R::Derived;
+    fn rebuild(self,child:Step<D>)->Step<Self::Derived>{
+        self.0.rebuild(child.as_async())
+    }
+}
+impl<D:Selectable<Lift<R>>,R> Selectable<R> for AsAsync<D>{
+    type Selection=D::Selection;
+    fn select(&self,rebuild:R)->Self::Selection{self.0.select(Lift(rebuild))}
+}
+
+pub struct Omit<R>(Arc<str>,R);
+impl<D:Filterable,R:Rebuild<Filtered<D>>> Rebuild<D> for Omit<R>{
+    type Derived=R::Derived;
+    fn rebuild(self,child:Step<D>)->Step<Self::Derived>{
+        self.1.rebuild(child.without_plugin(self.0))
+    }
+}
+impl<D:Selectable<Omit<R>>,R> Selectable<R> for Filtered<D>{
+    type Selection=D::Selection;
+    fn select(&self,rebuild:R)->Self::Selection{self.0.select(Omit(self.1.clone(),rebuild))}
+}
+
+pub struct Positions<C,R>(Pipe<C>,R);
+impl<C:Chain,R> Selectable<R> for Pipe<C>{
+    type Selection=Positions<C,R>;
+    fn select(&self,rebuild:R)->Self::Selection{Positions(self.clone(),rebuild)}
+}
+
+pub struct Cursor<C,R>(Pipe<C>,R);
+impl<C:Chain,R> Positions<C,R>{
+    /// Select the last direct child of a manually constructed pipeline.
+    pub fn last(self)->Cursor<C,R>{Cursor(self.0,self.1)}
+}
+
+pub struct Append<B,R>(B,R);
+impl<A:Chain,B:Unit<Input=A::Output>,R:Rebuild<Pipe<Then<A,B>>>> Rebuild<Pipe<A>> for Append<B,R>
+where A::Mode:Merge<B::Mode>{
+    type Derived=R::Derived;
+    fn rebuild(self,prefix:Step<Pipe<A>>)->Step<Self::Derived>{
+        self.1.rebuild(prefix.then(Step::new(self.0)))
+    }
+}
+
+impl<A:Chain,B:Unit<Input=A::Output>,R> Cursor<Then<A,B>,R> where A::Mode:Merge<B::Mode>{
+    /// Move one direct child toward the start of the pipeline.
+    pub fn previous(self)->Cursor<A,Append<B,R>>{
+        let Pipe{chain:Then(a,b),id,identity}=self.0;
+        Cursor(Pipe{chain:a,id,identity},Append(b,self.1))
+    }
+    /// Copy this child into an independent step.
+    pub fn get(self)->Step<B>{Step::new(self.0.chain.1)}
+    /// Return a new whole pipeline with a plugin added to this position.
+    pub fn with_plugin<P:Attach<B>>(self,p:P)->Step<R::Derived>
+    where Then<A,Decorated<B,P>>:Chain,R:Rebuild<Pipe<Then<A,Decorated<B,P>>>>{
+        let Pipe{chain:Then(a,b),id,identity}=self.0;
+        self.1.rebuild(Step::new(Pipe{chain:Then(a,Decorated(b,p)),id,identity}))
+    }
+}
+
+impl<D:Unit,R> Cursor<First<D>,R>{
+    /// Copy the first child into an independent step.
+    pub fn get(self)->Step<D>{Step::new(self.0.chain.0)}
+    /// Add a plugin to the first child and restore the remaining stages.
+    pub fn with_plugin<P:Attach<D>>(self,p:P)->Step<R::Derived>
+    where R:Rebuild<Pipe<First<Decorated<D,P>>>>{
+        let Pipe{chain:First(d),id,identity}=self.0;
+        self.1.rebuild(Step::new(Pipe{chain:First(Decorated(d,p)),id,identity}))
+    }
+}

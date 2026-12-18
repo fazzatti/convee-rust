@@ -113,18 +113,9 @@ where
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DuplicateId(pub Arc<str>);
 
-/// Typed direct-child access provided by a named `#[pipe]`.
+mod selection;
 #[doc(hidden)]
-pub trait Selectable: Unit {
-    type Selection;
-    fn select(&self) -> Self::Selection;
-}
-
-impl<D: Selectable> Step<D> {
-    /// Select a named child of this pipeline. Attaching a plugin to the
-    /// selected child returns another complete, independently usable pipe.
-    pub fn steps(&self) -> D::Selection { self.definition.select() }
-}
+pub use selection::*;
 
 impl<C: Chain> Pipe<C> {
     #[doc(hidden)]

@@ -295,3 +295,14 @@ async fn a_failed_call_budget_retires_before_entering_the_guest(){
     owner.dispose().await.unwrap();
     assert_eq!(c.disposals.load(SeqCst),2);
 }
+
+#[test]
+fn a_custom_session_needs_no_metering_adapter(){
+    struct Host;
+    impl Session for Host{
+        fn dispose(self)->Result<(),Fault>{Ok(())}
+    }
+    let mut host=Host;
+    host.begin_call().unwrap();
+    host.dispose().unwrap();
+}

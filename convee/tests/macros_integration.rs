@@ -295,3 +295,16 @@ fn state_capabilities_flow_through_single_and_multi_hook_macros(){
     assert_eq!(sort_and_sum.run_with(&ctx,vec![4,2,3]).unwrap(),9);
     assert_eq!(ctx.step_state("sort_and_sum").get::<i32>("first").as_deref(),Some(&2));
 }
+
+#[test]
+fn a_named_step_can_be_edited_after_wrapping_its_parent(){
+    let original=prices.with_plugin(plugin().on_input(|n:u8|n-1)).with_plugin(plugin().on_output(|n:u8|n+2));
+    let derived=original.steps().fallible().with_plugin(plugin().recover(|_:u16|9));
+    let outcome:Outcome<u8,Either<std::convert::Infallible,i16>>=derived(1);
+    assert_eq!(outcome.unwrap(),11);
+    assert_eq!(derived.plugins().len(),2);
+    assert_eq!(original(1).unwrap_err().domain(),Some(&Either::Left(1)));
+    assert_eq!(derived.steps().negative().get()(2).unwrap(),2);
+    let edited=derived.steps().negative().with_plugin(plugin().recover(|_:i16|5));
+    assert_eq!(edited(2).unwrap(),7);
+}

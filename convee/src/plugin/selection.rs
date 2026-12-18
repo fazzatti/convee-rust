@@ -22,7 +22,7 @@ impl<D:Filterable> Filterable for Filtered<D>{}
 
 /// An immutable local view with selected outer plugins omitted.
 #[derive(Clone)]
-pub struct Filtered<D>(D,Arc<str>);
+pub struct Filtered<D>(pub(crate) D,pub(crate) Arc<str>);
 
 impl<D:Filterable> Step<D>{
     /// Derive a view without any existing registration with this ID.

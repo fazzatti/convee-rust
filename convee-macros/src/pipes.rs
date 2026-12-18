@@ -63,6 +63,7 @@ pub(crate) fn expand(attr: Tokens, item: ItemFn) -> syn::Result<Tokens> {
     let inner=quote!(::convee::pipe::Pipe<#seq>);
     let fields=quote!(#marker<#(#vars),*>);
     let generics=quote!(<#(#vars: ::convee::Unit),*>);
+    let selector_generics=quote!(<__Outer,#(#vars: ::convee::Unit),*>);
     let make=slots.iter().skip(1).fold(
         quote!(::convee::pipe::First(self.0.definition().clone())),
         |acc,i|quote!(::convee::pipe::Then(#acc,self.#i.definition().clone())),
@@ -88,20 +89,21 @@ pub(crate) fn expand(attr: Tokens, item: ItemFn) -> syn::Result<Tokens> {
         values[pos]=quote!(self.0.#index.with_plugin(__plugin));
         methods.push(quote!{
             #[doc=concat!("Select child ",stringify!(#accessor)," for a local plugin.")]
-            pub fn #accessor(self)->#target<#(#vars),*> { #target(self.0) }
+            pub fn #accessor(self)->#target<__Outer,#(#vars),*> { #target(self.0,self.1) }
         });
         selectors.push(quote!{
             #[doc(hidden)]
             #[allow(non_camel_case_types)]
-            #vis struct #target #generics (#fields);
-            impl #generics #target<#(#vars),*>{
+            #vis struct #target #selector_generics (#fields,__Outer);
+            impl #selector_generics #target<__Outer,#(#vars),*>{
                 /// Derive a whole pipeline with just this child extended.
                 pub fn with_plugin<__Plugin>(self,__plugin:__Plugin)
-                    -> ::convee::Step<#marker<#(#selected),*>>
+                    -> ::convee::Step<<__Outer as ::convee::pipe::Rebuild<#marker<#(#selected),*>>>::Derived>
                 where __Plugin: ::convee::plugin::Attach<#child>,
-                    #derived: ::convee::pipe::Chain
+                    #derived: ::convee::pipe::Chain,
+                    __Outer: ::convee::pipe::Rebuild<#marker<#(#selected),*>>
                 {
-                    ::convee::Step::new(#marker(#(#values),*))
+                    ::convee::pipe::Rebuild::rebuild(self.1,::convee::Step::new(#marker(#(#values),*)))
                 }
                 /// Inspect this child without applying a change.
                 pub fn get(self)->::convee::Step<#child>{ self.0.#index }
@@ -144,11 +146,11 @@ pub(crate) fn expand(attr: Tokens, item: ItemFn) -> syn::Result<Tokens> {
         };
         #[doc(hidden)]
         #[allow(non_camel_case_types)]
-        #vis struct #select #generics (#fields);
-        impl #generics #select<#(#vars),*> { #(#methods)* }
-        impl #generics ::convee::pipe::Selectable for #fields where #seq: ::convee::pipe::Chain{
-            type Selection=#select<#(#vars),*>;
-            fn select(&self)->Self::Selection{#select(self.clone())}
+        #vis struct #select #selector_generics (#fields,__Outer);
+        impl #selector_generics #select<__Outer,#(#vars),*> { #(#methods)* }
+        impl #selector_generics ::convee::pipe::Selectable<__Outer> for #fields where #seq: ::convee::pipe::Chain{
+            type Selection=#select<__Outer,#(#vars),*>;
+            fn select(&self,__rebuild:__Outer)->Self::Selection{#select(self.clone(),__rebuild)}
         }
         #(#selectors)*
     })

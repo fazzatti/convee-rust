@@ -193,3 +193,21 @@ async fn store_limits_apply_during_instantiation_and_cleanup_runs_on_rejection()
     }
     assert_eq!(calls.load(Ordering::Relaxed),3);
 }
+
+#[tokio::test]
+async fn one_loader_retry_and_all_store_configuration_errors_are_observable(){
+    let loads=Arc::new(AtomicUsize::new(0));
+    let loader=loads.clone();
+    let binding=Component::loader(move||{
+        if loader.fetch_add(1,Ordering::Relaxed)==0{Err(Fault::new("IO","offline"))}
+        else{Ok(MATH.as_bytes().to_vec())}
+    });
+    let module=wasm(binding);
+    assert_eq!(module.preload().await.unwrap_err().code,"IO");
+    module.preload().await.unwrap();
+    assert_eq!(loads.load(Ordering::Relaxed),2);
+    let path=std::path::PathBuf::from("definitely-missing-asset.wasm");
+    assert_eq!(wasm(Component::file(&path)).preload().await.unwrap_err().code,"WASM_LOAD");
+    let host=Component::bytes(MATH.as_bytes()).configure_store(|_|Err(Fault::new("POLICY","rejected")));
+    assert_eq!(wasm(host).persistent(Policy::default()).ready().await.unwrap_err().code,"POLICY");
+}
