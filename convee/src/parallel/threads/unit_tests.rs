@@ -119,6 +119,7 @@ async fn abandoned_warmup_retains_its_original_startup_result(){
     let mut ready=bad.ready(Arc::new(TestRuntime));
     assert!(futures::poll!(&mut ready).is_pending());
     drop(ready);
+    assert!(bad.needs_drain());
     release.send(()).unwrap();
     assert_eq!(bad.ready(Arc::new(TestRuntime)).await.unwrap_err().code,"WRK_STARTUP");
     assert!(!bad.available());
@@ -151,9 +152,11 @@ async fn dropped_calls_cancel_and_quarantine_remote_work(){
         _=&mut run=>panic!("job must still be active"),
     }
     drop(run);
+    assert!(g.needs_drain());
     assert!(ctx.check_cancelled().is_err());
     g.call((),Context::new(()),rt).await.unwrap();
     assert_eq!(starts.load(Ordering::SeqCst),2);
+    assert!(!g.needs_drain());
     g.release().unwrap();
 }
 

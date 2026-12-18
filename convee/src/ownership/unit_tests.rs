@@ -2,10 +2,19 @@ use futures::FutureExt;
 use super::*;
 use crate::runtime::{RuntimeError, Task};
 
-struct Dummy(bool);
+enum Dummy{
+    Ordinary,
+    Panics,
+    Draining(std::sync::mpsc::Sender<std::thread::ThreadId>),
+}
 impl Resource for Dummy {
+    fn needs_drain(&self)->bool{matches!(self,Self::Draining(_))}
     fn release(&self) -> Result<(), OwnerError> {
-        assert!(!self.0);
+        match self {
+            Self::Ordinary=>{},
+            Self::Panics=>panic!("release"),
+            Self::Draining(tx)=>tx.send(std::thread::current().id()).unwrap(),
+        }
         Ok(())
     }
 }
@@ -23,7 +32,7 @@ impl Runtime for Refuse {
 #[tokio::test]
 async fn a_panicked_release_is_terminal() {
     let p = Pool::new(
-        || Dummy(true),
+        || Dummy::Panics,
         1,
         Some(Policy::default().reopen_on_use(true)),
     );
@@ -39,7 +48,7 @@ async fn a_panicked_release_is_terminal() {
 #[tokio::test]
 async fn stale_timers_and_missing_services_fail_safely() {
     let p = Pool::new(
-        || Dummy(false),
+        || Dummy::Ordinary,
         1,
         Some(Policy::default().idle_timeout(Duration::from_secs(1))),
     );
@@ -54,7 +63,7 @@ async fn stale_timers_and_missing_services_fail_safely() {
 #[tokio::test]
 async fn two_releases_drain_all_waiters_and_terminal_wins() {
     let p = Pool::new(
-        || Dummy(false),
+        || Dummy::Ordinary,
         2,
         Some(Policy::default().reopen_on_use(true)),
     );
@@ -76,7 +85,7 @@ async fn two_releases_drain_all_waiters_and_terminal_wins() {
 #[tokio::test(start_paused = true)]
 async fn expired_deadline_does_not_retain_or_revive_the_owner() {
     let p = Pool::new(
-        || Dummy(false),
+        || Dummy::Ordinary,
         1,
         Some(Policy::default().idle_timeout(Duration::from_secs(1))),
     );
@@ -92,10 +101,10 @@ async fn expired_deadline_does_not_retain_or_revive_the_owner() {
 #[cfg(feature="tokio")]
 #[tokio::test(start_paused=true)]
 async fn ordinary_release_idle_reuse_and_terminal_paths() {
-    let fresh=Pool::new(||Dummy(false),1,None);
+    let fresh=Pool::new(||Dummy::Ordinary,1,None);
     let rt=crate::runtime::current();
     fresh.enter(rt.clone()).unwrap().finish().unwrap();
-    let p=Pool::new(||Dummy(false),1,Some(Policy::default().idle_timeout(Duration::from_secs(1))));
+    let p=Pool::new(||Dummy::Ordinary,1,Some(Policy::default().idle_timeout(Duration::from_secs(1))));
     p.enter(rt.clone()).unwrap().finish().unwrap();
     tokio::task::yield_now().await;
     p.enter(rt.clone()).unwrap().finish().unwrap();
@@ -109,7 +118,7 @@ async fn ordinary_release_idle_reuse_and_terminal_paths() {
 #[test]
 fn reject_zero_capacity_and_zero_idle_delay_before_resource_allocation(){
     for (limit,policy) in [(0,None),(2,Some(Policy::default().idle_timeout(Duration::ZERO)))]{
-        let p=Pool::new(||Dummy(false),limit,policy);
+        let p=Pool::new(||Dummy::Ordinary,limit,policy);
         assert!(matches!(p.enter(Some(Arc::new(Refuse))),Err(OwnerError::Configuration)));
         assert_eq!(p.status().active,0);
         assert_eq!(p.status().generation,0);
@@ -118,7 +127,7 @@ fn reject_zero_capacity_and_zero_idle_delay_before_resource_allocation(){
 
 #[tokio::test]
 async fn a_waiter_observes_only_the_generation_it_closed(){
-    let p=Pool::new(|| Dummy(false),1,Some(Policy::default().reopen_on_use(true)));
+    let p=Pool::new(|| Dummy::Ordinary,1,Some(Policy::default().reopen_on_use(true)));
     let first=p.enter(None).unwrap();
     let mut old=Box::pin(p.close(false));
     assert!(futures::poll!(&mut old).is_pending());
@@ -144,7 +153,7 @@ async fn a_failed_timer_cannot_close_a_later_call(){
         }
         fn sleep(&self,_:Duration)->Task{Box::pin(future::pending())}
     }
-    let p=Pool::new(||Dummy(false),1,Some(Policy::default().idle_timeout(Duration::from_secs(1))));
+    let p=Pool::new(||Dummy::Ordinary,1,Some(Policy::default().idle_timeout(Duration::from_secs(1))));
     let rt=Arc::new(Reentrant{pool:p.clone(),active:Mutex::new(None)});
     assert_eq!(p.enter(Some(rt.clone())).unwrap().finish(),Err(OwnerError::Configuration));
     assert_eq!(p.status().active,1);
@@ -164,7 +173,7 @@ async fn panicking_idle_timer_permanently_retires_the_owner(){
         }
         fn sleep(&self,_:Duration)->Task{Box::pin(async{panic!("missing reactor")})}
     }
-    let p=Pool::new(||Dummy(false),1,Some(Policy::default().reopen_on_use(true).idle_timeout(Duration::from_secs(1))));
+    let p=Pool::new(||Dummy::Ordinary,1,Some(Policy::default().reopen_on_use(true).idle_timeout(Duration::from_secs(1))));
     p.enter(Some(Arc::new(Timer))).unwrap().finish().unwrap();
     tokio::task::yield_now().await;
     assert_eq!(p.status().phase,Phase::Closed);
@@ -189,4 +198,21 @@ async fn deferred_cleanup_failure_is_terminal_even_when_reopening_is_enabled(){
         assert_eq!(pool.check(),Err(expected));
         assert_eq!(pool.status().phase,Phase::Closed);
     }
+}
+
+#[test]
+fn overlap_of_fresh_resources_never_joins_an_abandoned_call_on_the_reactor(){
+    let (tx,rx)=std::sync::mpsc::channel();
+    let owner=Pool::new(move||Dummy::Draining(tx.clone()),2,None);
+    let first=owner.enter(None).unwrap();
+    let second=owner.enter(None).unwrap();
+    drop(first);
+    assert_eq!(owner.status().active,1);
+    drop(second);
+    assert_eq!(owner.status().active,0);
+    for _ in 0..2{
+        let thread=rx.recv_timeout(Duration::from_secs(4)).unwrap();
+        assert_ne!(thread,std::thread::current().id());
+    }
+    assert!(rx.try_recv().is_err());
 }

@@ -110,9 +110,9 @@ jobs:
           cache-on-failure: true
       - run: cargo llvm-cov --workspace --all-features --branch --no-report
       - run: |
-          cargo llvm-cov report --branch --fail-under-regions 100 --fail-under-lines 100 --fail-uncovered-functions 0
           cargo llvm-cov report --branch --json --output-path /tmp/branch-report.json
           python3 verification/branches.py /tmp/branch-report.json
+          cargo llvm-cov report --branch --fail-under-regions 100 --fail-under-lines 100 --fail-uncovered-functions 0
   models:
     runs-on: ubuntu-latest
     timeout-minutes: 10

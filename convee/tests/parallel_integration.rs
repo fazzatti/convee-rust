@@ -548,9 +548,9 @@ async fn closing_an_abandoned_warmup_waits_without_stalling_the_executor(){
     let w=worker_with(move||{
         start.notify_one();
         gate.lock().unwrap().recv_timeout(Duration::from_secs(4)).unwrap();
-        Ok::<_,()>(|n:u16,_:&Context|Ok::<_,()>(n))
+        Ok::<_,()>(|():(),_:&Context|Ok::<_,()>(()))
     });
-    let owner=parallel(w).split(|g,n|g.job(n)).join(|n|n).persistent(Policy::default());
+    let owner=parallel(w).split(|g,():()|g.job(())).join(|()|()).persistent(Policy::default());
     let mut warm=Box::pin(owner.ready());
     tokio::select!{
         _=started.notified()=>{},
@@ -562,4 +562,50 @@ async fn closing_an_abandoned_warmup_waits_without_stalling_the_executor(){
     release.send(()).unwrap();
     close.await.unwrap();
     assert_eq!(owner.status().phase,convee::ownership::Phase::Closed);
+}
+
+#[tokio::test]
+async fn shared_generation_stays_open_until_the_last_overlapping_invocation_leaves(){
+    use convee::ownership::Phase as Lifecycle;
+    use tokio::sync::Notify;
+    let start=Arc::new([Notify::new(),Notify::new()]);
+    let release=Arc::new([Notify::new(),Notify::new()]);
+    let (starts,gates)=(start.clone(),release.clone());
+    let unit=async_step(move |index:usize|{
+        let (starts,gates)=(starts.clone(),gates.clone());
+        async move{
+            starts[index].notify_one();
+            gates[index].notified().await;
+            Ok::<_,()>(index)
+        }
+    });
+    let owner=parallel(worker(unit).count(2))
+        .split(|g,index:usize|g.job(index))
+        .join(|value|value)
+        .persistent(Policy::default().reopen_on_use(true));
+    let run=owner.step();
+    let first=tokio::spawn(run(0));
+    let second=tokio::spawn(run(1));
+    tokio::time::timeout(Duration::from_secs(10),async{
+        start[0].notified().await;
+        start[1].notified().await;
+    }).await.unwrap();
+    assert_eq!(owner.status().generation,1);
+    assert_eq!(owner.status().active,2);
+    release[1].notify_one();
+    assert_eq!(second.await.unwrap().unwrap(),1);
+    assert_eq!(owner.status().active,1);
+    assert_eq!(owner.status().phase,Lifecycle::Open);
+    let mut close=Box::pin(owner.close());
+    assert!(futures::poll!(&mut close).is_pending());
+    assert_eq!(owner.status().phase,Lifecycle::Closing);
+    assert!(run(1).await.is_err());
+    release[0].notify_one();
+    assert_eq!(first.await.unwrap().unwrap(),0);
+    close.await.unwrap();
+    assert_eq!(owner.status().active,0);
+    owner.ready().await.unwrap();
+    assert_eq!(owner.status().generation,2);
+    owner.dispose().await.unwrap();
+    assert_eq!(owner.status().phase,Lifecycle::Closed);
 }
