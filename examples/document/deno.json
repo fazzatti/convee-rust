@@ -1,0 +1,7 @@
+{
+  "imports": {
+    "@convee": "jsr:@fifo/convee@2.4.1",
+    "@convee/wasm": "jsr:@fifo/convee@2.4.1/wasm",
+    "@convee/wasm/jco": "jsr:@fifo/convee@2.4.1/wasm/jco"
+  }
+}

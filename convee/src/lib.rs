@@ -7,6 +7,7 @@ pub mod concurrent;
 pub mod context;
 mod core;
 pub mod error;
+pub mod guest;
 pub mod ownership;
 #[cfg(feature = "parallel")]
 pub mod parallel;
@@ -44,7 +45,7 @@ pub mod prelude {
     pub use crate::Policy;
     pub use crate::{
         BatchError, Cancellation, CapacityScope, Capture, Cause, Context, ConveeError, Either, Job,
-        Outcome, Phase, Recovery, RunContext, Runtime, Settled, Step, async_step, chain,
+        Outcome, Phase, Recovery, RunContext, export_steps, Runtime, Settled, Step, async_step, chain,
         concurrent, pipe, plugin, step, task, try_step,
     };
     #[cfg(feature = "parallel")]

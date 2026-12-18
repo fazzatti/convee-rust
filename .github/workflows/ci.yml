@@ -6,6 +6,42 @@ concurrency:
   group: sdk-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  interop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: fazzatti/convee
+          ref: 8309494b229c7e74bc932cfe20e8bf6e3bc59e59
+          path: examples/document/reference
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: "24.1.0"
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
+        with:
+          deno-version: "2.9.6"
+      - run: rustup target add wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          workspaces: |
+            .
+            examples/document
+          key: interop
+          cache-on-failure: true
+      - run: cargo test --manifest-path examples/document/Cargo.toml
+      - working-directory: examples/document
+        run: |
+          npm ci --ignore-scripts
+          npm run build
+          test -s generated/document.component.wasm
+      - working-directory: examples/document
+        run: deno test --config=reference/deno.json --allow-read=generated --allow-env=JCO_DEBUG document.integration.test.ts
+      - run: cargo test --workspace --all-features --test component_integration -- --ignored
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 30

@@ -111,7 +111,7 @@ const CHECK:&str=r#"
       i32.const 0))
   (core instance $i (instantiate $m))
   (func (export "check") (param "n" u32) (result (result u32 (error u32)))
-    (canon lift (core func $i "check") (memory $i "mem"))))
+    (canon lift (core func $i "check") (memory (core memory $i "mem")))))
 "#;
 
 #[tokio::test]

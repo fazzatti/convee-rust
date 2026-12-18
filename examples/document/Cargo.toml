@@ -1,0 +1,23 @@
+[package]
+name = "convee-document"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+convee = { path = "../../convee" }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wit-bindgen = "=0.62.0"
+
+[profile.release]
+opt-level = "s"
+codegen-units = 1
+lto = true
+panic = "abort"
+strip = "debuginfo"
