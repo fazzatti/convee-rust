@@ -25,7 +25,7 @@ impl<I:Data,S:State,H:Domain,F:Fn(I)->Result<I,H>+Data> Input<I,S> for Try<F>{
         p.try_input(id,move |v,_|async move{f(v)})
     }
 }
-impl<I:Data,S:State,H:Domain,F:Fn(I,Context<S>)->Fut+Data,Fut:Future<Output=Result<I,H>>+Send+'static> Input<I,S> for Wait<F,H>{
+impl<I:Data,S:State,H:Domain,F:Fn(I,Context<S>)->Fut+Data,Fut:Future<Output=Result<I,H>>+Send+'static> Input<I,S> for Wait<F,H,I>{
     fn apply<O:Data,E:Domain,G:Gates>(&self,id:Arc<str>,p:Plan<I,O,E,S,G>)->Plan<I,O,E,S,crate::Either<H,G>>{
         p.try_input(id,self.0.clone())
     }
@@ -48,7 +48,7 @@ impl<O:Data,S:State,H:Domain,F:Fn(O)->Result<O,H>+Data> Output<O,S> for Try<F>{
         p.try_output(id,move |v,_|async move{f(v)})
     }
 }
-impl<O:Data,S:State,H:Domain,F:Fn(O,Context<S>)->Fut+Data,Fut:Future<Output=Result<O,H>>+Send+'static> Output<O,S> for Wait<F,H>{
+impl<O:Data,S:State,H:Domain,F:Fn(O,Context<S>)->Fut+Data,Fut:Future<Output=Result<O,H>>+Send+'static> Output<O,S> for Wait<F,H,O>{
     fn apply<I:Data,E:Domain,G:Gates>(&self,id:Arc<str>,p:Plan<I,O,E,S,G>)->Plan<I,O,E,S,crate::Either<H,G>>{
         p.try_output(id,self.0.clone())
     }
@@ -225,5 +225,41 @@ where
         let mut plan=self.output.apply(self.id.clone(),plan);
         self.finally.finish(&self.id, &mut plan.finally);
         self.error.handle(&self.id, plan)
+    }
+}
+
+
+impl<I:Data,S:State,F:Fn(I,&Context<S>)->I+Data> Input<I,S> for Scoped<F,S>{
+    fn apply<O:Data,E:Domain,G:Gates>(&self,id:Arc<str>,mut p:Plan<I,O,E,S,G>)->Plan<I,O,E,S,G>{
+        let f=self.0.clone();
+        p.add_input(id,move|i,c|async move{f(i,&c)});
+        p
+    }
+}
+
+impl<O:Data,S:State,F:Fn(O,&Context<S>)->O+Data> Output<O,S> for Scoped<F,S>{
+    fn apply<I:Data,E:Domain,G:Gates>(&self,id:Arc<str>,mut p:Plan<I,O,E,S,G>)->Plan<I,O,E,S,G>{
+        let f=self.0.clone();
+        p.add_output(id,move|o,c|async move{f(o,&c)});
+        p
+    }
+}
+
+impl<I:Data,O:Data,E:Domain,N:Domain,S:State,F:Fn(E,&I,&Context<S>)->Result<O,N>+Data> Handle<I,O,E,S> for Scoped<F,S>{
+    fn handle<G:Gates>(&self,id:&Arc<str>,p:Plan<I,O,E,S,G>)->Plan<I,O,N,S,G>{
+        let f=self.0.clone();
+        p.recover(id.clone(),Box::new(move|(e,i),c|async move{
+            replace_async(e,|err|async move{f(err,&i,&c)}).await
+        }.boxed()))
+    }
+}
+
+impl<S:State,F:Fn(&Context<S>)+Data> Finish<S> for Scoped<F,S>{
+    fn finish(&self,id:&Arc<str>,hooks:&mut Vec<Finalizer<S>>){
+        let f=self.0.clone();
+        hooks.push((id.clone(),Box::new(move|(),c|async move{
+            f(&c);
+            Ok(())
+        }.boxed())));
     }
 }

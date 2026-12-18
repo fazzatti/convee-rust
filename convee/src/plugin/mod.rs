@@ -90,12 +90,19 @@ pub struct Try<F>(pub F);
 #[derive(Clone)]
 pub struct Await<F>(pub F);
 #[doc(hidden)]
-pub struct Wait<F,H>(F,std::marker::PhantomData<fn()->H>);
-impl<F:Clone,H> Clone for Wait<F,H>{
+pub struct Wait<F,H,T>(F,std::marker::PhantomData<fn(T)->H>);
+impl<F:Clone,H,T> Clone for Wait<F,H,T>{
     fn clone(&self)->Self{Self(self.0.clone(),std::marker::PhantomData)}
 }
-impl<F:Data,H:Domain> Slot for Wait<F,H>{type Mode=Async;const PRESENT:bool=true;}
-impl<F:Data,H:Domain> Present for Wait<F,H>{}
+impl<F:Data,H:Domain,T:Data> Slot for Wait<F,H,T>{type Mode=Async;const PRESENT:bool=true;}
+impl<F:Data,H:Domain,T:Data> Present for Wait<F,H,T>{}
+#[doc(hidden)]
+pub struct Scoped<F,S>(F,std::marker::PhantomData<fn(&S)>);
+impl<F:Clone,S> Clone for Scoped<F,S>{
+    fn clone(&self)->Self{Self(self.0.clone(),std::marker::PhantomData)}
+}
+impl<F:Data,S:State> Slot for Scoped<F,S>{type Mode=Immediate;const PRESENT:bool=true;}
+impl<F:Data,S:State> Present for Scoped<F,S>{}
 #[doc(hidden)]
 #[derive(Clone)]
 pub struct Inspect<F>(pub F);
@@ -147,6 +154,12 @@ impl<B, C, D> Plugin<Empty, B, C, D> {
             id: self.id,
         }
     }
+    /// Read state and transform the current input in the plugin's own frame.
+    /// The next input handler receives the returned value. A panic stops this phase.
+    pub fn on_input_with<S:State,T:Data,F:Fn(T,&Context<S>)->T+Data>(self,f:F)->Plugin<Scoped<F,S>,B,C,D>{
+        Plugin{input:Scoped(f,std::marker::PhantomData),output:self.output,error:self.error,finally:self.finally,id:self.id}
+    }
+
     /// Transform the input or fail immediately, skipping body recovery.
     pub fn try_input<F>(self, f: F) -> Plugin<Try<F>, B, C, D> {
         Plugin {
@@ -158,7 +171,7 @@ impl<B, C, D> Plugin<Empty, B, C, D> {
         }
     }
     /// Transform the input asynchronously with an invocation context.
-    pub fn async_input<T,S:State,H:Domain,F:Fn(T,Context<S>)->Fut,Fut:Future<Output=Result<T,H>>>(self,f:F)->Plugin<Wait<F,H>,B,C,D>{
+    pub fn async_input<T:Data,S:State,H:Domain,F:Fn(T,Context<S>)->Fut+Data,Fut:Future<Output=Result<T,H>>+Send+'static>(self,f:F)->Plugin<Wait<F,H,T>,B,C,D>{
         Plugin {
             input: Wait(f,std::marker::PhantomData),
             output: self.output,
@@ -180,6 +193,12 @@ impl<A, C, D> Plugin<A, Empty, C, D> {
             id: self.id,
         }
     }
+    /// Transform a successful or recovered output using the run's state.
+    /// A panic stops the remaining output handlers and still triggers cleanup.
+    pub fn on_output_with<S:State,T:Data,F:Fn(T,&Context<S>)->T+Data>(self,f:F)->Plugin<A,Scoped<F,S>,C,D>{
+        Plugin{input:self.input,output:Scoped(f,std::marker::PhantomData),error:self.error,finally:self.finally,id:self.id}
+    }
+
     /// Transform an output or fail without re-entering recovery.
     pub fn try_output<F>(self, f: F) -> Plugin<A, Try<F>, C, D> {
         Plugin {
@@ -191,7 +210,7 @@ impl<A, C, D> Plugin<A, Empty, C, D> {
         }
     }
     /// Transform the output asynchronously with an invocation context.
-    pub fn async_output<T,S:State,H:Domain,F:Fn(T,Context<S>)->Fut,Fut:Future<Output=Result<T,H>>>(self,f:F)->Plugin<A,Wait<F,H>,C,D>{
+    pub fn async_output<T:Data,S:State,H:Domain,F:Fn(T,Context<S>)->Fut+Data,Fut:Future<Output=Result<T,H>>+Send+'static>(self,f:F)->Plugin<A,Wait<F,H,T>,C,D>{
         Plugin {
             input: self.input,
             output: Wait(f,std::marker::PhantomData),
@@ -213,6 +232,12 @@ impl<A, B, D> Plugin<A, B, Empty, D> {
             id: self.id,
         }
     }
+    /// Handle a body error with its effective input and the plugin's live context.
+    /// Return Ok to recover or Err to pass a typed replacement to later handlers.
+    pub fn on_error_with<S:State,I:Data,O:Data,E:Domain,N:Domain,F:Fn(E,&I,&Context<S>)->Result<O,N>+Data>(self,f:F)->Plugin<A,B,Scoped<F,S>,D>{
+        Plugin{input:self.input,output:self.output,error:Scoped(f,std::marker::PhantomData),finally:self.finally,id:self.id}
+    }
+
     /// Resolve every domain error to a value, eliminating it from the signature.
     pub fn recover<F>(self, f: F) -> Plugin<A, B, Fallback<F>, D> {
         Plugin {
@@ -265,6 +290,11 @@ impl<A, B, C> Plugin<A, B, C, Empty> {
             finally: Map(f),
             id: self.id,
         }
+    }
+    /// Read or release scoped state on every completed exit. A panic is added
+    /// to the cleanup diagnostics and the remaining finalizers continue.
+    pub fn on_finally_with<S:State,F:Fn(&Context<S>)+Data>(self,f:F)->Plugin<A,B,C,Scoped<F,S>>{
+        Plugin{input:self.input,output:self.output,error:self.error,finally:Scoped(f,std::marker::PhantomData),id:self.id}
     }
     /// Run fallible cleanup. Failure is aggregated and remaining hooks still run.
     pub fn try_finally<F>(self, f: F) -> Plugin<A, B, C, Try<F>> {
@@ -367,11 +397,12 @@ pub trait Transform<T>: Slot {
     type Add<G:Gates>:Gates;
 }
 impl<T> Transform<T> for Empty {type Add<G:Gates>=G;}
+impl<T,S:State,F:Fn(T,&Context<S>)->T+Data> Transform<T> for Scoped<F,S>{type Add<G:Gates>=G;}
 impl<T,F:Fn(T)->T+Data> Transform<T> for Map<F>{type Add<G:Gates>=G;}
 impl<T,F:Fn(T)->Result<T,H>+Data,H:Domain> Transform<T> for Try<F>{
     type Add<G:Gates>=crate::Either<H,G>;
 }
-impl<T,F:Data,H:Domain> Transform<T> for Wait<F,H>{
+impl<T:Data,F:Data,H:Domain> Transform<T> for Wait<F,H,T>{
     type Add<G:Gates>=crate::Either<H,G>;
 }
 
@@ -387,6 +418,9 @@ impl<I, O, E, N: Domain, F: Fn(E) -> Result<O, N> + Data> ErrorSlot<I, O, E> for
 }
 impl<I, O, E, F: Fn(E) -> O + Data> ErrorSlot<I, O, E> for Fallback<F> {
     type Out = Infallible;
+}
+impl<I,O,E,N:Domain,S:State,F:Fn(E,&I,&Context<S>)->Result<O,N>+Data> ErrorSlot<I,O,E> for Scoped<F,S>{
+    type Out=N;
 }
 impl<I, O, E, N: Domain, F: Fn(E, &I) -> Result<O, N> + Data> ErrorSlot<I, O, E> for Inspect<F> {
     type Out = N;

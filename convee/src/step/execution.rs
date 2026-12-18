@@ -143,10 +143,19 @@ impl<I:Data,O:Data,E:Domain,S:State,G:Gates> Plan<I,O,E,S,G>{
                     let error = result.err().expect("checked failure");
                     let frame = ctx.hook(&id, Phase::Error);
         let _guard=frame.scope();
+                    // Recovery consumes the typed cause. If the hook unwinds,
+                    // keep the existing cleanup evidence and child frames.
+                    let cleanup=error.cleanup.clone();
+                    let trace=error.trace.clone();
                     let call = async { hook((error, input), frame.clone()).await };
                     let recovered = guarded(&frame, call)
                         .await
-                        .unwrap_or_else(|d| Err(ConveeError::fault(d)));
+                        .unwrap_or_else(|d| {
+                            let mut failure=ConveeError::fault(d);
+                            failure.cleanup=cleanup;
+                            failure.trace.extend(trace);
+                            Err(failure)
+                        });
                     if let Err(e) = &recovered {
                         if matches!(&e.cause,Some(Cause::Runtime(d)) if d.frame==frame.frame) {
                             ctx.fail_recovery();
