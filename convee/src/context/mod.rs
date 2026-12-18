@@ -78,6 +78,9 @@ pub struct Context<S = ()> {
     pub(crate) frame: Frame,
     live: Arc<Mutex<Snapshot>>,
     pub(crate) cancel: crate::runtime::Cancellation,
+    pub(crate) supervised: bool,
+    pub(crate) timeout: Option<std::time::Duration>,
+    runtime: Option<Arc<dyn crate::runtime::Runtime>>,
 }
 
 /// A context constructed by the caller. Child steps receive scoped views.
@@ -90,6 +93,9 @@ impl<S> Clone for Context<S> {
             frame: self.frame.clone(),
             live: self.live.clone(),
             cancel: self.cancel.clone(),
+            supervised: self.supervised,
+            timeout: self.timeout,
+            runtime: self.runtime.clone(),
         }
     }
 }
@@ -115,6 +121,9 @@ impl<S> Context<S> {
             })),
             frame,
             cancel: Default::default(),
+            supervised:false,
+            timeout:None,
+            runtime:None,
         }
     }
 
@@ -165,6 +174,35 @@ impl<S> Context<S> {
     /// Select a retained output by typed definition.
     pub fn output_of<D: Unit>(&self, step: &Step<D>) -> Option<Arc<D::Output>> {
         self.get(&step.id())?.output?.downcast().ok()
+    }
+
+    /// Bind an explicit executor. This takes precedence over runtime detection.
+    pub fn with_runtime(mut self, runtime:impl crate::runtime::Runtime)->Self {
+        self.runtime=Some(Arc::new(runtime));
+        self
+    }
+
+    /// Adopt an existing shared runtime adapter.
+    pub fn with_shared_runtime(mut self, runtime:Arc<dyn crate::runtime::Runtime>)->Self {
+        self.runtime=Some(runtime);
+        self
+    }
+
+    /// Resolve the explicit adapter or an active Tokio handle with the Tokio feature.
+    pub fn runtime(&self)->Result<Arc<dyn crate::runtime::Runtime>,crate::runtime::RuntimeError>{
+        self.runtime.clone().or_else(crate::runtime::current).ok_or(crate::runtime::RuntimeError::Missing)
+    }
+
+    /// Use a caller-owned cancellation token for this view of the run.
+    pub fn with_cancellation(mut self,token:crate::runtime::Cancellation)->Self{
+        self.cancel=token;
+        self
+    }
+
+    /// Override the timeout of the next batch invoked in this context.
+    pub fn with_timeout(mut self,duration:std::time::Duration)->Self{
+        self.timeout=Some(duration);
+        self
     }
 
     /// Signal shared by this invocation and its children.

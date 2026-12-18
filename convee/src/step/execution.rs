@@ -15,6 +15,7 @@ pub struct Plan<I,O,E,S> {
     pub(crate) inputs: Vec<Transform<I,S>>,
     pub(crate) outputs: Vec<Transform<O,S>>,
     pub(crate) finally: Vec<Finalizer<S>>,
+    pub(crate) supervised:bool,
     pub(crate) invalid:Option<Arc<str>>,
     pub(crate) body: Body<I,O,E,S>,
     pub(crate) id: Arc<str>,
@@ -45,7 +46,7 @@ impl<I:Data,O:Data,E:Domain,S:State> Plan<I,O,E,S> {
         id:impl Into<Arc<str>>, f:impl FnOnce(I,Context<S>)->F+Send+'static,
     ) -> Self {
         Self {
-            invalid:None,inputs:vec![],outputs:vec![],finally:vec![],id:id.into(),
+            supervised:false,invalid:None,inputs:vec![],outputs:vec![],finally:vec![],id:id.into(),
             body:Box::new(move |v,ctx| async move {
                 let task=async { f(v,ctx.clone()).await };
                 let result=guarded(&ctx, task).await.map_err(ConveeError::fault)?;
@@ -62,15 +63,18 @@ impl<I:Data,O:Data,E:Domain,S:State> Plan<I,O,E,S> {
     pub fn recover<N:Domain>(
         self,id:Arc<str>, hook: Hook<(ConveeError<E>,Arc<I>),Outcome<O,N>,S>,
     ) -> Plan<I,O,N,S> {
-        let Plan {invalid,inputs,outputs,finally,body,id:step}=self;
+        let Plan {supervised,invalid,inputs,outputs,finally,body,id:step}=self;
         Plan {
-            invalid,inputs,outputs,finally,id:step,
+            supervised,invalid,inputs,outputs,finally,id:step,
             body:Box::new(move |v,ctx| async move {
                 let input=ctx.current_input::<I>();
                 let result=body(v,ctx.clone()).await;
                 let hook_failed=ctx.recovery_failed();
                 if !crate::core::recoverable(result.is_err(),hook_failed) {
-                    return result.map_err(|e| e.map(|_| unreachable!("hook failure has no domain cause")));
+                    return result.map_err(|e| ConveeError {
+                        cause:e.cause.and_then(|c|if let Cause::Runtime(d)=c{Some(Cause::Runtime(d))}else{None}),
+                        cleanup:e.cleanup,trace:e.trace,
+                    });
                 }
                 let error=result.err().expect("checked failure");
                 let frame=ctx.hook(&id,Phase::Error);
@@ -100,7 +104,20 @@ impl<I:Data,O:Data,E:Domain,S:State> Plan<I,O,E,S> {
         self.finally.push((id,Box::new(move |(),c|hook(c).boxed())));
     }
 
+    /// Request an independent task to drain this entire lifecycle on caller cancellation.
+    pub fn supervised(mut self)->Self{
+        self.supervised=true;
+        self
+    }
+
     pub fn execute(self,parent:Context<S>,input:I) -> BoxFuture<'static,Outcome<O,E>> {
+        if self.supervised && !parent.supervised {
+            return crate::runtime::supervise(parent,move |ctx| self.execute_inner(ctx,input)).boxed();
+        }
+        self.execute_inner(parent,input)
+    }
+
+    fn execute_inner(self,parent:Context<S>,input:I) -> BoxFuture<'static,Outcome<O,E>> {
         async move {
             let ctx=parent.enter(self.id);
             if let Some(id)=self.invalid {

@@ -14,10 +14,13 @@ workspace = true
 default = ["macros"]
 macros = ["dep:convee-macros"]
 tokio = ["dep:tokio"]
-parallel = []
+smol = ["dep:async-global-executor", "dep:async-io"]
+parallel = ["futures/executor"]
 
 [dependencies]
 event-listener = "5"
+async-global-executor = { version = "3", optional = true }
+async-io = { version = "2", optional = true }
 convee-macros = { version = "=0.1.0", path = "../convee-macros", optional = true }
 tokio = { version = "1", features = ["rt", "time"], optional = true }
 futures = { version = "0.3", default-features = false, features = ["std", "async-await"] }

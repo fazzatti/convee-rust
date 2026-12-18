@@ -73,9 +73,11 @@ struct Policy(u8);
 
 #[plugin]
 impl Policy {
+    fn threshold(&self)->u8{self.0}
+
     #[input]
     fn restrict(&self,v:u8)->Result<u8,&'static str>{
-        if v>self.0 {Err("over limit")}else{Ok(v)}
+        if v>self.threshold() {Err("over limit")}else{Ok(v)}
     }
 
     #[error]

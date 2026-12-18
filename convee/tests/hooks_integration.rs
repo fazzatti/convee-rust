@@ -90,3 +90,21 @@ async fn asynchronous_cleanup_and_recovery_use_current_run() {
     assert_eq!(fail(9).await.unwrap(),11);
     assert_eq!(calls.load(Ordering::SeqCst),1);
 }
+
+#[tokio::test]
+async fn async_hook_failure_diagnostics() {
+    let fail=async_step(|x:u8|async move{Ok::<_,()>(x)})
+        .with_plugin(plugin().async_output(|_:u8,_:Context|async move{Err::<u8,_>("bad")})
+            .async_finally(|_:Context|async{Err("cleanup")}));
+    let e=fail(0).await.unwrap_err();
+    assert_eq!(e.code(),"RT_000");
+    assert_eq!(e.cleanup[0].cause::<&str>(),Some(&"cleanup"));
+    let unit=pipe(step(|x:u8|x)).then(try_step(|x:u8|Err::<u8,_>(x)));
+    assert_eq!(unit(3).unwrap_err().domain(),Some(&Either::Right(3)));
+    let hook=plugin().on_input(|_:u8|->u8{panic!("{}",String::from("bad"))});
+    let error=unit.with_plugin(hook)(1).unwrap_err();
+    assert_eq!(error.code(),"RT_PANIC");
+    let nested=pipe(try_step(|_:u8|Err::<u8,_>(1u8)).with_plugin(plugin().try_finally(|_:Context|Err("end"))))
+        .with_plugin(plugin().on_error(|v:u8|Err::<u8,_>(u16::from(v))));
+    assert_eq!(nested(1).unwrap_err().domain(),Some(&1u16));
+}

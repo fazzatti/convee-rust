@@ -1,8 +1,15 @@
-//! Cooperative cancellation and runtime-independent execution services.
-use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
-use event_listener::Event;
+//! Cooperative cancellation and optional executor adapters.
+//!
+//! Plain steps and pipelines are driven by the caller. Supervised operations
+//! require a runtime that can keep polling a task after its caller is dropped.
 
-/// Cooperative cancellation signal. Clones share the same request.
+use crate::{Context, Diagnostic, ConveeError, Domain, Outcome, State};
+use event_listener::Event;
+use futures::{FutureExt, channel::oneshot, future::{self,BoxFuture}};
+use std::{sync::{Arc, atomic::{AtomicBool, Ordering}}, time::Duration};
+
+/// Cooperative cancellation signal. Clones share requests. A child receives
+/// parent requests and can be cancelled independently.
 #[derive(Clone, Default)]
 pub struct Cancellation(Arc<Signal>);
 
@@ -10,6 +17,7 @@ pub struct Cancellation(Arc<Signal>);
 struct Signal {
     cancelled: AtomicBool,
     event: Event,
+    parent:Option<Cancellation>,
 }
 
 /// Returned by a cooperative cancellation checkpoint.
@@ -17,6 +25,11 @@ struct Signal {
 pub struct Cancelled;
 
 impl Cancellation {
+    /// Create a linked one-way scope for an independently stoppable operation.
+    pub fn child(&self)->Self {
+        Self(Arc::new(Signal{parent:Some(self.clone()),..Default::default()}))
+    }
+
     /// Mark the invocation cancelled. Repeated requests are harmless.
     pub fn cancel(&self) {
         self.0.cancelled.store(true, Ordering::Release);
@@ -25,14 +38,115 @@ impl Cancellation {
 
     /// Return the current cancellation status.
     pub fn check(&self) -> Result<(), Cancelled> {
-        if self.0.cancelled.load(Ordering::Acquire) { Err(Cancelled) } else { Ok(()) }
+        if self.0.cancelled.load(Ordering::Acquire) { Err(Cancelled) }
+        else if let Some(p)=&self.0.parent {p.check()}
+        else { Ok(()) }
     }
 
-    /// Wait for a request from any owner without missing an early signal.
-    pub async fn cancelled(&self) {
-        let event = self.0.event.listen();
-        if self.check().is_ok() {
-            event.await;
-        }
+    /// Wait for a local or inherited request without missing an early signal.
+    pub fn cancelled(&self) -> BoxFuture<'_,()> {
+        async move {
+            let event = self.0.event.listen();
+            if self.check().is_err(){return}
+            if let Some(p)=&self.0.parent {
+                future::select(event,p.cancelled()).await;
+            }else{
+                event.await;
+            }
+        }.boxed()
     }
+}
+
+/// Owned, movable operation accepted by an executor.
+pub type Task=BoxFuture<'static,()>;
+
+/// Failure to acquire runtime services or to complete a supervised task.
+#[derive(Clone,Debug,PartialEq,Eq)]
+pub enum RuntimeError {
+    /// The operation requires an adapter. Supply one through the context.
+    Missing,
+    /// The executor declined to schedule this task.
+    Rejected(Arc<str>),
+    /// The executor stopped polling before completion.
+    Shutdown,
+}
+
+/// Minimal interface for optional runtime integration.
+///
+/// A successful spawn must detach and poll the operation to completion as long
+/// as the runtime lives. Timers must wake without blocking their caller.
+pub trait Runtime: State {
+    /// Take ownership of the operation or reject it before polling.
+    fn spawn(&self,task:Task)->Result<(),RuntimeError>;
+    /// Return a future ready after the full duration.
+    fn sleep(&self,duration:Duration)->Task;
+}
+
+/// Tokio adapter for an explicit runtime handle. Requires Tokio time support
+/// when using deadlines or idle timers.
+#[cfg(feature="tokio")]
+#[derive(Clone)]
+pub struct Tokio(pub tokio::runtime::Handle);
+
+#[cfg(feature="tokio")]
+impl Runtime for Tokio {
+    fn spawn(&self,task:Task)->Result<(),RuntimeError>{
+        drop(self.0.spawn(task));
+        Ok(())
+    }
+    fn sleep(&self,duration:Duration)->Task{
+        let _guard=self.0.enter();
+        tokio::time::sleep(duration).boxed()
+    }
+}
+
+/// Smol ecosystem adapter using the global executor and async-io reactor.
+#[cfg(feature="smol")]
+#[derive(Clone,Copy,Default)]
+pub struct Smol;
+
+#[cfg(feature="smol")]
+impl Runtime for Smol {
+    fn spawn(&self,task:Task)->Result<(),RuntimeError>{
+        async_global_executor::spawn(task).detach();
+        Ok(())
+    }
+    fn sleep(&self,duration:Duration)->Task{
+        async move {async_io::Timer::after(duration).await;}.boxed()
+    }
+}
+
+pub(crate) fn current()->Option<Arc<dyn Runtime>>{
+    #[cfg(feature="tokio")]
+    if let Ok(handle)=tokio::runtime::Handle::try_current(){
+        return Some(Arc::new(Tokio(handle)));
+    }
+    None
+}
+
+struct CancelOnDrop(Option<Cancellation>);
+impl Drop for CancelOnDrop{
+    fn drop(&mut self){
+        if let Some(token)=self.0.take(){token.cancel()}
+    }
+}
+
+pub(crate) async fn supervise<S:State,T:Send+'static,E:Domain>(
+    mut ctx:Context<S>,
+    operation:impl FnOnce(Context<S>)->BoxFuture<'static,Outcome<T,E>> + Send+'static,
+)->Outcome<T,E>{
+    let frame=ctx.frame.clone();
+    let failure=|e|ConveeError::fault(Diagnostic::new("RT_EXECUTOR",e,frame.clone()));
+    let rt=ctx.runtime().map_err(failure)?;
+    ctx.supervised=true;
+    ctx.cancel=ctx.cancel.child();
+    let mut guard=CancelOnDrop(Some(ctx.cancel.clone()));
+    let (tx,rx)=oneshot::channel();
+    rt.spawn(async move {
+        let value=operation(ctx).await;
+        let _=tx.send(value);
+    }.boxed()).map_err(failure)?;
+    let result=rx.await.map_err(|_|failure(RuntimeError::Shutdown))?;
+    guard.0=None;
+    result
 }

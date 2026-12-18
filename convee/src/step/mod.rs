@@ -138,6 +138,13 @@ impl<D: Unit> Step<D> {
         D::Mode::drive(self.definition.plan().execute(ctx.clone(), input))
     }
 
+    /// Run on the context's executor and drain finalizers if the caller drops its future.
+    /// A missing or stopped runtime returns an RT_EXECUTOR failure.
+    pub fn supervised<S:State>(&self,ctx:&Context<S>,input:D::Input)->BoxFuture<'static,Outcome<D::Output,D::Error>>
+    where D:Process<S> {
+        self.definition.plan().supervised().execute(ctx.clone(),input)
+    }
+
     /// Execute with a fresh context when no application state is required.
     pub fn run(&self, input:D::Input) -> CallResult<D>
     where D:Process<()> {

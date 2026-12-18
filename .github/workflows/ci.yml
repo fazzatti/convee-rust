@@ -37,4 +37,9 @@ jobs:
         with:
           tool: cargo-llvm-cov@0.9.4
       - run: rustup component add llvm-tools-preview
-      - run: cargo llvm-cov --workspace --all-features --show-missing-lines --fail-uncovered-lines 0
+      - run: cargo llvm-cov --workspace --all-features --no-report
+      - run: cargo llvm-cov report --show-missing-lines --fail-uncovered-lines 0 --fail-uncovered-functions 0
+      - if: failure()
+        run: |
+          cargo llvm-cov report --text --output-path /tmp/source-coverage
+          awk '/^\// {file=$0} /\| *0\|/ {if(last!=file) print file; last=file; print}' /tmp/source-coverage
