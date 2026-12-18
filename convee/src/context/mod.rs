@@ -319,7 +319,12 @@ impl<S> Context<S> {
 
     /// Attach the current step and plugin location to a hook failure.
     pub fn failure<E: crate::Domain>(&self, error: E) -> crate::Diagnostic {
-        crate::Diagnostic::new("PLG_HOOK", error, self.frame.clone())
+        let code = if self.frame.phase == Phase::Finally {
+            "PLG_FINALLY"
+        } else {
+            "PLG_HOOK"
+        };
+        crate::Diagnostic::new(code, error, self.frame.clone())
     }
 
     pub(crate) fn enter(&self, id: Arc<str>) -> Self {

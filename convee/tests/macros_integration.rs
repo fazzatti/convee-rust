@@ -404,3 +404,77 @@ fn named_child_edits_preserve_nested_boundaries_and_repeat_positions() {
     assert_eq!(restored(0).unwrap_err().domain(), Some(&Either::Left(1)));
     assert_eq!(recovered(0).unwrap(), 9);
 }
+
+const STATUS_ID: &str = "status";
+
+#[step(id = STATUS_ID)]
+fn status(tag: &'static str) -> Result<String, &'static str> {
+    Err(tag)
+}
+
+#[plugin(error)]
+fn explain_status(error: &'static str, tag: &&'static str) -> String {
+    assert_eq!(error, *tag);
+    format!("status {error}")
+}
+
+#[plugin(input)]
+fn log_owned(text: String, ctx: &Context) {
+    ctx.invocation().set("before", text);
+}
+
+#[plugin(output)]
+fn check_owned(text: String, ctx: &Context) -> Result<(), &'static str> {
+    let before = ctx.invocation().get::<String>("before").unwrap();
+    if text == *before {
+        Ok(())
+    } else {
+        Err("changed")
+    }
+}
+
+#[plugin(error)]
+fn name_problem(error: &mut String, input: &str) -> String {
+    error.push_str(input);
+    error.clone()
+}
+
+#[test]
+fn owned_observers_and_explicit_static_values_remain_usable_after_hooks() {
+    assert_eq!(status.id().as_ref(), STATUS_ID);
+    assert_eq!(
+        status.with_plugin(explain_status)("busy").unwrap(),
+        "status busy"
+    );
+    let echo = step(|s: String| s).with_plugin(log_owned);
+    let monitored = echo.with_plugin(check_owned);
+    let original = String::from("kept");
+    assert_eq!(monitored(original.clone()).unwrap(), original);
+    let changed = echo
+        .with_plugin(plugin().on_output(|s: String| s + "!"))
+        .with_plugin(check_owned);
+    assert_eq!(
+        changed(original).unwrap_err().domain(),
+        Some(&Either::Left("changed"))
+    );
+    let named =
+        try_step(|_: String| Err::<String, _>("invalid ".to_string())).with_plugin(name_problem);
+    assert_eq!(named("entry".into()).unwrap(), "invalid entry");
+}
+
+#[tokio::test]
+async fn macro_and_builder_cleanup_failures_share_diagnostic_codes() {
+    let plain = Context::new(());
+    assert_eq!(plain.failure("other hook").code, "PLG_HOOK");
+    let unit = step(|(): ()| ())
+        .as_async()
+        .with_plugin(checked_cleanup)
+        .with_plugin(plugin().try_finally(|_: Context| Err(12u8)))
+        .with_plugin(plugin().async_finally(|_: Context| async { Err(13u8) }));
+    let failure = unit(()).await.unwrap_err();
+    assert_eq!(failure.cleanup.len(), 3);
+    for diagnostic in failure.cleanup {
+        assert_eq!(diagnostic.code, "PLG_FINALLY");
+        assert_eq!(diagnostic.frame.phase, Phase::Finally);
+    }
+}

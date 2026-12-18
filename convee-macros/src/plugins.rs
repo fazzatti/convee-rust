@@ -18,6 +18,7 @@ fn parse(attr: Tokens, item: Item) -> syn::Result<Hooks> {
             let body = format_ident!("__plugin_body_{}", name);
             f.sig.ident = body.clone();
             f.vis = syn::Visibility::Inherited;
+            let docs = f.attrs.iter().filter(|a| a.path().is_ident("doc"));
             let def = quote! {
                 #f
                 #[derive(Clone,Copy)]
@@ -25,6 +26,7 @@ fn parse(attr: Tokens, item: Item) -> syn::Result<Hooks> {
                 #[allow(non_camel_case_types)]
                 #vis struct #marker;
                 #[allow(non_upper_case_globals)]
+                #(#docs)*
                 #[doc=concat!("Reusable ",stringify!(#hook)," hook.")]
                 #vis const #name:#marker=#marker;
             };
@@ -136,6 +138,8 @@ pub(crate) fn expand(attr: Tokens, item: Item) -> syn::Result<Tokens> {
         if let Some(clause) = &sig.generics.where_clause {
             requirements.extend(clause.predicates.iter().map(|p| quote!(#p)));
         }
+        let (output, next, fallible) = result(&sig.output);
+        let unit = matches!(&output,Type::Tuple(t) if t.elems.is_empty());
         let mut injected = false;
         let mut args = vec![];
         let mut values = vec![];
@@ -158,10 +162,23 @@ pub(crate) fn expand(attr: Tokens, item: Item) -> syn::Result<Tokens> {
                     } else {
                         quote!(__i)
                     };
-                    args.push(match &*p.ty {
-                        Type::Reference(r) if r.mutability.is_some() => quote!(&mut #x),
-                        Type::Reference(_) => quote!(&#x),
-                        _ => x,
+                    let borrow = borrowed(&p.ty);
+                    if kind == "error"
+                        && !values.is_empty()
+                        && borrow.is_none_or(|r| r.mutability.is_some())
+                    {
+                        return Err(Error::new_spanned(
+                            p,
+                            "borrow the effective input as &T in an error hook",
+                        ));
+                    }
+                    args.push(match borrow {
+                        Some(r) if r.mutability.is_some() => quote!(&mut #x),
+                        Some(_) => quote!(&#x),
+                        None if unit && matches!(kind.as_str(), "input" | "output") => {
+                            quote!(::std::clone::Clone::clone(&#x))
+                        }
+                        None => x,
                     });
                     values.push(t);
                 }
@@ -185,7 +202,6 @@ pub(crate) fn expand(attr: Tokens, item: Item) -> syn::Result<Tokens> {
             quote!()
         };
         let call = quote!(#method(#(#args),*) #wait);
-        let (output, next, fallible) = result(&sig.output);
         match kind.as_str() {
             "input" | "output" | "finally" => {
                 let add = format_ident!("add_{}", kind);
@@ -205,7 +221,6 @@ pub(crate) fn expand(attr: Tokens, item: Item) -> syn::Result<Tokens> {
                     }
                     quote!(mut __v,)
                 };
-                let unit = matches!(&output,Type::Tuple(t) if t.elems.is_empty());
                 if kind == "finally" {
                     let out = if fallible {
                         quote!(#call.map_err(|e|__ctx.failure(e)))
@@ -251,7 +266,7 @@ pub(crate) fn expand(attr: Tokens, item: Item) -> syn::Result<Tokens> {
                 recovery = quote!({
                     let __config=self.clone();
                     __plan.recover(#id.into(),Box::new(move |(__err,__i),__ctx|Box::pin(async move {
-                        ::convee::plugin::replace_async(__err,|__v|async move{#call}).await
+                        ::convee::plugin::replace_async(__err,|mut __v|async move{#call}).await
                     })))
                 });
             }

@@ -40,7 +40,7 @@ assert_eq!(error.trace[0].step.as_ref(), "write");
 assert_eq!(error.report().cleanup[0].frame.plugin.as_deref(), Some("lease"));
 ```
 
-`RT_000` means at least one cleanup operation failed. In a cleanup-only failure, `cause` is absent. Inspect `domain()` and `runtime_cause()` independently of the overall code. `map` converts a typed domain cause while keeping cleanup and trace details. An unwinding panic during a hook or body is reported as `RT_PANIC`. Process termination, aborting panics and a stopped executor cannot guarantee cleanup.
+`RT_000` means at least one cleanup operation failed. A finalizer returning `Err` contributes a `PLG_FINALLY` diagnostic, whether defined with a macro or a builder. In a cleanup-only failure, `cause` is absent. Inspect `domain()` and `runtime_cause()` independently of the overall code. `map` converts a typed domain cause while keeping cleanup and trace details. An unwinding panic during a hook or body is reported as `RT_PANIC`. Process termination, aborting panics and a stopped executor cannot guarantee cleanup.
 
 Convee errors implement `std::error::Error`, so you can use `?` in a function returning `Result<T, Box<dyn std::error::Error>>`. The source chain exposes the primary runtime diagnostic or the first cleanup failure. Domain payloads stay typed even when they only implement `Debug`. Inspect them with `domain()`. Worker errors link to their task error and component faults link to their first cause. The collections keep every additional failure.
 

@@ -39,10 +39,10 @@ def rejected(source, code):
         capture_output=True,
     )
     messages = [json.loads(line) for line in process.stdout.splitlines()]
-    errors = [msg["message"] for msg in messages if msg["reason"] == "compiler-message"]
+    errors = [msg["message"] for msg in messages if msg["reason"] == "compiler-message" and msg["message"]["level"] == "error"]
     assert process.returncode != 0, source
     codes = [e["code"]["code"] for e in errors if e.get("code")]
-    if code not in codes:
+    if code not in codes and not any(e["message"] == code for e in errors):
         print("Unexpected diagnostic", codes, source.splitlines()[1], "expected", code, flush=True)
         print("\n".join(e["message"][:180] for e in errors[:2]), flush=True)
         return False
@@ -96,6 +96,21 @@ convee-macros = {{ path = "../{macros.name}" }}
             ("trait HasDb {} #[step] fn read<S: HasDb>(ctx: &Context<S>) {} let _ = read.run_with(&Context::new(()), ());", "E0277"),
             ("#[step] fn check(n: u8) -> Result<u8,u8> { Err(n) } #[pipe] fn flow(){ pipe(check) } let _ = flow.with_plugin(plugin().recover(|x:u8|x)).steps().check().with_plugin(plugin().recover(|x:u8|x));", "E0271"),
             ("let _ = try_step(|x: u8| Err::<u8,u8>(x)).with_plugin(plugin().on_error(|x: u8| Err::<u8,u16>(x.into()))).with_plugin(plugin().recover(|x: u8| x));", "E0631"),
+            ("#[pipe] fn invalid(x: u8) { pipe(x) }", "named pipes take no arguments"),
+            ("#[pipe] fn invalid() { pipe(step(|x: u8| x)) }", "use a named step or a named pipeline"),
+            ("#[pipe] async fn invalid() { pipe(item) }", "declare a plain fn with inferred pipeline types"),
+            ("#[step] fn invalid(a: &Context, b: &Context) {}", "only one context can be injected"),
+            ("#[step] fn invalid(c: &mut Context) {}", "take &Context<S> and use application state for controlled mutation"),
+            ("fn get_id()->&'static str { \"id\" } #[step(id = get_id())] fn dynamic() {}", "E0015"),
+            ("#[plugin(error)] fn bad(e: u8, input: &mut u8) -> u8 { e }", "borrow the effective input as &T in an error hook"),
+            ("#[plugin(error)] fn bad(e: u8, input: u8) -> u8 { e }", "borrow the effective input as &T in an error hook"),
+            ("#[plugin(input)] fn bad(x: &str, y: u8) {}", "too many value parameters for this hook"),
+            ("#[plugin] impl Rules { #[input] fn a(&self,x:&u8){} #[input] fn b(&self,x:&u8){} }", "duplicate hook"),
+            ("let _ = pipe(step(|x: u8| x)).steps().last().edit(|_| step(|v: u8| v.to_string()));", "E0271"),
+            ("let _ = step(|x: std::rc::Rc<u8>| *x);", "E0277"),
+            ("let _ = step(|x: u8| std::rc::Rc::new(x));", "E0277"),
+            ("let _ = step(|x: u8| x).with_plugin(plugin().on_finally(|| {})).run(true);", "E0308"),
+            ("let _ = concurrent(step(|x:u8| x)).split(|h, v: u8| h.job(v).with_context((), Capture::None));", "E0599"),
         ]:
             results.append(rejected("use convee::prelude::*;\nfn main() { " + source + " }\n", code))
         assert all(results), "compile-fail diagnostic mismatch"

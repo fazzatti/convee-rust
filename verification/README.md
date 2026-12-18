@@ -17,7 +17,7 @@ RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --all-features --no-de
 python3 verification/consumer.py
 ```
 
-The [consumer checks](consumer.py) package both crates without publishing, unpack their archives and run the two README examples in an independent application. Negative examples must fail for their expected compiler diagnostic. Run after the full build to populate Cargo's offline cache. The platform matrix also exercises native threads on Linux, macOS and Windows. The minimum toolchain check omits the optional Wasmtime engine.
+The [consumer checks](consumer.py) package both crates without publishing, unpack their archives and run the two README examples in an independent application. Negative examples must fail for their expected compiler code or precise macro diagnostic. The checks include state capabilities, incompatible steps, type-changing recovery, invalid child edits, hook signatures, non-thread-safe payloads, and split and join types. Run after the full build to populate Cargo's offline cache. The platform matrix also exercises native threads on Linux, macOS and Windows. The minimum toolchain check omits the optional Wasmtime engine.
 
 ## Measure coverage
 

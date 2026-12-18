@@ -26,11 +26,11 @@ fn main() {
 
 ## `#[step]`
 
-Annotate a free function. The generated name is a constant step you can call, inspect, compose or derive from. Use `#[step(id = "stable-name")]` for a custom identifier. The macro recognizes `Result<O, E>`, plain return values and `async fn`. Use the concrete `Result` spelling for fallible functions. Multiple ordinary parameters become a tuple. The framework injects one `Context<S>` or `&Context<S>`. Generic state requirements may specify capability traits.
+Annotate a free function. The generated name is a constant step you can call, inspect, compose or derive from. Use `#[step(id = "stable-name")]` for a custom identifier. The ID must be a constant expression so that inspection and execution always agree. The macro recognizes `Result<O, E>`, plain return values and `async fn`. Use the concrete `Result` spelling for fallible functions. Multiple ordinary parameters become a tuple. The framework injects one `Context<S>` or `&Context<S>`. Generic state requirements may specify capability traits.
 
 ## `#[plugin]`
 
-Annotate a free function with `#[plugin(input)]`, `#[plugin(output)]`, `#[plugin(error)]` or `#[plugin(finally)]`. For a configurable plugin, put `#[plugin]` on an inherent `impl` of a cloneable, thread-safe struct and annotate methods with `#[input]`, `#[output]`, `#[error]` and `#[finally]`. Use a concrete configuration type and a shared `&self` receiver. Each phase may appear once. An error hook accepts the domain error and optionally the borrowed effective input. Cleanup receives only the optional context. A read-only observer borrows its value, a mutator takes `&mut T`, and a replacement returns `T`. Errors may be returned as `Result` or `Recovery`. An async hook needs an async target.
+Annotate a free function with `#[plugin(input)]`, `#[plugin(output)]`, `#[plugin(error)]` or `#[plugin(finally)]`. For a configurable plugin, put `#[plugin]` on an inherent `impl` of a cloneable, thread-safe struct and annotate methods with `#[input]`, `#[output]`, `#[error]` and `#[finally]`. Use a concrete configuration type and a shared `&self` receiver. Each phase may appear once. An error hook accepts the domain error and optionally the borrowed effective input. Cleanup receives only the optional context. An observer borrows `&T`, a mutator takes `&mut T`, and a replacement takes ownership and returns `T`. An observer that takes ownership and returns `()` or `Result<(), E>` receives a clone so the original value can continue through the chain. An explicit `&'static str` stays a static reference, while a plain `&str` borrows a `String`. Errors may be returned as `Result` or `Recovery`. An async hook needs an async target.
 
 ## `#[pipe]`
 

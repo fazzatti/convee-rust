@@ -15,7 +15,13 @@ mod plugins;
 mod unit_tests;
 
 /// Declare a single hook on a free function, or group annotated methods
-/// on a Clone + Send + Sync configuration using an inherent impl.
+/// on a `Clone + Send + Sync` configuration using an inherent impl.
+///
+/// Input and output hooks can borrow, edit or replace the effective value.
+/// Recovery receives the body error and optionally a shared input reference.
+/// A returned `Err` changes the visible error type. Finalizers return `()`
+/// or `Result<(), E>` and run even when a previous finalizer failed.
+/// Duplicate phases, unknown hooks and incompatible types fail compilation.
 #[proc_macro_attribute]
 pub fn plugin(attr: TokenStream, item: TokenStream) -> TokenStream {
     plugins::expand(attr.into(), parse_macro_input!(item as syn::Item))
@@ -23,8 +29,13 @@ pub fn plugin(attr: TokenStream, item: TokenStream) -> TokenStream {
         .into()
 }
 
-/// Declare a typed sync or async step. An optional final `&Context<S>`
-/// parameter is injected by the framework, preserving trait bounds on S.
+/// Declare a callable, synchronous or asynchronous step.
+///
+/// The macro turns the ordinary arguments into one owned input and injects
+/// one optional `Context<S>` or `&Context<S>`, preserving trait bounds on S.
+/// A return type of `Result<O, E>` exposes a typed domain error. Other
+/// return types are successful values. Use `id = "name"` for a stable ID.
+/// Multiple contexts or mutable context references fail compilation.
 #[proc_macro_attribute]
 pub fn step(attr: TokenStream, item: TokenStream) -> TokenStream {
     expand_step(attr.into(), parse_macro_input!(item as ItemFn))
@@ -33,7 +44,10 @@ pub fn step(attr: TokenStream, item: TokenStream) -> TokenStream {
 }
 
 /// Declare a named chain with typed direct-child selectors.
-/// Use `pipe(first).then(next)` inside the declaration.
+/// Use `pipe(first).then(next)` inside a parameterless function. The result
+/// is a callable definition with the first input and last output. Each
+/// child adds a typed error alternative. Incompatible edges or edits and
+/// invalid chain expressions fail compilation.
 #[proc_macro_attribute]
 pub fn pipe(attr: TokenStream, item: TokenStream) -> TokenStream {
     pipes::expand(attr.into(), parse_macro_input!(item as ItemFn))
@@ -77,19 +91,26 @@ fn result(ret: &ReturnType) -> (Type, Type, bool) {
     (ty, parse_quote!(::std::convert::Infallible), false)
 }
 
-fn payload(ty: &Type) -> Type {
+// An explicit 'static reference is already a valid owned payload. Other
+// references borrow a value that the plan owns for the entire callback.
+fn borrowed(ty: &Type) -> Option<&syn::TypeReference> {
     match ty {
-        Type::Reference(r) if matches!(&*r.elem,Type::Path(p) if p.path.is_ident("str")) => {
-            parse_quote!(String)
+        Type::Reference(r) if r.lifetime.as_ref().is_none_or(|l| l.ident != "static") => Some(r),
+        _ => None,
+    }
+}
+
+fn payload(ty: &Type) -> Type {
+    let Some(r) = borrowed(ty) else {
+        return ty.clone();
+    };
+    match &*r.elem {
+        Type::Path(p) if p.path.is_ident("str") => parse_quote!(::std::string::String),
+        Type::Slice(s) => {
+            let t = &s.elem;
+            parse_quote!(::std::vec::Vec<#t>)
         }
-        Type::Reference(r) => match &*r.elem {
-            Type::Slice(s) => {
-                let t = &s.elem;
-                parse_quote!(Vec<#t>)
-            }
-            _ => *r.elem.clone(),
-        },
-        _ => ty.clone(),
+        _ => *r.elem.clone(),
     }
 }
 
@@ -117,7 +138,7 @@ fn expand_step(attr: Tokens, mut item: ItemFn) -> syn::Result<Tokens> {
             return Err(Error::new_spanned(expr.path, "expected id"));
         }
         let v = expr.value;
-        id = quote!(#v);
+        id = quote!(const { #v });
     }
     let mut inputs = vec![];
     let mut vars = vec![];
@@ -138,12 +159,12 @@ fn expand_step(attr: Tokens, mut item: ItemFn) -> syn::Result<Tokens> {
         } else {
             let slot = format_ident!("__arg{}", vars.len());
             inputs.push(x);
-            match ty {
-                Type::Reference(r) if r.mutability.is_some() => {
+            match borrowed(ty) {
+                Some(r) if r.mutability.is_some() => {
                     args.push(quote!(&mut #slot));
                     vars.push(quote!(mut #slot));
                 }
-                Type::Reference(_) => {
+                Some(_) => {
                     args.push(quote!(&#slot));
                     vars.push(quote!(#slot));
                 }

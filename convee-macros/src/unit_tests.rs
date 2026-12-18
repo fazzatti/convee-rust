@@ -447,3 +447,54 @@ fn invalid_plugin_attributes_receivers_and_arity_are_diagnosed_at_the_source() {
     }
     assert!(plugins::expand(quote!(output), parse_quote!(impl Example{})).is_err());
 }
+
+#[test]
+fn payloads_distinguish_explicit_static_and_transient_borrows() {
+    let step = expand_step(
+        quote!(),
+        parse_quote!(
+            fn inspect(tag: &'static str, dynamic: &str) -> usize {
+                tag.len() + dynamic.len()
+            }
+        ),
+    )
+    .unwrap();
+    assert!(step.to_string().contains("'static str"));
+    let val: Type = parse_quote!(&'a [u8]);
+    assert!(borrowed(&val).is_some());
+    let hook = plugins::expand(
+        quote!(output),
+        parse_quote!(
+            /// Keep the incoming value available after observation.
+            fn inspect(tag: String) {}
+        ),
+    )
+    .unwrap();
+    assert!(hook.to_string().contains("Clone :: clone"));
+    assert!(
+        plugins::expand(
+            quote!(error),
+            parse_quote!(
+                fn recover(error: &'static str, text: &str) -> usize {
+                    text.len()
+                }
+            ),
+        )
+        .is_ok()
+    );
+    for bad in [
+        parse_quote!(
+            fn repair(e: u8, data: &mut u32) -> u8 {
+                1
+            }
+        ),
+        parse_quote!(
+            fn repair(e: u8, data: String) -> u8 {
+                1
+            }
+        ),
+    ] {
+        let err = plugins::expand(quote!(error), bad).unwrap_err();
+        assert!(err.to_string().contains("borrow the effective input"));
+    }
+}

@@ -138,8 +138,7 @@ impl<S: State, H: Domain, F: Fn(Context<S>) -> Result<(), H> + Data> Finish<S> f
         hooks.push((
             id.clone(),
             Box::new(move |(), c| {
-                async move { f(c.clone()).map_err(|e| Diagnostic::new("PLG_FINALLY", e, c.frame)) }
-                    .boxed()
+                async move { f(c.clone()).map_err(|e| c.failure(e)) }.boxed()
             }),
         ));
     }
@@ -154,12 +153,7 @@ where
         hooks.push((
             id.clone(),
             Box::new(move |(), c| {
-                async move {
-                    f(c.clone())
-                        .await
-                        .map_err(|e| Diagnostic::new("PLG_FINALLY", e, c.frame))
-                }
-                .boxed()
+                async move { f(c.clone()).await.map_err(|e| c.failure(e)) }.boxed()
             }),
         ));
     }
