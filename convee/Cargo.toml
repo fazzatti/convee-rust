@@ -1,0 +1,25 @@
+[package]
+name = "convee"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Typed processes, pipelines and execution lifecycles for Rust"
+
+[lints]
+workspace = true
+
+[features]
+default = ["macros"]
+macros = ["dep:convee-macros"]
+tokio = ["dep:tokio"]
+parallel = []
+
+[dependencies]
+convee-macros = { version = "=0.1.0", path = "../convee-macros", optional = true }
+tokio = { version = "1", features = ["rt", "time"], optional = true }
+futures = { version = "0.3", default-features = false, features = ["std", "async-await"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "test-util"] }

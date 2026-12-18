@@ -1,0 +1,18 @@
+name: Rust SDK
+on: [push, pull_request]
+permissions:
+  contents: read
+concurrency:
+  group: sdk-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustc --version && cargo --version
+      - run: cargo check -p convee --no-default-features
+      - run: cargo test --workspace --all-features
