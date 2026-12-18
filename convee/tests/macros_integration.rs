@@ -329,9 +329,9 @@ impl Audit {
         amount + ctx.state().discount()
     }
     #[output]
-    fn leave<S>(&self, total: &mut u32, ctx: &Context<S>)
+    fn leave<App>(&self, total: &mut u32, ctx: &Context<App>)
     where
-        S: HasDiscount,
+        App: HasDiscount,
     {
         *total -= ctx.state().discount();
     }

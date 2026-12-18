@@ -1,5 +1,33 @@
 use super::*;
+use syn::visit_mut::{self, VisitMut};
 use syn::{ImplItem, Item, Signature};
+
+// Method type parameters are local to each hook. Give the state parameter
+// one name in the generated Install impl so all capability bounds apply to
+// the same context. Leave the original user methods untouched.
+struct StateName(syn::Ident);
+
+impl VisitMut for StateName {
+    fn visit_type_path_mut(&mut self, ty: &mut syn::TypePath) {
+        if ty.qself.is_none()
+            && ty.path.leading_colon.is_none()
+            && ty.path.segments[0].ident == self.0
+        {
+            ty.path.segments[0].ident = format_ident!("__ConveeState");
+        }
+        visit_mut::visit_type_path_mut(self, ty);
+    }
+}
+
+fn normalize_state(sig: &mut Signature) {
+    if sig.generics.params.len() == 1
+        && let syn::GenericParam::Type(t) = &mut sig.generics.params[0]
+    {
+        let mut rename = StateName(t.ident.clone());
+        t.ident = format_ident!("__ConveeState");
+        rename.visit_signature_mut(sig);
+    }
+}
 
 struct Hooks {
     def: Tokens,
@@ -117,7 +145,8 @@ pub(crate) fn expand(attr: Tokens, item: Item) -> syn::Result<Tokens> {
     let mut state = None;
     let mut extra_params = std::collections::BTreeMap::new();
     let mut requirements = Vec::new();
-    for (kind, sig, method) in methods {
+    for (kind, mut sig, method) in methods {
+        normalize_state(&mut sig);
         if !seen.insert(kind.clone()) {
             return Err(Error::new_spanned(sig, "duplicate hook"));
         }

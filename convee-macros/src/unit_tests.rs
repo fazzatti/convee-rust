@@ -498,3 +498,26 @@ fn payloads_distinguish_explicit_static_and_transient_borrows() {
         assert!(err.to_string().contains("borrow the effective input"));
     }
 }
+
+
+#[test]
+fn hook_state_parameters_are_local_even_inside_qualified_types() {
+    let expanded = plugins::expand(
+        quote!(),
+        parse_quote!(impl Example {
+            #[input]
+            fn enter<C: Read>(&self, n: u8, c: Context<C>) -> u8 where
+                <C as Read>::Value: Copy,
+                ::application::C: Ready
+            { n }
+            #[output]
+            fn finish<T>(&self, n: u8, c: &Context<T>) -> u8 where T: Write { n }
+        }),
+    )
+    .unwrap()
+    .to_string();
+    assert!(expanded.contains("__ConveeState : Read"));
+    assert!(expanded.contains("__ConveeState : Write"));
+    assert!(expanded.contains("< __ConveeState as Read > :: Value"));
+    assert!(expanded.contains(":: application :: C"));
+}
