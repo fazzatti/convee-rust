@@ -290,6 +290,7 @@ impl<G: Groups<K>, K, M> Builder<G, K, M> {
 pub(crate) struct Generation {
     pub(crate) groups: Arc<[GroupSpec]>,
     scheduler: Arc<Scheduler>,
+    timeout: Option<Duration>,
 }
 
 impl Resource for Generation {
@@ -334,7 +335,28 @@ impl Generation {
         Self {
             groups,
             scheduler: Arc::new(Scheduler::new(limits)),
+            timeout: c.timeout,
         }
+    }
+
+    pub(crate) fn validate(
+        &self,
+        timeout: Option<Duration>,
+    ) -> Result<Option<Duration>, BatchError> {
+        let limits = &self.scheduler.limits;
+        let timeout = timeout.or(self.timeout);
+        if !crate::core::valid_limits(
+            limits.global,
+            limits.pending,
+            self.groups.iter().all(|g| g.limit > 0),
+            timeout.map(|d| d.as_nanos()),
+        ) {
+            return Err(BatchError::new(
+                limits.engine.code("CNC_CONFIG", "WRK_CONFIG"),
+                "limits and deadlines must be positive",
+            ));
+        }
+        Ok(timeout)
     }
 }
 
@@ -474,17 +496,7 @@ impl<G: Groups<K>, K: 'static, M: Resolution<B>, I: Data, B: Shape, O: Data>
         B: Run<S>,
     {
         let c = &self.partition.builder.config;
-        let timeout = ctx.timeout.take().or(c.timeout);
-        if c.global == 0
-            || c.pending == 0
-            || generation.groups.iter().any(|g| g.limit == 0)
-            || timeout.is_some_and(|d| d.is_zero())
-        {
-            return Err(BatchError::new(
-                c.engine.code("CNC_CONFIG", "WRK_CONFIG"),
-                "limits and deadlines must be positive",
-            ));
-        }
+        let timeout = generation.validate(ctx.timeout.take())?;
         let parent = ctx.cancel.clone();
         let signal = parent.child();
         ctx.cancel = signal.clone();

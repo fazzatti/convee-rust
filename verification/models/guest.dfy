@@ -1,6 +1,19 @@
 // One event models one setup attempt or one invocation of an export.
 // Outstanding invocations are serialized by the session mutex.
 module Guest {
+  datatype Check = Oversize | Mismatch | Accepted
+
+  function CheckSource(size: nat, bound: nat, configured: bool, agrees: bool): Check {
+    if size > bound then Oversize else if configured && !agrees then Mismatch else Accepted
+  }
+
+  lemma LoadPolicy(size: nat, bound: nat, configured: bool, agrees: bool)
+    ensures CheckSource(size,bound,configured,agrees) == Accepted <==>
+      size <= bound && (!configured || agrees)
+    ensures size > bound ==> CheckSource(size,bound,configured,agrees) == Oversize
+    ensures size <= bound && configured && !agrees ==> CheckSource(size,bound,configured,agrees) == Mismatch
+  {}
+
   datatype Status = Cold | Live | Retired | Unavailable
   datatype Event = Prepare(ok: bool, rollbackOk: bool) | Invoke(trap: bool, declared: bool, releaseOk: bool)
   datatype Result = Ready | Returned | ApplicationError | Fault | CleanupError | Rejected | InitError

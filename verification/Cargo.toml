@@ -10,4 +10,4 @@ publish = false
 path = "../convee/src/core.rs"
 
 [lints.rust]
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)', 'cfg(feature,values("wasm","parallel"))'] }
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)', 'cfg(feature,values("wasm","parallel","wasmtime"))'] }

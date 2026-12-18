@@ -54,9 +54,9 @@ The [branch gate](branches.py) requires a nonempty branch count and every report
 | Composition | Chaining, short-circuiting, derivation and stable filtering | [Composition](models/composition.dfy) |
 | Run history | Capture policy, per-hook failure history, independent IDs and last completion | [Context](models/context.dfy) |
 | Batches | Positions and independent completion order | [Batch](models/batch.dfy) |
-| Admission | Both capacity bounds, FIFO eligibility, cancellation and release | [Scheduling](models/scheduling.dfy) |
+| Admission | Warmup validation, both capacity bounds, FIFO eligibility, cancellation and release | [Scheduling](models/scheduling.dfy) |
 | Supervision | One task per supervising boundary, stop precedence, one drain and descendant cancellation | [Supervision](models/supervision.dfy) |
-| Guest sessions | Typed return versus trap, no export replay, poisoned sessions and replacement budgets | [Guest](models/guest.dfy) |
+| Guest sessions | Source size and integrity policy, typed return versus trap, no export replay, poisoned sessions and replacement budgets | [Guest](models/guest.dfy) |
 | Resource ownership | Close, stale timers, terminal disposal and restart budgets | [Ownership](models/ownership.dfy) |
 
 ```sh
@@ -71,7 +71,7 @@ The [structural audit](audit.py) inventories the proof families, checks for disa
 
 The Dafny runner checks the archive hash before running the solver. CI verifies the Kani bundle digest too. [Mutation checks](mutations.py) change one production decision in an isolated copy, then require a real failed verification with a counterexample. Setup and compiler errors fail the check.
 
-Dafny proves the stated model properties. Kani checks Rust code for the modeled inputs and unwind bounds. The mapping from models to the whole SDK, operating-system thread scheduling, third-party runtimes, compiler correctness, Wasmtime internals and arbitrary user callbacks remain outside these proofs. Integration tests exercise those boundaries.
+Dafny proves the stated model properties. Kani checks Rust code for the modeled inputs and unwind bounds. The mapping from models to the whole SDK, operating-system thread scheduling, third-party runtimes, compiler correctness, Wasmtime internals, digest computation and arbitrary user callbacks remain outside these proofs. Integration tests exercise those boundaries.
 
 ## Cross-language checks
 

@@ -94,3 +94,21 @@ fn setup_retries_require_a_clean_replacement_inside_budget() {
         }
     }
 }
+
+#[kani::proof]
+#[kani::unwind(34)]
+fn source_policy_checks_size_before_integrity_and_preparation() {
+    let (size, bound, expected, actual): (usize, usize, Option<[u8; 32]>, [u8; 32]) = kani::any();
+    let mut checked = false;
+    let result = validate_source(size, bound, expected, || {
+        checked = true;
+        actual
+    });
+    assert_eq!(checked, size <= bound && expected.is_some());
+    assert_eq!(result == Err(SourceRejection::TooLarge), size > bound);
+    if size <= bound {
+        let mismatch = expected.is_some() && expected != Some(actual);
+        assert_eq!(result.is_ok(), !mismatch);
+        assert_eq!(result == Err(SourceRejection::Integrity), mismatch);
+    }
+}

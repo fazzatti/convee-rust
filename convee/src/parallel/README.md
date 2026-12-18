@@ -71,7 +71,7 @@ assert!(!counts.is_sync());
 
 ## Lifetime and failure
 
-Workers start on demand and belong to one invocation by default. No manual close is needed. For reuse, call `.persistent(policy)` after join and keep the returned owner alive. Attach batch plugins to `owner.step()`. `ready()` warms all slots. `close()` drains, `dispose()` permanently closes, and `terminate()` also requests cooperative cancellation of active workers.
+Workers start on demand and belong to one invocation by default. No manual close is needed. For reuse, call `.persistent(policy)` after join and keep the returned owner alive. Attach batch plugins to `owner.step()`. `ready()` checks the entire configuration before starting any threads, then warms all slots. An invalid group's count or deadline rejects warmup even when the other groups are valid. A runtime startup failure can still leave healthy groups available. `close()` drains, `dispose()` permanently closes, and `terminate()` also requests cooperative cancellation of active workers.
 
 Choose 1 to 1,024 slots per group. Each group defaults to one thread, ten seconds for startup, thirty seconds for execution and two replacement attempts per generation. Customize `count`, `startup_timeout`, `timeout`, `max_restarts` or `thread_factory`. The job deadline excludes queue wait and caller plugins. A timeout requests cancellation and drains the running operation before replacement. A blocked thread can delay shutdown indefinitely.
 

@@ -30,6 +30,18 @@ MUTATIONS = {
         ("active == 0 && !releasing", "active == 0 && releasing"),
         ("active == 0 && !releasing", "active == 1 && !releasing"),
     ],
+    "warmup_and_calls_require_a_complete_valid_configuration": [
+        ("total != 0 && pending != 0", "pending != 0"),
+        ("total != 0 && pending != 0", "total != 0"),
+        ("groups_ready && deadline != Some(0)", "deadline != Some(0)"),
+        ("groups_ready && deadline != Some(0)", "groups_ready"),
+    ],
+    "source_policy_checks_size_before_integrity_and_preparation": [
+        ("if size > bound", "if size >= bound"),
+        ("if size > bound", "if false"),
+        ("value != digest()", "value == digest()"),
+        ("value != digest()", "false"),
+    ],
     "admission_matches_unbounded_sum": [
         ("incoming <= bound - used", "incoming < bound - used"),
         ("used <= bound", "used < bound"),

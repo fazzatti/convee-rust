@@ -101,16 +101,20 @@ impl<D: Unit> Persistent<D> {
             .enter(Some(rt.clone()))
             .map_err(BatchError::worker_admission)?;
         let generation = ticket.resource();
-        let calls = generation
-            .groups
-            .iter()
-            .filter_map(|g| g.control.as_ref())
-            .map(|c| c.ready(rt.clone()));
-        let results = futures::future::join_all(calls).await;
+        let result = async {
+            generation.validate(ctx.timeout)?;
+            let calls = generation
+                .groups
+                .iter()
+                .filter_map(|g| g.control.as_ref())
+                .map(|c| c.ready(rt.clone()));
+            futures::future::join_all(calls).await.into_iter().collect()
+        }
+        .await;
         ticket
             .finish()
             .map_err(|e| BatchError::new("WRK_CLEANUP", format!("{e:?}")))?;
-        results.into_iter().collect()
+        result
     }
 
     /// Drain admitted invocations. Reuse requires an explicit reopen policy.

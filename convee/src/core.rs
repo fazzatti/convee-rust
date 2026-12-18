@@ -40,6 +40,17 @@ pub(crate) fn may_restart(
     initialized && !failed_cleanup && used < limit
 }
 
+/// No warmup or dispatch is valid with an empty execution budget, a
+/// disabled group or a zero deadline. A missing deadline is unbounded.
+pub(crate) fn valid_limits(
+    total: usize,
+    pending: usize,
+    groups_ready: bool,
+    deadline: Option<u128>,
+) -> bool {
+    total != 0 && pending != 0 && groups_ready && deadline != Some(0)
+}
+
 /// Admission is atomic and counts both queued and running work.
 pub(crate) fn fits(used: usize, incoming: usize, bound: usize) -> bool {
     used <= bound && incoming <= bound - used
@@ -202,6 +213,33 @@ pub(crate) enum SetupFailure {
     Initial,
     Exhausted,
     Retry,
+}
+
+#[cfg(any(kani, feature = "wasmtime"))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SourceRejection {
+    TooLarge,
+    Integrity,
+}
+
+/// Reject oversized input before optional integrity verification. Only
+/// validated source bytes may cross the compiler boundary.
+#[cfg(any(kani, feature = "wasmtime"))]
+pub(crate) fn validate_source(
+    size: usize,
+    bound: usize,
+    expected: Option<[u8; 32]>,
+    digest: impl FnOnce() -> [u8; 32],
+) -> Result<(), SourceRejection> {
+    if size > bound {
+        return Err(SourceRejection::TooLarge);
+    }
+    if let Some(value) = expected
+        && value != digest()
+    {
+        return Err(SourceRejection::Integrity);
+    }
+    Ok(())
 }
 
 /// Initialization failures may only retry a replacement. Failed rollback

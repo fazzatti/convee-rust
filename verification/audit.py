@@ -16,10 +16,10 @@ FAMILIES = {
     "batch": {"Positions", "ExactJoin", "IndependentCompletions"},
     "composition": {"Append", "FirstFailureWins", "ComposedFilters", "StableConcatenation", "Derivation"},
     "context": {"HookHistory", "IndependentCompletions", "Retention", "LatestCompletionWins"},
-    "guest": {"Invariant", "BoundedNoReplay", "CleanupFailureIsTerminal"},
+    "guest": {"LoadPolicy", "Invariant", "BoundedNoReplay", "CleanupFailureIsTerminal"},
     "lifecycle": {"PreserveCleanup", "FailureOrder", "ErrorLane", "HookOrder"},
     "ownership": {"Invariant", "AnySchedule", "TimerCannotCrossAdmission", "ReplacementBudget"},
-    "scheduling": {"Change", "Dispatch", "Settle", "Admit", "CancelQueued"},
+    "scheduling": {"WarmupPreflight", "Change", "Dispatch", "Settle", "Admit", "CancelQueued"},
     "supervision": {"Preserve", "AllSchedules", "SingleTask", "DescendantOnly"},
 }
 

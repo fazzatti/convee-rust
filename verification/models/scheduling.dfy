@@ -1,4 +1,15 @@
 module Scheduling {
+  predicate ValidPlan(total: nat, pending: nat, groups: seq<nat>, timed: bool, timeout: nat) {
+    total > 0 && pending > 0 && 0 !in groups && (!timed || timeout > 0)
+  }
+
+  lemma WarmupPreflight(total: nat, pending: nat, groups: seq<nat>, timed: bool, timeout: nat)
+    ensures ValidPlan(total,pending,groups,timed,timeout) ==>
+      forall i :: 0 <= i < |groups| ==> groups[i] > 0
+    ensures 0 in groups || total == 0 || pending == 0 || (timed && timeout == 0) ==>
+      !ValidPlan(total,pending,groups,timed,timeout)
+  {}
+
   function Sum(counts: seq<nat>): nat
     decreases |counts|
   {

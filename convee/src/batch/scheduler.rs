@@ -63,7 +63,7 @@ fn notify(ready: Vec<oneshot::Sender<()>>) {
 }
 
 pub(super) struct Scheduler {
-    limits: Limits,
+    pub(super) limits: Limits,
     queue: Mutex<Queue>,
 }
 

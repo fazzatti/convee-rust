@@ -100,3 +100,12 @@ fn nested_supervision_reuses_an_existing_task() {
     assert!(!needs_task(first, parent || created));
     assert!(!needs_task(second, parent || created));
 }
+
+#[kani::proof]
+fn warmup_and_calls_require_a_complete_valid_configuration() {
+    let (total, pending, group, timeout): (usize, usize, usize, Option<u128>) = kani::any();
+    let allowed = valid_limits(total, pending, group != 0, timeout);
+    let positive = total.min(pending).min(group) > 0;
+    assert_eq!(allowed, positive && timeout.unwrap_or(1) > 0);
+    assert_eq!(valid_limits(total, pending, group != 0, None), positive);
+}

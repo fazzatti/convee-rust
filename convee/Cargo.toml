@@ -24,8 +24,8 @@ tokio = ["dep:tokio"]
 serde = ["dep:serde"]
 smol = ["dep:async-global-executor", "dep:async-io"]
 parallel = ["futures/executor", "dep:async-lock"]
-wasm = ["dep:sha2", "dep:async-lock"]
-wasmtime = ["wasm", "dep:wasmtime"]
+wasm = ["dep:async-lock"]
+wasmtime = ["wasm", "dep:sha2", "dep:wasmtime"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"], optional = true }

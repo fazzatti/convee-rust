@@ -176,19 +176,20 @@ impl<T: Send + 'static> Bindings for Component<T> {
     type Guest = Guest<T>;
 
     fn prepare(&self) -> Result<Prepared, Fault> {
+        use crate::core::{SourceRejection, validate_source};
+
         let bytes = (self.source)(self.max_bytes)?;
-        if bytes.len() > self.max_bytes {
-            return Err(Fault::new(
-                "WASM_LOAD",
-                "component exceeds maximum source size",
-            ));
-        }
-        if self
-            .digest
-            .is_some_and(|expected| <[u8; 32]>::from(Sha256::digest(&bytes)) != expected)
-        {
-            return Err(Fault::new("WASM_INTEGRITY", "component SHA-256 mismatch"));
-        }
+        validate_source(bytes.len(), self.max_bytes, self.digest, || {
+            Sha256::digest(&bytes).into()
+        })
+        .map_err(|error| match error {
+            SourceRejection::TooLarge => {
+                Fault::new("WASM_LOAD", "component exceeds maximum source size")
+            }
+            SourceRejection::Integrity => {
+                Fault::new("WASM_INTEGRITY", "component SHA-256 mismatch")
+            }
+        })?;
         Prepared::new(&self.engine, bytes).map_err(|e| Fault::new("WASM_LOAD", e.to_string()))
     }
     fn instantiate(&self, prepared: &Prepared) -> Result<Guest<T>, Fault> {

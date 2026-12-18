@@ -329,9 +329,6 @@ impl<I: Data, O: Data, E: Domain, X: Data + Default> Control for Threads<I, O, E
     fn ready(&self, rt: Arc<dyn Runtime>) -> BoxFuture<'static, Result<(), BatchError>> {
         let inner = self.0.clone();
         async move {
-            if inner.slots.is_empty() {
-                return Err(BatchError::new("WRK_CONFIG", "empty group"));
-            }
             let tasks = inner.slots.iter().map(|slot| async {
                 let mut slot = slot.lock().await;
                 inner

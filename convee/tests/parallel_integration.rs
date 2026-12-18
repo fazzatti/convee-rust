@@ -646,3 +646,34 @@ async fn shared_generation_stays_open_until_the_last_overlapping_invocation_leav
     owner.dispose().await.unwrap();
     assert_eq!(owner.status().phase, Lifecycle::Closed);
 }
+
+#[tokio::test]
+async fn invalid_persistent_configuration_cannot_partially_warm_a_sibling_group() {
+    for (pending, slots, deadline) in [(0, 1, 1), (1, 0, 1), (1, 1, 0)] {
+        let starts = Arc::new(AtomicUsize::new(0));
+        let calls = starts.clone();
+        let good = worker_with(move || {
+            calls.fetch_add(1, Ordering::SeqCst);
+            Ok::<_, ()>(|n: u8, _: &Context| Ok::<_, ()>(n))
+        });
+        let other = worker(step(|n: u8| n)).count(slots);
+        let owner = parallel((good, other))
+            .max_pending(pending)
+            .timeout(Duration::from_secs(deadline))
+            .split(|(first, _), n: u8| first.job(n))
+            .join(|n| n)
+            .persistent(Policy::default());
+        assert_eq!(owner.ready().await.unwrap_err().code, "WRK_CONFIG");
+        let err = owner.step()(3).await.unwrap_err();
+        assert_eq!(err.domain().unwrap().code, "WRK_CONFIG");
+        assert_eq!(owner.status().active, 0);
+        assert_eq!(starts.load(Ordering::SeqCst), 0);
+        if deadline == 0 {
+            let ctx = Context::new(()).with_timeout(Duration::from_secs(10));
+            owner.ready_with(&ctx).await.unwrap();
+            assert_eq!(owner.step().run_with(&ctx, 9).await.unwrap(), 9);
+            assert_eq!(starts.load(Ordering::SeqCst), 1);
+        }
+        owner.dispose().await.unwrap();
+    }
+}

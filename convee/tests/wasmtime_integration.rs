@@ -344,3 +344,27 @@ async fn one_loader_retry_and_all_store_configuration_errors_are_observable() {
         "POLICY"
     );
 }
+
+#[tokio::test]
+async fn source_policy_precedes_digest_and_guest_startup() {
+    let over = wasm(
+        Component::bytes(MATH.as_bytes())
+            .max_source_bytes(0)
+            .sha256([0; 32]),
+    );
+    assert_eq!(over.preload().await.unwrap_err().code, "WASM_LOAD");
+    for index in [0, 15, 31] {
+        let mut digest: [u8; 32] = Sha256::digest(MATH.as_bytes()).into();
+        digest[index] ^= 1;
+        let bad = wasm(
+            Component::bytes(MATH.as_bytes())
+                .max_source_bytes(MATH.len())
+                .sha256(digest),
+        );
+        let owner = bad.persistent(Policy::default());
+        assert_eq!(owner.ready().await.unwrap_err().code, "WASM_INTEGRITY");
+        let failure = owner.unary::<u32, u32>("double")(1).await.unwrap_err();
+        assert_eq!(failure.domain().unwrap().code(), "WASM_INTEGRITY");
+        owner.dispose().await.unwrap();
+    }
+}
