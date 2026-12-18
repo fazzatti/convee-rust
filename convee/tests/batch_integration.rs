@@ -271,6 +271,8 @@ impl convee::Unit for BadSetup {
     type Input = ();
     type Output = ();
     type Mode = convee::Immediate;
+    type BodyError = ();
+    type Gates = ::std::convert::Infallible;
     type Error = ();
     fn id(&self) -> Arc<str> {
         "bad".into()

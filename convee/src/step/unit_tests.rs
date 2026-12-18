@@ -48,7 +48,7 @@ async fn lifecycle_transitions_on_one_signature(){
         let mut p=Plan::new("unit",|v:u8,_:Context|async move{outcome(v)});
         if i==7{p.invalid=Some("id".into())}
         if i==8{
-            p.add_input("bad".into(),|_,c|async move{Err(c.failure("input"))});
+            p.add_input("bad".into(),|_,_|async move{panic!("input")});
         }
         if i==9{
             p.add_finally("bad".into(),|c|async move{Err(c.failure("cleanup"))});
@@ -66,7 +66,7 @@ async fn lifecycle_transitions_on_one_signature(){
             1=>assert_eq!(result.unwrap(),9),
             5|10=>assert_eq!(result.unwrap_err().code(),"RT_PANIC"),
             7=>assert_eq!(result.unwrap_err().code(),"PIP_DUPLICATE"),
-            8=>assert_eq!(result.unwrap_err().code(),"PLG_HOOK"),
+            8=>assert_eq!(result.unwrap_err().code(),"RT_PANIC"),
             9|11=>assert_eq!(result.unwrap_err().code(),"RT_000"),
             _=>assert!(result.is_err()),
         }

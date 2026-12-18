@@ -4,6 +4,8 @@ use crate::{
     Plan, Process, State, Unit,
 };
 use futures::FutureExt;
+mod gates;
+pub use gates::Gates;
 use std::{convert::Infallible, sync::Arc};
 
 /// Registration metadata without a mutable reference to the stored callbacks.
@@ -24,7 +26,9 @@ impl PluginInfo {
 /// A plugin which can be attached to D and may alter its error and execution mode.
 pub trait Attach<D: Unit>: Data {
     /// Error type after recovery.
-    type Error: Domain;
+    type BodyError: Domain;
+    /// Fallible transformations on the derived definition.
+    type Gates:Gates;
     /// Mode after attaching the plugin.
     type Mode: Mode;
     /// Describe the hooks provided by this plugin.
@@ -36,8 +40,8 @@ pub trait Attach<D: Unit>: Data {
 pub trait Install<D: Unit, S: State>: Attach<D> {
     fn install(
         &self,
-        plan: Plan<D::Input, D::Output, D::Error, S>,
-    ) -> Plan<D::Input, D::Output, Self::Error, S>;
+        plan: Plan<D::Input,D::Output,D::BodyError,S,D::Gates>,
+    ) -> Plan<D::Input,D::Output,Self::BodyError,S,Self::Gates>;
 }
 
 /// The definition of a locally extended step.
@@ -47,7 +51,9 @@ pub struct Decorated<D, P>(pub(crate) D, pub(crate) P);
 impl<D: Unit, P: Attach<D>> Unit for Decorated<D, P> {
     type Input = D::Input;
     type Output = D::Output;
-    type Error = P::Error;
+    type BodyError = P::BodyError;
+    type Gates=P::Gates;
+    type Error=<Self::Gates as Gates>::Combined<Self::BodyError>;
     type Mode = P::Mode;
     fn id(&self) -> Arc<str> {
         self.0.id()
@@ -62,7 +68,7 @@ impl<D: Unit, P: Attach<D>> Unit for Decorated<D, P> {
 }
 
 impl<D: Process<S>, S: State, P: Install<D, S>> Process<S> for Decorated<D, P> {
-    fn plan(&self) -> Plan<Self::Input, Self::Output, Self::Error, S> {
+    fn plan(&self)-> Plan<Self::Input,Self::Output,Self::BodyError,S,Self::Gates> {
         self.1.install(self.0.plan())
     }
 }
@@ -80,6 +86,13 @@ pub struct Try<F>(pub F);
 #[doc(hidden)]
 #[derive(Clone)]
 pub struct Await<F>(pub F);
+#[doc(hidden)]
+pub struct Wait<F,H>(F,std::marker::PhantomData<fn()->H>);
+impl<F:Clone,H> Clone for Wait<F,H>{
+    fn clone(&self)->Self{Self(self.0.clone(),std::marker::PhantomData)}
+}
+impl<F:Data,H:Domain> Slot for Wait<F,H>{type Mode=Async;const PRESENT:bool=true;}
+impl<F:Data,H:Domain> Present for Wait<F,H>{}
 #[doc(hidden)]
 #[derive(Clone)]
 pub struct Inspect<F>(pub F);
@@ -142,9 +155,9 @@ impl<B, C, D> Plugin<Empty, B, C, D> {
         }
     }
     /// Transform the input asynchronously with an invocation context.
-    pub fn async_input<F>(self, f: F) -> Plugin<Await<F>, B, C, D> {
+    pub fn async_input<T,S:State,H:Domain,F:Fn(T,Context<S>)->Fut,Fut:Future<Output=Result<T,H>>>(self,f:F)->Plugin<Wait<F,H>,B,C,D>{
         Plugin {
-            input: Await(f),
+            input: Wait(f,std::marker::PhantomData),
             output: self.output,
             error: self.error,
             finally: self.finally,
@@ -175,10 +188,10 @@ impl<A, C, D> Plugin<A, Empty, C, D> {
         }
     }
     /// Transform the output asynchronously with an invocation context.
-    pub fn async_output<F>(self, f: F) -> Plugin<A, Await<F>, C, D> {
+    pub fn async_output<T,S:State,H:Domain,F:Fn(T,Context<S>)->Fut,Fut:Future<Output=Result<T,H>>>(self,f:F)->Plugin<A,Wait<F,H>,C,D>{
         Plugin {
             input: self.input,
-            output: Await(f),
+            output: Wait(f,std::marker::PhantomData),
             error: self.error,
             finally: self.finally,
             id: self.id,
@@ -347,11 +360,17 @@ impl<T: Slot<Mode = Immediate>> Compatible<Immediate> for T {}
 impl<T: Slot> Compatible<Async> for T {}
 
 #[doc(hidden)]
-pub trait Transform<T>: Slot {}
-impl<T> Transform<T> for Empty {}
-impl<T, F: Fn(T) -> T + Data> Transform<T> for Map<F> {}
-impl<T, F: Fn(T) -> Result<T, H> + Data, H: Domain> Transform<T> for Try<F> {}
-impl<T, F: Data> Transform<T> for Await<F> {}
+pub trait Transform<T>: Slot {
+    type Add<G:Gates>:Gates;
+}
+impl<T> Transform<T> for Empty {type Add<G:Gates>=G;}
+impl<T,F:Fn(T)->T+Data> Transform<T> for Map<F>{type Add<G:Gates>=G;}
+impl<T,F:Fn(T)->Result<T,H>+Data,H:Domain> Transform<T> for Try<F>{
+    type Add<G:Gates>=crate::Either<H,G>;
+}
+impl<T,F:Data,H:Domain> Transform<T> for Wait<F,H>{
+    type Add<G:Gates>=crate::Either<H,G>;
+}
 
 #[doc(hidden)]
 pub trait ErrorSlot<I, O, E>: Slot {
@@ -390,11 +409,12 @@ impl<U: Unit, A, B, C, D> Attach<U> for Plugin<A, B, C, D>
 where
     A: Transform<U::Input> + Compatible<U::Mode>,
     B: Transform<U::Output> + Compatible<U::Mode>,
-    C: ErrorSlot<U::Input, U::Output, U::Error> + Compatible<U::Mode>,
+    C: ErrorSlot<U::Input, U::Output, U::BodyError> + Compatible<U::Mode>,
     D: Compatible<U::Mode>,
     Self: NonEmpty,
 {
-    type Error = C::Out;
+    type BodyError = C::Out;
+    type Gates = B::Add<A::Add<U::Gates>>;
     type Mode = U::Mode;
     fn info(&self) -> PluginInfo {
         self.info()

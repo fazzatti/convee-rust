@@ -1,19 +1,20 @@
 //! One driver for synchronous, asynchronous, nested and recovered invocations.
 use super::{Data, State};
+use crate::{Either,plugin::Gates};
 use crate::{Cause, Context, ConveeError, Diagnostic, Domain, Outcome, Phase};
 use futures::{FutureExt, future::BoxFuture};
 use std::{panic::AssertUnwindSafe, sync::Arc};
 
 pub(crate) type Hook<I, O, S> = Box<dyn FnOnce(I, Context<S>) -> BoxFuture<'static, O> + Send>;
-pub(crate) type Transform<T, S> = (Arc<str>, Hook<T, Result<T, Diagnostic>, S>);
+pub(crate) type Transform<T,S,G> = (Arc<str>,Hook<T,Result<T,G>,S>);
 pub(crate) type Finalizer<S> = (Arc<str>, Hook<(), Result<(), Diagnostic>, S>);
 type Body<I, O, E, S> = Hook<I, Outcome<O, E>, S>;
 
 /// A single invocation's private lifecycle. The runtime consumes the plan exactly once.
 #[doc(hidden)]
-pub struct Plan<I, O, E, S> {
-    pub(crate) inputs: Vec<Transform<I, S>>,
-    pub(crate) outputs: Vec<Transform<O, S>>,
+pub struct Plan<I,O,E,S,G=std::convert::Infallible>{
+    pub(crate) inputs: Vec<Transform<I,S,G>>,
+    pub(crate) outputs: Vec<Transform<O,S,G>>,
     pub(crate) finally: Vec<Finalizer<S>>,
     enter: Option<Box<dyn FnOnce(&Context<S>) + Send>>,
     release: Option<Finalizer<S>>,
@@ -77,13 +78,33 @@ impl<I: Data, O: Data, E: Domain, S: State> Plan<I, O, E, S> {
         }
     }
 
+}
+
+fn widen<T:Data,S:State,H:Domain,G:Gates>(hooks:Vec<Transform<T,S,G>>)->Vec<Transform<T,S,Either<H,G>>>{
+    hooks.into_iter().map(|(id,hook)|{
+        let widened:Hook<T,Result<T,Either<H,G>>,S>=Box::new(move |v,c|async move {
+            hook(v,c).await.map_err(Either::Right)
+        }.boxed());
+        (id,widened)
+    }).collect()
+}
+
+impl<I:Data,O:Data,E:Domain,S:State,G:Gates> Plan<I,O,E,S,G>{
+    pub(crate) fn widen<H:Domain>(self)->Plan<I,O,E,S,Either<H,G>>{
+        Plan {
+            inputs:widen(self.inputs),outputs:widen(self.outputs),
+            finally:self.finally,enter:self.enter,release:self.release,
+            supervised:self.supervised,invalid:self.invalid,body:self.body,id:self.id,
+        }
+    }
+
     /// Wrap only the recovery lane. Preserve earlier phases and do not catch
     /// failures thrown by a sibling error hook in the same invocation.
     pub fn recover<N: Domain>(
         self,
         id: Arc<str>,
         hook: Hook<(ConveeError<E>, Arc<I>), Outcome<O, N>, S>,
-    ) -> Plan<I, O, N, S> {
+    ) -> Plan<I,O,N,S,G> {
         let Plan {
             enter,
             release,
@@ -136,22 +157,30 @@ impl<I: Data, O: Data, E: Domain, S: State> Plan<I, O, E, S> {
         }
     }
 
-    pub fn add_input<F: Future<Output = Result<I, Diagnostic>> + Send + 'static>(
-        &mut self,
-        id: Arc<str>,
-        hook: impl FnOnce(I, Context<S>) -> F + Send + 'static,
-    ) {
-        self.inputs
-            .push((id, Box::new(move |v, c| hook(v, c).boxed())));
+    pub fn add_input<F:Future<Output=I>+Send+'static>(
+        &mut self,id:Arc<str>,hook:impl FnOnce(I,Context<S>)->F+Send+'static,
+    ){
+        self.inputs.push((id,Box::new(move|v,c|async move{Ok(hook(v,c).await)}.boxed())));
     }
 
-    pub fn add_output<F: Future<Output = Result<O, Diagnostic>> + Send + 'static>(
-        &mut self,
-        id: Arc<str>,
-        hook: impl FnOnce(O, Context<S>) -> F + Send + 'static,
-    ) {
-        self.outputs
-            .push((id, Box::new(move |v, c| hook(v, c).boxed())));
+    pub fn add_output<F:Future<Output=O>+Send+'static>(
+        &mut self,id:Arc<str>,hook:impl FnOnce(O,Context<S>)->F+Send+'static,
+    ){
+        self.outputs.push((id,Box::new(move|v,c|async move{Ok(hook(v,c).await)}.boxed())));
+    }
+    pub fn try_input<H:Domain,F:Future<Output=Result<I,H>>+Send+'static>(
+        self,id:Arc<str>,hook:impl FnOnce(I,Context<S>)->F+Send+'static,
+    )->Plan<I,O,E,S,Either<H,G>>{
+        let mut p=self.widen();
+        p.inputs.push((id,Box::new(move |v,c|async move{hook(v,c).await.map_err(Either::Left)}.boxed())));
+        p
+    }
+    pub fn try_output<H:Domain,F:Future<Output=Result<O,H>>+Send+'static>(
+        self,id:Arc<str>,hook:impl FnOnce(O,Context<S>)->F+Send+'static,
+    )->Plan<I,O,E,S,Either<H,G>>{
+        let mut p=self.widen();
+        p.outputs.push((id,Box::new(move |v,c|async move{hook(v,c).await.map_err(Either::Left)}.boxed())));
+        p
     }
 
     pub fn add_finally<F: Future<Output = Result<(), Diagnostic>> + Send + 'static>(
@@ -163,6 +192,9 @@ impl<I: Data, O: Data, E: Domain, S: State> Plan<I, O, E, S> {
             .push((id, Box::new(move |(), c| hook(c).boxed())));
     }
 
+}
+
+impl<I:Data,O:Data,E:Domain,S:State> Plan<I,O,E,S>{
     pub(crate) fn leased<R: crate::ownership::Resource, F>(
         id: impl Into<Arc<str>>,
         pool: Arc<crate::ownership::Pool<R>>,
@@ -208,13 +240,16 @@ impl<I: Data, O: Data, E: Domain, S: State> Plan<I, O, E, S> {
         p
     }
 
+}
+
+impl<I:Data,O:Data,E:Domain,S:State,G:Gates> Plan<I,O,E,S,G>{
     /// Request an independent task to drain this entire lifecycle on caller cancellation.
     pub fn supervised(mut self) -> Self {
         self.supervised = true;
         self
     }
 
-    pub fn execute(self, parent: Context<S>, input: I) -> BoxFuture<'static, Outcome<O, E>> {
+    pub fn execute(self, parent: Context<S>, input: I) -> BoxFuture<'static, Outcome<O,G::Combined<E>>> {
         if self.supervised && !parent.supervised {
             return crate::runtime::supervise(parent, move |ctx| self.execute_inner(ctx, input))
                 .boxed();
@@ -222,7 +257,7 @@ impl<I: Data, O: Data, E: Domain, S: State> Plan<I, O, E, S> {
         self.execute_inner(parent, input)
     }
 
-    fn execute_inner(self, parent: Context<S>, input: I) -> BoxFuture<'static, Outcome<O, E>> {
+    fn execute_inner(self, parent: Context<S>, input: I) -> BoxFuture<'static, Outcome<O,G::Combined<E>>> {
         async move {
             let ctx = parent.enter(self.id);
             if let Some(id) = self.invalid {
@@ -236,9 +271,9 @@ impl<I: Data, O: Data, E: Domain, S: State> Plan<I, O, E, S> {
                 enter(&ctx)
             }
             let lifecycle = async {
-                let input = transform(&ctx, Phase::Input, input, self.inputs).await?;
-                let output = (self.body)(input, ctx.clone()).await?;
-                transform(&ctx, Phase::Output, output, self.outputs).await
+                let input = transform::<_,_,E,_>(&ctx,Phase::Input,input,self.inputs).await?;
+                let output=(self.body)(input,ctx.clone()).await.map_err(|e|e.map(|v|G::combine(Ok(v))))?;
+                transform::<_,_,E,_>(&ctx,Phase::Output,output,self.outputs).await
             };
             let mut result = guarded(&ctx, lifecycle)
                 .await
@@ -278,12 +313,12 @@ impl<I: Data, O: Data, E: Domain, S: State> Plan<I, O, E, S> {
     }
 }
 
-async fn transform<T: Data, S: State, E: Domain>(
+async fn transform<T: Data,S: State,E: Domain,G:Gates>(
     ctx: &Context<S>,
     phase: Phase,
     mut value: T,
-    hooks: Vec<Transform<T, S>>,
-) -> Outcome<T, E> {
+    hooks:Vec<Transform<T,S,G>>,
+)->Outcome<T,G::Combined<E>> {
     let record = |v: &T| match phase {
         Phase::Input => ctx.input(Arc::new(v.clone())),
         _ => ctx.output(Arc::new(v.clone())),
@@ -292,9 +327,11 @@ async fn transform<T: Data, S: State, E: Domain>(
     for (id, hook) in hooks {
         let frame = ctx.hook(&id, phase);
         let call = async { hook(value, frame.clone()).await };
-        let result = guarded(&frame, call).await.and_then(|r| r);
+        let result=guarded(&frame,call).await.map_err(ConveeError::fault).and_then(|r|{
+            r.map_err(|e|ConveeError::application(G::combine(Err(e)),frame.frame.clone()))
+        });
         frame.finish();
-        value = result.map_err(ConveeError::fault)?;
+        value=result?;
         record(&value);
     }
     Ok(value)

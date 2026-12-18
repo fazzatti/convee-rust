@@ -155,9 +155,9 @@ fn typed_plugin_attributes_transform_recover_and_finalize() {
     assert_eq!(configured.run_with(&ctx, 2).unwrap(), 5);
     assert_eq!(
         configured.run_with(&ctx, 0).unwrap_err().domain(),
-        Some(&0u16)
+        Some(&Either::Right(0u16))
     );
-    assert_eq!(configured.run_with(&ctx, 6).unwrap_err().code(), "PLG_HOOK");
+    assert_eq!(configured.run_with(&ctx,6).unwrap_err().domain(),Some(&Either::Left("over limit")));
     assert_eq!(ctx.state().load(Ordering::SeqCst), 3);
 }
 
@@ -171,4 +171,20 @@ async fn adjust(v: u8, ctx: &Context) -> u8 {
 #[tokio::test]
 async fn async_hooks_on_typed_steps() {
     assert_eq!(divide.with_plugin(adjust)((8, 2)).await.unwrap(), 5);
+}
+
+#[plugin(finally)]
+fn checked_cleanup()->Result<(),&'static str>{Err("cleanup")}
+
+#[plugin(output)]
+fn allow_short(length:&usize)->Result<(),&'static str>{if *length>3{Err("long")}else{Ok(())}}
+
+#[test]
+fn macro_gate_and_cleanup_are_independent(){
+    let unit=byte_count.with_plugin(allow_short).with_plugin(checked_cleanup);
+    let failure=unit(vec![0;4]).unwrap_err();
+    assert_eq!(failure.domain(),Some(&Either::Left("long")));
+    assert_eq!(failure.code(),"RT_000");
+    assert_eq!(failure.cleanup[0].cause::<&str>(),Some(&"cleanup"));
+    assert_eq!(unit(vec![0;2]).unwrap_err().domain(),None);
 }

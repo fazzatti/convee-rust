@@ -91,7 +91,11 @@ pub trait Unit: Clone + State {
     type Input: Data;
     /// Successful value.
     type Output: Data;
-    /// Failures still possible after domain recovery.
+    /// Failures still possible in the body after recovery.
+    type BodyError: Domain;
+    /// Ordered alternatives introduced by fallible transformations.
+    type Gates: crate::plugin::Gates<Combined<Self::BodyError>=Self::Error>;
+    /// All domain failures visible at the call boundary.
     type Error: Domain;
     /// Synchronous or asynchronous execution.
     type Mode: Mode;
@@ -111,7 +115,7 @@ pub trait Unit: Clone + State {
 /// pipeline must accept the same S.
 pub trait Process<S: State>: Unit {
     /// Prepare one invocation including its selected plugin registrations.
-    fn plan(&self) -> Plan<Self::Input, Self::Output, Self::Error, S>;
+    fn plan(&self) -> Plan<Self::Input, Self::Output, Self::BodyError, S, Self::Gates>;
 }
 
 /// Return type of a call to definition D.
@@ -223,6 +227,8 @@ impl<I, O, E, M> Clone for Function<I, O, E, M> {
 impl<I: Data, O: Data, E: Domain, M: Mode> Unit for Function<I, O, E, M> {
     type Input = I;
     type Output = O;
+    type BodyError = E;
+    type Gates = Infallible;
     type Error = E;
     type Mode = M;
     fn id(&self) -> Arc<str> {

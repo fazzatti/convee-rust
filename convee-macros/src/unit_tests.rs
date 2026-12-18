@@ -208,3 +208,12 @@ fn borrowed_fallible_hook_and_single_argument_are_typed() {
     assert!(expand_step(quote!(),parse_quote!(fn sum(s:&str)->usize{s.len()})).is_ok());
     assert!(plugins::expand(quote!(input),parse_quote!(fn reject(v:u8)->Result<u8,()> { Ok(v) })).is_ok());
 }
+
+#[test]
+fn recognized_fallible_cleanup_and_inspection(){
+    for item in [
+        parse_quote!(fn check(n:&u32)->Result<(),E>{unimplemented!()}),
+        parse_quote!(fn check(n:u32)->Result<u32,E>{unimplemented!()}),
+    ]{ assert!(plugins::expand(quote!(output),item).is_ok()); }
+    assert!(plugins::expand(quote!(finally),parse_quote!(fn close()->Result<(),E>{unimplemented!()})).is_ok());
+}

@@ -217,6 +217,8 @@ impl<I: Data, O: Data, E: Domain, X: Data + Default> Clone for Remote<I, O, E, X
 impl<I: Data, O: Data, E: Domain, X: Data + Default> Unit for Remote<I, O, E, X> {
     type Input = I;
     type Output = O;
+    type BodyError = WorkerError<E>;
+    type Gates = ::std::convert::Infallible;
     type Error = WorkerError<E>;
     type Mode = Async;
     fn id(&self) -> Arc<str> {

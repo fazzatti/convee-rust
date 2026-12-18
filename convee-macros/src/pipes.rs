@@ -107,6 +107,8 @@ pub(crate) fn expand(attr: Tokens, item: ItemFn) -> syn::Result<Tokens> {
         impl ::convee::Unit for #marker {
             type Input=<#inner as ::convee::Unit>::Input;
             type Output=<#inner as ::convee::Unit>::Output;
+            type BodyError=<#inner as ::convee::Unit>::Error;
+            type Gates=::std::convert::Infallible;
             type Error=<#inner as ::convee::Unit>::Error;
             type Mode=<#inner as ::convee::Unit>::Mode;
             fn id(&self)->::std::sync::Arc<str>{stringify!(#name).into()}

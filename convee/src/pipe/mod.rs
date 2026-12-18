@@ -134,6 +134,8 @@ impl<C: Chain> Pipe<C> {
 impl<C: Chain> Unit for Pipe<C> {
     type Input = C::Input;
     type Output = C::Output;
+    type BodyError = C::Error;
+    type Gates = ::std::convert::Infallible;
     type Error = C::Error;
     type Mode = C::Mode;
     fn id(&self) -> Arc<str> {

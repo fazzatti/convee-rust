@@ -40,13 +40,10 @@ fn output_failure_skips_recovery_and_keeps_its_source() {
         .recover(|_: Infallible| 42);
     let unit = step(|x: i32| x).with_plugin(bad);
     let e = pipe(unit).run(42).unwrap_err();
-    assert_eq!(e.code(), "PLG_HOOK");
-    assert!(e.domain().is_none());
-    assert_eq!(e.trace.len(), 2);
-    let Some(Cause::Runtime(d)) = e.cause else {
-        panic!("expected runtime failure")
-    };
-    assert_eq!(d.cause::<&str>(), Some(&"rejected"));
+    assert_eq!(e.code(),"DOMAIN");
+    assert_eq!(e.domain(),Some(&Either::Left("rejected")));
+    assert_eq!(e.trace.len(),2);
+    assert_eq!(e.trace[0].phase,Phase::Output);
 }
 
 #[test]
@@ -176,4 +173,23 @@ fn a_panicking_snapshot_clone_cannot_skip_cleanup() {
         "RT_PANIC"
     );
     assert_eq!(calls.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn fallible_gates_widen_errors_without_entering_recovery(){
+    #[derive(Debug,PartialEq)]struct Authorization;
+    #[derive(Debug,PartialEq)]struct Arithmetic;
+    #[derive(Debug,PartialEq)]struct Limit;
+    let base=try_step(|x:u8|100u8.checked_div(x).ok_or(Arithmetic));
+    let secured=base.with_plugin(plugin().try_input(|v:u8|if v==1{Err(Authorization)}else{Ok(v)}))
+        .with_plugin(plugin().try_output(|v:u8|if v>10{Err(Limit)}else{Ok(v)}));
+    let divide:Outcome<u8,Either<Limit,Either<Authorization,Arithmetic>>>=secured(0);
+    assert_eq!(divide.unwrap_err().domain(),Some(&Either::Right(Either::Right(Arithmetic))));
+    let recovered=secured.with_plugin(plugin().recover(|_:Arithmetic|7));
+    assert_eq!(recovered(0).unwrap(),7);
+    assert_eq!(recovered(1).unwrap_err().domain(),Some(&Either::Right(Either::Left(Authorization))));
+    assert_eq!(recovered(2).unwrap_err().domain(),Some(&Either::Left(Limit)));
+    assert_eq!(recovered(10).unwrap(),10);
+    assert_eq!(base(1).unwrap(),100);
+    assert_eq!(base(0).unwrap_err().domain(),Some(&Arithmetic));
 }

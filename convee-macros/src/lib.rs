@@ -173,6 +173,8 @@ fn expand_step(attr: Tokens, mut item: ItemFn) -> syn::Result<Tokens> {
         impl ::convee::Unit for #ident {
             type Input=#input_ty;
             type Output=#output;
+            type BodyError=#error;
+            type Gates=::std::convert::Infallible;
             type Error=#error;
             type Mode=#mode;
             fn id(&self)->::std::sync::Arc<str> { (#id).into() }

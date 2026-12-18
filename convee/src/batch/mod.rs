@@ -382,6 +382,8 @@ impl<G: Groups<K>, K: 'static, M: Resolution<B>, I: Data, B: Shape, O: Data> Uni
 {
     type Input = I;
     type Output = O;
+    type BodyError = BatchError;
+    type Gates = ::std::convert::Infallible;
     type Error = BatchError;
     type Mode = crate::Async;
     fn id(&self) -> Arc<str> {

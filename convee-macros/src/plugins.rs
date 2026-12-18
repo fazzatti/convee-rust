@@ -83,7 +83,8 @@ pub(crate) fn expand(attr: Tokens, item: Item) -> syn::Result<Tokens> {
     let mut async_hook = false;
     let mut phases = vec![];
     let mut callbacks = vec![];
-    let mut error = quote!(__D::Error);
+    let mut error=quote!(__D::BodyError);
+    let mut gates=quote!(__D::Gates);
     let mut recovery = quote!(__plan);
     let mut seen = std::collections::HashSet::new();
     let mut state = None;
@@ -141,28 +142,34 @@ pub(crate) fn expand(attr: Tokens, item: Item) -> syn::Result<Tokens> {
                     }
                     quote!(mut __v,)
                 };
-                let call = if fallible {
-                    quote!(#call.map_err(|e|__ctx.failure(e))?)
-                } else {
-                    call
-                };
-                let out = if kind != "finally"
-                    && matches!(&output,Type::Tuple(t) if t.elems.is_empty())
-                {
-                    quote!(#call;Ok(__v))
-                } else {
-                    quote!(Ok(#call))
-                };
-                callbacks.push(quote! {
-                    let __config=self.clone();
-                    __plan.#add(#id.into(),move |#arg __ctx|async move { #out });
-                });
+                let unit=matches!(&output,Type::Tuple(t) if t.elems.is_empty());
+                if kind=="finally"{
+                    let out=if fallible{quote!(#call.map_err(|e|__ctx.failure(e)))}else{quote!(Ok(#call))};
+                    callbacks.push(quote!{
+                        let __config=self.clone();
+                        __plan.#add(#id.into(),move |__ctx|async move{#out});
+                    });
+                }else if fallible{
+                    gates=quote!(::convee::Either<#next,#gates>);
+                    let attach=format_ident!("try_{}",kind);
+                    let out=if unit{quote!(#call.map(|()|__v))}else{call};
+                    callbacks.push(quote!{
+                        let __config=self.clone();
+                        let mut __plan=__plan.#attach(#id.into(),move |#arg __ctx|async move{#out});
+                    });
+                }else{
+                    let out=if unit{quote!(#call;__v)}else{call};
+                    callbacks.push(quote!{
+                        let __config=self.clone();
+                        __plan.#add(#id.into(),move |#arg __ctx|async move { #out });
+                    });
+                }
             }
             "error" => {
                 let t = values
                     .first()
                     .ok_or_else(|| Error::new_spanned(&sig, "expected an error"))?;
-                constraints.push(quote!(Error=#t));
+                constraints.push(quote!(BodyError=#t));
                 output_type = Some(output);
                 if let Some(i) = values.get(1) {
                     input_type = Some(i.clone())
@@ -202,14 +209,15 @@ pub(crate) fn expand(attr: Tokens, item: Item) -> syn::Result<Tokens> {
     Ok(quote! {
         #def
         impl<#bound> ::convee::plugin::Attach<__D> for #ty {
-            type Error=#error;
+            type BodyError=#error;
+            type Gates=#gates;
             type Mode=__D::Mode;
             fn info(&self)->::convee::plugin::PluginInfo{
                 ::convee::plugin::PluginInfo {id:#id.into(),phases:vec![#(#phases),*]}
             }
         }
         impl<#bound #extra> ::convee::plugin::Install<__D,#state> for #ty {
-            fn install(&self,mut __plan: ::convee::Plan<__D::Input,__D::Output,__D::Error,#state>)->::convee::Plan<__D::Input,__D::Output,Self::Error,#state>{
+            fn install(&self,mut __plan: ::convee::Plan<__D::Input,__D::Output,__D::BodyError,#state,__D::Gates>)->::convee::Plan<__D::Input,__D::Output,Self::BodyError,#state,Self::Gates>{
                 #(#callbacks)*
                 #recovery
             }
