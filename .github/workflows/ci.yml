@@ -41,5 +41,18 @@ jobs:
       - run: cargo llvm-cov report --show-missing-lines --fail-uncovered-lines 0 --fail-uncovered-functions 0
       - if: failure()
         run: |
-          cargo llvm-cov report --text --output-path /tmp/source-coverage
-          awk '/^\// {file=$0} /\| *0\|/ {if(last!=file) print file; last=file; print}' /tmp/source-coverage
+          cargo llvm-cov report --json --output-path /tmp/coverage.json
+          python3 - <<'PY'
+          import json, pathlib
+          data = json.load(open('/tmp/coverage.json'))['data'][0]
+          print('Unvisited regions')
+          for file in data['files']:
+              path = pathlib.Path(file['filename'])
+              missed = {n: col for n, col, count, known, entry, gap in file['segments'] if known and entry and not count and not gap}
+              if not missed:
+                  continue
+              print(path.relative_to(pathlib.Path.cwd()))
+              lines = path.read_text().splitlines()
+              for n,col in missed.items():
+                  print(f'{n}:{col} {lines[n-1]}')
+          PY

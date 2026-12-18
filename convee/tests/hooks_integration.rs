@@ -104,7 +104,22 @@ async fn async_hook_failure_diagnostics() {
     let hook=plugin().on_input(|_:u8|->u8{panic!("{}",String::from("bad"))});
     let error=unit.with_plugin(hook)(1).unwrap_err();
     assert_eq!(error.code(),"RT_PANIC");
+    assert_eq!(error.map(|_| 0).code(),"RT_PANIC");
     let nested=pipe(try_step(|_:u8|Err::<u8,_>(1u8)).with_plugin(plugin().try_finally(|_:Context|Err("end"))))
         .with_plugin(plugin().on_error(|v:u8|Err::<u8,_>(u16::from(v))));
     assert_eq!(nested(1).unwrap_err().domain(),Some(&1u16));
+}
+
+#[tokio::test]
+async fn panic_in_async_finalizer_is_isolated(){
+    let unit=async_step(|x:u8|async move{Ok::<_,()>(x)})
+        .with_plugin(plugin().on_finally(||panic!("panic in cleanup")))
+        .with_plugin(plugin().async_finally(|_:Context|async move{Err("and fail after")}));
+    let e=unit(4).await.unwrap_err();
+    assert_eq!(e.cleanup.len(),2);
+    assert_eq!(e.cleanup[0].code,"RT_PANIC");
+    let replace=try_step(|_:()|Err::<u8,_>("bad"))
+        .with_plugin(plugin().on_error(|_:&str|Ok::<u8,()>(2)))
+        .with_plugin(plugin().on_error(|_:()|Err::<u8,_>("unreachable")));
+    assert_eq!(replace(()).unwrap(),2);
 }

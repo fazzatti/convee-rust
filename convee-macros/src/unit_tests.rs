@@ -31,7 +31,20 @@ fn diagnostics_for_missing_and_duplicate_hooks() {
     ] {
         assert!(plugins::expand(quote!(),item).is_err());
     }
+    assert!(plugins::expand(quote!(error),parse_quote!(async fn send(e:String)->Result<u8,u16>{unimplemented!()})).is_ok());
+    assert!(plugins::expand(quote!(output),parse_quote!(fn out(x:u8,c:&Context)->u8{x})).is_ok());
+    assert!(plugins::expand(quote!(finally),parse_quote!(fn release(c:&Context){})).is_ok());
+    assert!(plugins::expand(quote!(error),parse_quote!(fn recover(e:u8,c:&Context)->u8{0})).is_ok());
     for kind in [quote!(bad),quote!(input),quote!(error)] {
         assert!(plugins::expand(kind,parse_quote!(fn f(){})).is_err());
     }
+}
+
+#[test]
+fn accepts_plain_context_and_lifetime_arguments(){
+    assert!(expand_step(quote!(),parse_quote!(fn plain(ctx:&Context){})).is_ok());
+    let t:Type=parse_quote!(Result<&'static str, &'static str>);
+    assert_eq!(params(&t,"Result").unwrap().len(),2);
+    let s:Type=parse_quote!(Holder<'a,u32>);
+    assert_eq!(params(&s,"Holder").unwrap().len(),1);
 }
