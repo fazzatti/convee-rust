@@ -91,8 +91,9 @@ impl<D:Unit> Persistent<D>{
     /// Request cancellation on every worker and drain all calls. Native Rust
     /// threads must observe cancellation cooperatively.
     pub async fn terminate(&self)->Result<(),OwnerError>{
+        let generation=self.pool.current();
         self.pool.dispose();
-        if let Some(g)=self.pool.current(){
+        if let Some(g)=generation{
             for ctl in g.groups.iter().filter_map(|g|g.control.as_ref()){ctl.terminate()}
         }
         self.dispose().await

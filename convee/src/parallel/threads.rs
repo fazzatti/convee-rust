@@ -81,7 +81,7 @@ impl<I:Data,O:Data,E:Domain,X:Data+Default> Threads<I,O,E,X>{
         let response=match future::select(receive,future::select(deadline,inner.stop.cancelled())).await{
             Either::Left((reply,_))=>match reply{
                 Ok(Ok(v))=>return Ok(v),
-                Ok(Err(error)) if error.code()!="RT_PANIC"=>return Err(WorkerError::Task(error)),
+                Ok(Err(error)) if !error.runtime_cause().is_some_and(|d|d.code=="RT_PANIC")=>return Err(WorkerError::Task(error)),
                 _=>WorkerError::Crash,
             },
             Either::Right((why,rx))=>{
@@ -167,10 +167,9 @@ impl<I:Data,O:Data,E:Domain,X:Data+Default> Resource for Threads<I,O,E,X>{
     fn release(&self)->Result<(),OwnerError>{
         let mut failure=lock(&self.0.budget).failed.clone();
         for slot in &self.0.slots{
-            if let Some(mut slot)=slot.try_lock(){
-                if let Some(thread)=slot.thread.take(){
-                    if let Err(e)=thread.stop(){failure=Some(e)}
-                }
+            let mut slot=slot.try_lock().expect("all worker leases have settled");
+            if let Some(thread)=slot.thread.take(){
+                if let Err(e)=thread.stop(){failure=Some(e)}
             }
         }
         failure.map_or(Ok(()),Err)
@@ -195,3 +194,6 @@ impl<I:Data,O:Data,E:Domain,X:Data+Default> Control for Threads<I,O,E,X>{
         self.0.stop.cancel();
     }
 }
+
+#[cfg(test)]
+mod unit_tests;

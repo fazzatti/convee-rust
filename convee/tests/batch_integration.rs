@@ -166,3 +166,25 @@ async fn tuple_validation_is_atomic_and_late_errors_do_not_disappear(){
     let failure=pair(1).await.unwrap_err();
     assert_eq!(failure.domain().unwrap().failures[0].path,[1]);
 }
+
+#[derive(Clone)]
+struct BadSetup;
+impl convee::Unit for BadSetup{
+    type Input=();
+    type Output=();
+    type Mode=convee::Immediate;
+    type Error=();
+    fn id(&self)->Arc<str>{"bad".into()}
+}
+impl convee::Process<()> for BadSetup{
+    fn plan(&self)->convee::Plan<(),(),(),()>{panic!("failure before planning")}
+}
+
+#[tokio::test]
+async fn job_construction_panic_is_local_and_releases_the_slot(){
+    let flow=concurrent((Step::new(BadSetup),step(|i:u8|i))).collect()
+        .concurrency(1).split(|(a,b),i:u8|(a.job(()),b.job(i))).join(|results|results);
+    let (a,b)=flow(3).await.unwrap();
+    assert_eq!(a.unwrap_err().error.code(),"RT_PANIC");
+    assert_eq!(b.unwrap(),3);
+}

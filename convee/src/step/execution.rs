@@ -74,7 +74,7 @@ impl<I:Data,O:Data,E:Domain,S:State> Plan<I,O,E,S> {
                 let hook_failed=ctx.recovery_failed();
                 if !crate::core::recoverable(result.is_err(),hook_failed) {
                     return result.map_err(|e| ConveeError {
-                        cause:e.cause.and_then(|c|if let Cause::Runtime(d)=c{Some(Cause::Runtime(d))}else{None}),
+                        cause:e.runtime_cause().cloned().map(Cause::Runtime),
                         cleanup:e.cleanup,trace:e.trace,
                     });
                 }
@@ -148,11 +148,12 @@ impl<I:Data,O:Data,E:Domain,S:State> Plan<I,O,E,S> {
                 return Err(ConveeError::fault(Diagnostic::new("PIP_DUPLICATE",id,ctx.frame)));
             }
             if let Some(enter)=self.enter{enter(&ctx)}
-            let mut result=async {
+            let lifecycle=async {
                 let input=transform(&ctx,Phase::Input,input,self.inputs).await?;
                 let output=(self.body)(input,ctx.clone()).await?;
                 transform(&ctx,Phase::Output,output,self.outputs).await
-            }.await;
+            };
+            let mut result=guarded(&ctx,lifecycle).await.unwrap_or_else(|d|Err(ConveeError::fault(d)));
             if let Err(e)=&mut result {
                 if e.trace.last().is_none_or(|frame|frame.step!=ctx.frame.step) {
                     e.trace.push(ctx.frame.clone());

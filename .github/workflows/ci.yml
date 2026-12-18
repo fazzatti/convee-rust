@@ -55,4 +55,21 @@ jobs:
               lines = path.read_text().splitlines()
               for n,col in missed.items():
                   print(f'{n}:{col} {lines[n-1]}')
+          print('Zero-hit segments')
+          for file in data['files']:
+              path=pathlib.Path(file['filename'])
+              missed=[(n,col) for n,col,count,known,entry,gap in file['segments'] if known and not count and not gap]
+              if missed:
+                  print(path.relative_to(pathlib.Path.cwd()),missed)
+          print('Zero-hit expressions')
+          regions={}
+          for f in data['functions']:
+              for a,b,c,d,count,index,_,kind in f['regions']:
+                  if kind==0:
+                      path=pathlib.Path(f['filenames'][index])
+                      key=(path,a,b,c,d)
+                      regions[key]=regions.get(key,0)+count
+          for (path,a,b,c,d),count in sorted(regions.items()):
+              if count==0 and path.is_relative_to(pathlib.Path.cwd()):
+                  print(path.relative_to(pathlib.Path.cwd()),a,b,c,d,path.read_text().splitlines()[a-1][b-1:b+70])
           PY

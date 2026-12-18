@@ -106,6 +106,14 @@ impl<E> ConveeError<E> {
         }
     }
 
+    /// Inspect the primary framework failure even when a finalizer also failed.
+    pub fn runtime_cause(&self)->Option<&Diagnostic>{
+        match &self.cause{
+            Some(Cause::Runtime(d))=>Some(d),
+            _=>None,
+        }
+    }
+
     /// Stable top-level code. Cleanup takes precedence over the original failure.
     pub fn code(&self) -> &'static str {
         match (&self.cause, self.cleanup.is_empty()) {

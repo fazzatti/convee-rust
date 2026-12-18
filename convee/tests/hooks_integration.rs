@@ -134,3 +134,14 @@ fn unavailable_snapshots_and_cleanup_only_faults(){
     let e=unit.with_plugin(plugin().try_finally(|_:Context|Err("cleanup")))(3).unwrap_err();
     assert!(e.domain().is_none());
 }
+
+#[test]
+fn a_panicking_snapshot_clone_cannot_skip_cleanup(){
+    struct Fragile;
+    impl Clone for Fragile{fn clone(&self)->Self{panic!("snapshot")}}
+    let calls=Arc::new(AtomicUsize::new(0));
+    let cleanup=calls.clone();
+    let unit=step(|_:Fragile|()).with_plugin(plugin().on_finally(move||{cleanup.fetch_add(1,Ordering::SeqCst);}));
+    assert_eq!(unit(Fragile).unwrap_err().runtime_cause().unwrap().code,"RT_PANIC");
+    assert_eq!(calls.load(Ordering::SeqCst),1);
+}

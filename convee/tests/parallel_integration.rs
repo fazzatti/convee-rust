@@ -238,3 +238,26 @@ async fn native_workers_accept_independent_executor_adapters(){
     let flow=parallel(worker(step(|x:u32|x))).split(|w,x:u32|w.job(x)).join(|x|x);
     assert_eq!(flow.run_with(&ctx,3).await.unwrap(),3);
 }
+
+#[tokio::test]
+async fn terminal_before_warmup_and_before_first_use_is_idempotent(){
+    let owner=parallel(worker(step(|x:u32|x))).split(|w,x:u32|w.job(x)).join(|v|v)
+        .persistent(Policy::default());
+    owner.terminate().await.unwrap();
+    owner.terminate().await.unwrap();
+    assert_eq!(owner.status().generation,0);
+}
+
+#[tokio::test]
+async fn failure_to_schedule_idle_timer_closes_the_generation(){
+    struct Reject;
+    impl Runtime for Reject{
+        fn spawn(&self,_:convee::runtime::Task)->Result<(),convee::RuntimeError>{Err(convee::RuntimeError::Shutdown)}
+        fn sleep(&self,_:Duration)->convee::runtime::Task{Box::pin(std::future::pending())}
+    }
+    let ctx=Context::new(()).with_runtime(Reject);
+    let owner=parallel(worker(step(|x:u32|x))).split(|w,x:u32|w.job(x)).join(|v|v)
+        .persistent(Policy::default().idle_timeout(Duration::from_secs(2)));
+    assert_eq!(owner.ready_with(&ctx).await.unwrap_err().code,"WRK_CLEANUP");
+    assert_eq!(owner.status().phase,convee::ownership::Phase::Closed);
+}
