@@ -113,6 +113,13 @@ where
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DuplicateId(pub Arc<str>);
 
+impl std::fmt::Display for DuplicateId{
+    fn fmt(&self,f:&mut std::fmt::Formatter<'_>)->std::fmt::Result{
+        write!(f,"ambiguous pipeline identifier '{}'",self.0)
+    }
+}
+impl std::error::Error for DuplicateId{}
+
 mod selection;
 pub use selection::*;
 

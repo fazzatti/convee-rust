@@ -36,15 +36,27 @@ fn parse(attr: Tokens, item: Item) -> syn::Result<Hooks> {
             })
         }
         Item::Impl(mut block) => {
+            if !attr.is_empty() || block.trait_.is_some() || !block.generics.params.is_empty() || block.generics.where_clause.is_some(){
+                return Err(Error::new_spanned(&block.self_ty,"use #[plugin] on a concrete inherent impl"));
+            }
             let ty = (*block.self_ty).clone();
             let mut methods = vec![];
             for item in &mut block.items {
                 let ImplItem::Fn(m) = item else { continue };
-                if let Some(ix) = m.attrs.iter().position(|a| {
+                let mut phases=m.attrs.iter().enumerate().filter(|(_,a)| {
                     ["input", "output", "error", "finally"]
                         .iter()
                         .any(|s| a.path().is_ident(s))
-                }) {
+                });
+                if let Some((ix,phase))=phases.next(){
+                    phase.meta.require_path_only()?;
+                    if phases.next().is_some(){
+                        return Err(Error::new_spanned(&m.sig,"mark each method with one lifecycle phase"));
+                    }
+                    let receiver=m.sig.receiver().ok_or_else(||Error::new_spanned(&m.sig,"plugin methods require &self"))?;
+                    if receiver.reference.is_none()||receiver.mutability.is_some(){
+                        return Err(Error::new_spanned(receiver,"plugin methods require &self"));
+                    }
                     let a = m.attrs.remove(ix);
                     let name = &m.sig.ident;
                     methods.push((
@@ -109,12 +121,17 @@ pub(crate) fn expand(attr: Tokens, item: Item) -> syn::Result<Tokens> {
         if let Some(clause)=&sig.generics.where_clause{
             requirements.extend(clause.predicates.iter().map(|p|quote!(#p)));
         }
+        let mut injected=false;
         let mut args = vec![];
         let mut values = vec![];
         for arg in &sig.inputs {
             if let FnArg::Typed(p) = arg {
                 let t = payload(&p.ty);
                 if let Some(ctx) = params(&t, "Context") {
+                    if injected{
+                        return Err(Error::new_spanned(p,"only one context can be injected per hook"));
+                    }
+                    injected=true;
                     state = Some(ctx.into_iter().next().unwrap_or_else(|| parse_quote!(())));
                     args.push(inject_context(&p.ty)?);
                 } else {
@@ -131,6 +148,10 @@ pub(crate) fn expand(attr: Tokens, item: Item) -> syn::Result<Tokens> {
                     values.push(t);
                 }
             }
+        }
+        let max_values=match kind.as_str(){"finally"=>0,"error"=>2,_=>1};
+        if values.len()>max_values{
+            return Err(Error::new_spanned(&sig,"too many value parameters for this hook"));
         }
         let wait = if sig.asyncness.is_some() {
             async_hook = true;

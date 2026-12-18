@@ -32,6 +32,13 @@ struct Signal {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Cancelled;
 
+impl std::fmt::Display for Cancelled{
+    fn fmt(&self,f:&mut std::fmt::Formatter<'_>)->std::fmt::Result{
+        f.write_str("the invocation was cancelled")
+    }
+}
+impl std::error::Error for Cancelled{}
+
 // A child can outlive its parent. Reclaim an unshared ancestry iteratively
 // so a deeply nested fork does not recurse through Arc destructors.
 impl Drop for Signal {
@@ -100,6 +107,17 @@ pub enum RuntimeError {
     /// The executor stopped polling before completion.
     Shutdown,
 }
+
+impl std::fmt::Display for RuntimeError{
+    fn fmt(&self,f:&mut std::fmt::Formatter<'_>)->std::fmt::Result{
+        match self{
+            Self::Missing=>f.write_str("this operation needs a runtime adapter"),
+            Self::Rejected(why)=>write!(f,"executor rejected the operation ({why})"),
+            Self::Shutdown=>f.write_str("executor stopped before the operation completed"),
+        }
+    }
+}
+impl std::error::Error for RuntimeError{}
 
 /// Minimal interface for optional runtime integration.
 ///

@@ -26,6 +26,21 @@ pub enum WorkerError<E> {
     Runtime,
 }
 
+impl<E:Domain> std::fmt::Display for WorkerError<E>{
+    fn fmt(&self,f:&mut std::fmt::Formatter<'_>)->std::fmt::Result{
+        match self{
+            Self::Task(error)=>write!(f,"{} {error}",self.code()),
+            Self::Startup(reason)=>write!(f,"{} {reason}",self.code()),
+            _=>f.write_str(self.code()),
+        }
+    }
+}
+impl<E:Domain> std::error::Error for WorkerError<E>{
+    fn source(&self)->Option<&(dyn std::error::Error+'static)>{
+        self.task_error().map(|e|e as _)
+    }
+}
+
 impl<E> WorkerError<E> {
     /// Inspect a remote step failure with its original type and cleanup trace.
     pub fn task_error(&self)->Option<&ConveeError<E>>{

@@ -236,3 +236,41 @@ fn context_injection_requires_read_only_access_and_one_parameter(){
     assert!(plugins::expand(quote!(input),parse_quote!(fn adjust<S:Read>(v:u8,c:&Context<S>)->u8{v})).is_ok());
     assert!(plugins::expand(quote!(output),parse_quote!(fn adjust<S>(v:u8,c:Context<S>)->u8 where S:Read{v})).is_ok());
 }
+
+#[test]
+fn named_pipes_cannot_silently_discard_signature_qualifiers(){
+    for declaration in [
+        parse_quote!(async fn p(){pipe(a)}),
+        parse_quote!(const fn p(){pipe(a)}),
+        parse_quote!(unsafe fn p(){pipe(a)}),
+        parse_quote!(extern "C" fn p(){pipe(a)}),
+        parse_quote!(fn p<T>(){pipe(a)}),
+        parse_quote!(fn p() where u8:Send{pipe(a)}),
+        parse_quote!(fn p()->u32{pipe(a)}),
+    ]{
+        let error=pipes::expand(quote!(),declaration).unwrap_err();
+        assert!(error.to_string().contains("inferred pipeline types"));
+    }
+}
+
+#[test]
+fn invalid_plugin_attributes_receivers_and_arity_are_diagnosed_at_the_source(){
+    for item in [
+        parse_quote!(impl Trait for Example{#[input] fn f(&self,v:&u8){}}),
+        parse_quote!(impl<T> Example<T>{#[input] fn f(&self,v:&u8){}}),
+        parse_quote!(impl Example where Self:Send {#[input] fn f(&self,v:&u8){}}),
+        parse_quote!(impl Example{#[input(key)] fn f(&self,v:&u8){}}),
+        parse_quote!(impl Example{#[input] #[output] fn f(&self,v:&u8){}}),
+        parse_quote!(impl Example{#[input] fn f(v:&u8){}}),
+        parse_quote!(impl Example{#[input] fn f(self,v:&u8){}}),
+        parse_quote!(impl Example{#[input] fn f(&mut self,v:&u8){}}),
+        parse_quote!(impl Example{#[input] fn f(self:&Self,v:&u8){}}),
+        parse_quote!(impl Example{#[finally] fn f(&self,v:u8){}}),
+        parse_quote!(impl Example{#[input] fn f(&self,x:&u8,y:&u8){}}),
+        parse_quote!(impl Example{#[error] fn f(&self,e:u8,x:u8,y:u8)->u8{0}}),
+        parse_quote!(impl Example{#[output] fn f(&self,v:&u8,a:&Context,b:&Context){}}),
+    ] {
+        assert!(plugins::expand(quote!(),item).is_err());
+    }
+    assert!(plugins::expand(quote!(output),parse_quote!(impl Example{})).is_err());
+}

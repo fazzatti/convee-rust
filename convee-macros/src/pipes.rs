@@ -40,6 +40,16 @@ pub(crate) fn expand(attr: Tokens, item: ItemFn) -> syn::Result<Tokens> {
             "named pipes take no arguments",
         ));
     }
+    let sig=&item.sig;
+    if sig.asyncness.is_some()
+        || sig.constness.is_some()
+        || sig.unsafety.is_some()
+        || sig.abi.is_some()
+        || !sig.generics.params.is_empty()
+        || sig.generics.where_clause.is_some()
+        || !matches!(sig.output, ReturnType::Default){
+        return Err(Error::new_spanned(sig,"declare a plain fn with inferred pipeline types"));
+    }
     let [Stmt::Expr(expr, _)] = &item.block.stmts[..] else {
         return Err(Error::new_spanned(
             item.block,

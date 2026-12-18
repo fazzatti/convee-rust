@@ -59,3 +59,71 @@ fn failed_formatter_without_overflow_produces_a_safe_placeholder(){
     let bad=try_step(|_:()| Err::<(),_>(Unprintable));
     assert_eq!(bad(()).unwrap_err().report().primary.as_deref(),Some("diagnostic unavailable"));
 }
+
+#[test]
+fn sdk_errors_support_question_mark_and_typed_source_inspection(){
+    use convee::{Cancelled,RuntimeError,ownership::OwnerError,pipe::DuplicateId};
+    use std::error::Error;
+    fn check(error:&dyn Error,part:&str){
+        assert!(error.to_string().contains(part));
+    }
+    fn check_cancel(token:&Cancellation)->Result<(),Box<dyn Error>>{
+        token.check()?;
+        Ok(())
+    }
+    let token=Cancellation::default();
+    token.cancel();
+    let error=check_cancel(&token).unwrap_err();
+    assert!(error.downcast_ref::<Cancelled>().is_some());
+    check(&*error,"cancelled");
+    check(&RuntimeError::Missing,"adapter");
+    check(&RuntimeError::Shutdown,"stopped");
+    check(&RuntimeError::Rejected("saturated".into()),"saturated");
+    check(&OwnerError::Capacity,"capacity");
+    check(&OwnerError::Configuration,"limits");
+    check(&OwnerError::Closed,"closed");
+    check(&OwnerError::Cleanup("dispose".into()),"dispose");
+    check(&DuplicateId("child".into()),"child");
+    let panic=try_step(|_:()|->Result<u8,Hostile>{panic!("body")});
+    let error=panic(()).unwrap_err();
+    check(error.source().unwrap(),"RT_PANIC");
+    let step=try_step(|_:()|Err::<u8,_>(Hostile));
+    let failure=step(()).unwrap_err();
+    check(&failure,"diagnostic unavailable");
+    assert!(failure.source().is_none());
+    let cleanup=step.with_plugin(plugin().try_finally(|_:Context|Err("dispose")));
+    let error=cleanup(()).unwrap_err();
+    let d=error.source().unwrap().downcast_ref::<convee::Diagnostic>().unwrap();
+    assert_eq!(d.cause::<&str>(),Some(&"dispose"));
+}
+
+#[cfg(feature="parallel")]
+#[test]
+fn native_worker_sources_keep_task_diagnostics(){
+    use std::error::Error;
+    let error=try_step(|_:()|Err::<(),_>(17))(()).unwrap_err();
+    let worker=WorkerError::Task(Box::new(error));
+    assert!(worker.to_string().contains("17"));
+    assert_eq!(worker.source().unwrap().downcast_ref::<convee::ConveeError<i32>>().unwrap().domain(),Some(&17));
+    let start=WorkerError::<()>::Startup("broken init".into());
+    assert!(start.to_string().contains("broken init"));
+    assert!(start.source().is_none());
+    assert_eq!(WorkerError::<()>::Timeout.to_string(),"WRK_TIMEOUT");
+}
+
+#[cfg(feature="wasm")]
+#[test]
+fn guest_errors_link_combined_faults_and_preserve_the_application_payload(){
+    use convee::wasm::Fault;
+    use std::error::Error;
+    let fault=Fault::cleanup(Fault::new("WASM_TRAP","failed execution"),Fault::new("DISPOSE","failed release"));
+    let error=WasmError::<Hostile>::from(fault);
+    assert!(error.to_string().contains("WASM_CLEANUP"));
+    let source=error.source().unwrap().downcast_ref::<Fault>().unwrap();
+    assert_eq!(source.causes[1].code,"DISPOSE");
+    assert!(source.source().unwrap().to_string().contains("WASM_TRAP"));
+    assert!(source.source().unwrap().source().is_none());
+    let application=WasmError::Application(Hostile);
+    assert!(application.to_string().contains("diagnostic unavailable"));
+    assert!(application.source().is_none());
+}

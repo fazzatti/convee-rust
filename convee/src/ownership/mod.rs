@@ -55,6 +55,18 @@ pub enum OwnerError {
     Cleanup(Arc<str>),
 }
 
+impl std::fmt::Display for OwnerError{
+    fn fmt(&self,f:&mut std::fmt::Formatter<'_>)->std::fmt::Result{
+        match self{
+            Self::Closed=>f.write_str("the owner is closing or closed"),
+            Self::Capacity=>f.write_str("the owner has reached capacity"),
+            Self::Configuration=>f.write_str("invalid resource limits or unavailable idle timer"),
+            Self::Cleanup(why)=>write!(f,"resource cleanup failed ({why})"),
+        }
+    }
+}
+impl std::error::Error for OwnerError{}
+
 pub(crate) trait Resource: State {
     // An abandoned native call can need the caller's reactor to finish.
     // Never join a thread in that state on the reactor itself.

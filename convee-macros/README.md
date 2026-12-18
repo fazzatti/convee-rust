@@ -30,10 +30,10 @@ Annotate a free function. The generated name is a constant step you can call, in
 
 ## `#[plugin]`
 
-Annotate a free function with `#[plugin(input)]`, `#[plugin(output)]`, `#[plugin(error)]` or `#[plugin(finally)]`. For a configurable plugin, put `#[plugin]` on an inherent `impl` of a cloneable, thread-safe struct and annotate methods with `#[input]`, `#[output]`, `#[error]` and `#[finally]`. Each phase may appear once. A read-only observer borrows its value, a mutator takes `&mut T`, and a replacement returns `T`. Errors may be returned as `Result` or `Recovery`. An async hook needs an async target.
+Annotate a free function with `#[plugin(input)]`, `#[plugin(output)]`, `#[plugin(error)]` or `#[plugin(finally)]`. For a configurable plugin, put `#[plugin]` on an inherent `impl` of a cloneable, thread-safe struct and annotate methods with `#[input]`, `#[output]`, `#[error]` and `#[finally]`. Use a concrete configuration type and a shared `&self` receiver. Each phase may appear once. An error hook accepts the domain error and optionally the borrowed effective input. Cleanup receives only the optional context. A read-only observer borrows its value, a mutator takes `&mut T`, and a replacement returns `T`. Errors may be returned as `Result` or `Recovery`. An async hook needs an async target.
 
 ## `#[pipe]`
 
-Use a parameterless declaration containing a single `pipe(first).then(next)` expression of named definitions. Generated child selectors retain the rest of the pipeline after each edit. Repeat occurrences get numbered selectors. For closures or values assembled at runtime, compose with `pipe` or `chain!` directly.
+Use a plain, parameterless `fn` with inferred types containing a single `pipe(first).then(next)` expression of named definitions. Generated child selectors retain the rest of the pipeline after each edit. Repeat occurrences get numbered selectors. For closures or values assembled at runtime, compose with `pipe` or `chain!` directly.
 
 The examples in this guide are checked against the packaged SDK. The proc macro crate itself has no runtime dependency on it.

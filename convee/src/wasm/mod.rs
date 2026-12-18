@@ -37,7 +37,11 @@ impl Fault{
 impl fmt::Display for Fault{
     fn fmt(&self,f:&mut fmt::Formatter<'_>)->fmt::Result{write!(f,"{} {}",self.code,self.message)}
 }
-impl std::error::Error for Fault{}
+impl std::error::Error for Fault{
+    fn source(&self)->Option<&(dyn std::error::Error+'static)>{
+        self.causes.first().map(|e|e as _)
+    }
+}
 
 impl From<OwnerError> for Fault{
     fn from(error:OwnerError)->Self{
@@ -60,6 +64,23 @@ pub enum WasmError<E=Infallible>{
     /// The engine or bindings reported a failure.
     Fault(Fault),
 }
+impl<E:Domain> fmt::Display for WasmError<E>{
+    fn fmt(&self,f:&mut fmt::Formatter<'_>)->fmt::Result{
+        match self{
+            Self::Application(value)=>write!(f,"{} {}",self.code(),crate::error::bounded(format_args!("{value:?}"))),
+            Self::Fault(error)=>error.fmt(f),
+        }
+    }
+}
+impl<E:Domain> std::error::Error for WasmError<E>{
+    fn source(&self)->Option<&(dyn std::error::Error+'static)>{
+        match self{
+            Self::Fault(error)=>Some(error),
+            Self::Application(_)=>None,
+        }
+    }
+}
+
 impl<E> WasmError<E>{
     /// Stable code independent of the Rust error payload.
     pub fn code(&self)->&'static str{
