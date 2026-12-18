@@ -61,7 +61,7 @@ where F:Fn(Context<S>)->Fut+Data,Fut:Future<Output=Result<(),H>>+Send+'static {
     }
 }
 
-trait Handle<I:Data,O:Data,E:Domain,S:State>:Recovery<I,O,E> {
+trait Handle<I:Data,O:Data,E:Domain,S:State>:ErrorSlot<I,O,E> {
     fn handle(&self,id:&Arc<str>,plan:Plan<I,O,E,S>) -> Plan<I,O,Self::Out,S>;
 }
 
@@ -69,10 +69,10 @@ impl<I:Data,O:Data,E:Domain,S:State> Handle<I,O,E,S> for Empty {
     fn handle(&self,_:&Arc<str>,plan:Plan<I,O,E,S>)->Plan<I,O,E,S>{plan}
 }
 
-fn translate<O,E,N>(error:ConveeError<E>,f:impl FnOnce(E)->Result<O,N>)->Outcome<O,N>{
+pub async fn replace_async<O,E,N,F:Future<Output=Result<O,N>>>(error:ConveeError<E>,f:impl FnOnce(E)->F)->Outcome<O,N>{
     let ConveeError {cause,trace,cleanup}=error;
     let cause=match cause {
-        Some(Cause::Domain(e)) => match f(e) {
+        Some(Cause::Domain(e)) => match f(e).await {
             Ok(v) if cleanup.is_empty()=>return Ok(v),
             Ok(_) => None,
             Err(next)=>Some(Cause::Domain(next)),
@@ -86,19 +86,19 @@ fn translate<O,E,N>(error:ConveeError<E>,f:impl FnOnce(E)->Result<O,N>)->Outcome
 impl<I:Data,O:Data,E:Domain,N:Domain,S:State,F:Fn(E)->Result<O,N>+Data> Handle<I,O,E,S> for Map<F> {
     fn handle(&self,id:&Arc<str>,plan:Plan<I,O,E,S>)->Plan<I,O,N,S>{
         let f=self.0.clone();
-        plan.recover(id.clone(),Box::new(move |(e,_),_|async move {translate(e,f)}.boxed()))
+        plan.recover(id.clone(),Box::new(move |(e,_),_|async move {replace_async(e,|v|async move {f(v)}).await}.boxed()))
     }
 }
 impl<I:Data,O:Data,E:Domain,S:State,F:Fn(E)->O+Data> Handle<I,O,E,S> for Fallback<F> {
     fn handle(&self,id:&Arc<str>,plan:Plan<I,O,E,S>)->Plan<I,O,Infallible,S>{
         let f=self.0.clone();
-        plan.recover(id.clone(),Box::new(move |(e,_),_|async move {translate(e,|v|Ok(f(v)))}.boxed()))
+        plan.recover(id.clone(),Box::new(move |(e,_),_|async move {replace_async(e,|v|async move {Ok(f(v))}).await}.boxed()))
     }
 }
 impl<I:Data,O:Data,E:Domain,N:Domain,S:State,F:Fn(E,&I)->Result<O,N>+Data> Handle<I,O,E,S> for Inspect<F> {
     fn handle(&self,id:&Arc<str>,plan:Plan<I,O,E,S>)->Plan<I,O,N,S>{
         let f=self.0.clone();
-        plan.recover(id.clone(),Box::new(move |(e,i),_|async move {translate(e,|v|f(v,&i))}.boxed()))
+        plan.recover(id.clone(),Box::new(move |(e,i),_|async move {replace_async(e,|v|async move {f(v,&i)}).await}.boxed()))
     }
 }
 impl<I:Data,O:Data,E:Domain,N:Domain,S:State,F:Fn(ConveeError<E>,&I)->Outcome<O,N>+Data> Handle<I,O,E,S> for Try<F> {

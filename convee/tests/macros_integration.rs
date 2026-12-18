@@ -55,3 +55,67 @@ async fn fallible_async_tuple_step() {
     assert_eq!(divide((10,2)).await.unwrap(),5);
     assert_eq!(divide((10,0)).await.unwrap_err().domain(),Some(&"zero"));
 }
+
+#[step]
+fn byte_count(data:&[u8])->usize{data.len()}
+
+#[plugin(input)]
+fn clamp(v:&mut u8){*v=(*v).min(10)}
+
+#[plugin(output)]
+fn double(v:u8)->u8{v*2}
+
+#[plugin(error)]
+fn fallback(e:u8)->u8{e+1}
+
+#[derive(Clone)]
+struct Policy(u8);
+
+#[plugin]
+impl Policy {
+    #[input]
+    fn restrict(&self,v:u8)->Result<u8,&'static str>{
+        if v>self.0 {Err("over limit")}else{Ok(v)}
+    }
+
+    #[error]
+    fn repair(&self,e:u8,input:&u8)->Recovery<u8,u16>{
+        if *input==0 {Err(u16::from(e))}else{Ok(self.0)}
+    }
+
+    #[output]
+    fn check(&self,v:&u8){assert!(*v<=self.0);}
+
+    #[finally]
+    fn count(&self,ctx:&Context<std::sync::atomic::AtomicUsize>){
+        ctx.state().fetch_add(1,std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+#[test]
+fn typed_plugin_attributes_transform_recover_and_finalize() {
+    use std::sync::atomic::{AtomicUsize,Ordering};
+    assert_eq!(byte_count(vec![1,2]).unwrap(),2);
+    let base=try_step(|x:u8|Err::<u8,_>(x));
+    let flow=base.with_plugin(clamp).with_plugin(fallback).with_plugin(double);
+    assert_eq!(flow(99).unwrap(),22);
+    let ctx=Context::new(AtomicUsize::new(0));
+    let configured=base.with_plugin(Policy(5));
+    assert_eq!(configured.plugins()[0].phases.len(),4);
+    assert_eq!(configured.run_with(&ctx,2).unwrap(),5);
+    assert_eq!(configured.run_with(&ctx,0).unwrap_err().domain(),Some(&0u16));
+    assert_eq!(configured.run_with(&ctx,6).unwrap_err().code(),"PLG_HOOK");
+    assert_eq!(ctx.state().load(Ordering::SeqCst),3);
+}
+
+#[plugin(output)]
+async fn adjust(v:u8,ctx:&Context)->u8{
+    assert_eq!(ctx.current().frame.phase,Phase::Output);
+    tokio::task::yield_now().await;
+    v+1
+}
+
+#[tokio::test]
+async fn async_hooks_on_typed_steps() {
+    assert_eq!(divide.with_plugin(adjust)((8,2)).await.unwrap(),5);
+}

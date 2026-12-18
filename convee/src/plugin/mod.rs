@@ -225,21 +225,21 @@ impl<T,F:Fn(T)->Result<T,H>+Data,H:Domain> Transform<T> for Try<F> {}
 impl<T,F:Data> Transform<T> for Await<F> {}
 
 #[doc(hidden)]
-pub trait Recovery<I,O,E>: Slot {
+pub trait ErrorSlot<I,O,E>: Slot {
     type Out:Domain;
 }
-impl<I,O,E:Domain> Recovery<I,O,E> for Empty {type Out=E;}
-impl<I,O,E,N:Domain,F:Fn(E)->Result<O,N>+Data> Recovery<I,O,E> for Map<F> {type Out=N;}
-impl<I,O,E,F:Fn(E)->O+Data> Recovery<I,O,E> for Fallback<F> {type Out=Infallible;}
-impl<I,O,E,N:Domain,F:Fn(E,&I)->Result<O,N>+Data> Recovery<I,O,E> for Inspect<F> {type Out=N;}
-impl<I,O,E,N:Domain,F:Fn(ConveeError<E>,&I)->Outcome<O,N>+Data> Recovery<I,O,E> for Try<F> {type Out=N;}
-impl<I,O,E,N:Domain,F:Fn(ConveeError<E>,Arc<I>)->Fut+Data,Fut:Future<Output=Outcome<O,N>>> Recovery<I,O,E> for Await<F> {type Out=N;}
+impl<I,O,E:Domain> ErrorSlot<I,O,E> for Empty {type Out=E;}
+impl<I,O,E,N:Domain,F:Fn(E)->Result<O,N>+Data> ErrorSlot<I,O,E> for Map<F> {type Out=N;}
+impl<I,O,E,F:Fn(E)->O+Data> ErrorSlot<I,O,E> for Fallback<F> {type Out=Infallible;}
+impl<I,O,E,N:Domain,F:Fn(E,&I)->Result<O,N>+Data> ErrorSlot<I,O,E> for Inspect<F> {type Out=N;}
+impl<I,O,E,N:Domain,F:Fn(ConveeError<E>,&I)->Outcome<O,N>+Data> ErrorSlot<I,O,E> for Try<F> {type Out=N;}
+impl<I,O,E,N:Domain,F:Fn(ConveeError<E>,Arc<I>)->Fut+Data,Fut:Future<Output=Outcome<O,N>>> ErrorSlot<I,O,E> for Await<F> {type Out=N;}
 
 impl<U:Unit,A,B,C,D> Attach<U> for Plugin<A,B,C,D>
 where
     A:Transform<U::Input>+Compatible<U::Mode>,
     B:Transform<U::Output>+Compatible<U::Mode>,
-    C:Recovery<U::Input,U::Output,U::Error>+Compatible<U::Mode>,
+    C:ErrorSlot<U::Input,U::Output,U::Error>+Compatible<U::Mode>,
     D:Compatible<U::Mode>,
     Self:NonEmpty,
 {
@@ -249,3 +249,9 @@ where
 }
 
 mod install;
+
+/// Recover a typed body error or propagate its replacement to the next hook.
+pub type Recovery<O,E> = Result<O,E>;
+
+#[doc(hidden)]
+pub use install::replace_async;

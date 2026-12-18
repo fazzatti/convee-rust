@@ -170,6 +170,11 @@ impl<S> Context<S> {
         self.cancel.check()
     }
 
+    /// Attach the current step and plugin location to a hook failure.
+    pub fn failure<E:crate::Domain>(&self, error:E) -> crate::Diagnostic {
+        crate::Diagnostic::new("PLG_HOOK",error,self.frame.clone())
+    }
+
     pub(crate) fn enter(&self, id: Arc<str>) -> Self {
         let frame = Frame { run_id: self.run_id(), step: id, phase: Phase::Run, plugin: None };
         Self {

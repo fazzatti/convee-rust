@@ -59,7 +59,7 @@ impl<I:Data,O:Data,E:Domain,S:State> Plan<I,O,E,S> {
 
     /// Wrap only the recovery lane. Preserve earlier phases and do not catch
     /// failures thrown by a sibling error hook in the same invocation.
-    pub(crate) fn recover<N:Domain>(
+    pub fn recover<N:Domain>(
         self,id:Arc<str>, hook: Hook<(ConveeError<E>,Arc<I>),Outcome<O,N>,S>,
     ) -> Plan<I,O,N,S> {
         let Plan {invalid,inputs,outputs,finally,body,id:step}=self;
@@ -86,6 +86,18 @@ impl<I:Data,O:Data,E:Domain,S:State> Plan<I,O,E,S> {
                 recovered
             }.boxed()),
         }
+    }
+
+    pub fn add_input<F:Future<Output=Result<I,Diagnostic>>+Send+'static>(&mut self,id:Arc<str>,hook:impl FnOnce(I,Context<S>)->F+Send+'static){
+        self.inputs.push((id,Box::new(move |v,c|hook(v,c).boxed())));
+    }
+
+    pub fn add_output<F:Future<Output=Result<O,Diagnostic>>+Send+'static>(&mut self,id:Arc<str>,hook:impl FnOnce(O,Context<S>)->F+Send+'static){
+        self.outputs.push((id,Box::new(move |v,c|hook(v,c).boxed())));
+    }
+
+    pub fn add_finally<F:Future<Output=Result<(),Diagnostic>>+Send+'static>(&mut self,id:Arc<str>,hook:impl FnOnce(Context<S>)->F+Send+'static){
+        self.finally.push((id,Box::new(move |(),c|hook(c).boxed())));
     }
 
     pub fn execute(self,parent:Context<S>,input:I) -> BoxFuture<'static,Outcome<O,E>> {

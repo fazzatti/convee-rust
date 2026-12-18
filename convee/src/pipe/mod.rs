@@ -142,11 +142,6 @@ impl<C:Chain> Step<Pipe<C>> {
         ids.into_iter().map(|(id,_)|id).collect()
     }
 
-    #[doc(hidden)]
-    pub fn transform_chain<N:Chain>(self, f:impl FnOnce(C)->N)->Step<Pipe<N>> {
-        let Pipe{chain,id,identity}=self.definition;
-        Step::new(Pipe{chain:f(chain),id,identity})
-    }
 }
 
 /// Compose a nonempty list of steps or nested pipelines.

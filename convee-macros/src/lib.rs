@@ -5,6 +5,18 @@ use quote::{format_ident, quote};
 use syn::{Error, FnArg, GenericArgument, ItemFn, PathArguments, ReturnType, Type, parse_macro_input, parse_quote};
 
 mod pipes;
+mod plugins;
+
+#[cfg(test)]
+mod unit_tests;
+
+/// Declare a single hook on a free function, or group annotated methods
+/// on a Clone + Send + Sync configuration using an inherent impl.
+#[proc_macro_attribute]
+pub fn plugin(attr:TokenStream,item:TokenStream)->TokenStream {
+    plugins::expand(attr.into(),parse_macro_input!(item as syn::Item)).unwrap_or_else(Error::into_compile_error).into()
+}
+
 
 /// Declare a typed sync or async step. An optional final `&Context<S>`
 /// parameter is injected by the framework, preserving trait bounds on S.
@@ -33,7 +45,7 @@ fn result(ret:&ReturnType)->(Type,Type,bool) {
         ReturnType::Default=>parse_quote!(()),
         ReturnType::Type(_,ty)=>*ty.clone(),
     };
-    if let Some(args)=params(&ty,"Result") {
+    if let Some(args)=params(&ty,"Result").or_else(||params(&ty,"Recovery")) {
         if let [value,error]=args.as_slice(){ return (value.clone(),error.clone(),true) }
     }
     (ty,parse_quote!(::std::convert::Infallible),false)
