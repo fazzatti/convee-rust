@@ -32,7 +32,7 @@ pub use plugin::{Plugin, Recovery, plugin};
 pub use runtime::{Cancellation, Cancelled, Runtime, RuntimeError, Running};
 pub use step::{
     Async, Data, Immediate, Merge, Mode, Plan, Process, State, Step, Unit, async_step, step,
-    try_step,
+    try_step,step_with,try_step_with,async_step_with,
 };
 
 #[cfg(feature = "macros")]
@@ -46,7 +46,7 @@ pub mod prelude {
     pub use crate::{
         BatchError, Cancellation, CapacityScope, Capture, Cause, Context, ConveeError, Either, Job,
         Outcome, Phase, Recovery, RunContext, Running, export_steps, Runtime, Settled, Step, async_step, chain,
-        concurrent, pipe, plugin, step, task, try_step,
+        concurrent, pipe, plugin, step, task, try_step,step_with,try_step_with,async_step_with,
     };
     #[cfg(feature = "parallel")]
     pub use crate::{WorkerError, parallel, worker, worker_in, worker_with};

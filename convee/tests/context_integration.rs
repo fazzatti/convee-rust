@@ -111,3 +111,45 @@ fn retained_views_and_abandoned_calls_release_payloads(){
     assert!(view.invocation().is_empty());
     assert_eq!(Arc::strong_count(&shared),1);
 }
+
+#[test]
+fn typed_output_distinguishes_missing_unretained_mismatched_and_saved_values(){
+    let echo=step(|v:u16|v).named("answer");
+    let empty=Context::with_capture((),Capture::None);
+    let retained=Context::with_capture((),Capture::Outputs);
+    assert_eq!(empty.output_of(&echo),None);
+    assert_eq!(echo.run_with(&empty,7).unwrap(),7);
+    assert_eq!(empty.output_of(&echo),None);
+    let other=step(|v:u16|v.to_string()).named("answer");
+    other.run_with(&retained,8).unwrap();
+    assert_eq!(retained.output_of(&echo),None);
+    echo.run_with(&retained,9).unwrap();
+    assert_eq!(retained.output_of(&echo).as_deref(),Some(&9));
+}
+
+#[tokio::test]
+async fn contextual_closures_compose_with_non_clone_application_state(){
+    struct State(AtomicUsize);
+    let ctx=Context::new(State(AtomicUsize::new(0)));
+    let add=step_with(|n:u16,c:&Context<State>|{
+        c.state().0.fetch_add(1,Ordering::Relaxed);
+        n+1
+    }).named("add");
+    let valid=try_step_with(|n:u16,c:&Context<State>|{
+        assert_eq!(c.previous().unwrap().frame.step.as_ref(),"add");
+        if n>5{Err("too big")}else{Ok(n)}
+    });
+    let run=async_step_with(|n:u16,c:Context<State>|async move{
+        tokio::task::yield_now().await;
+        c.local().set("last",n);
+        Ok::<_,()>(format!("{n}"))
+    }).named("format");
+    let flow=pipe(add.clone()).then(valid).then(run);
+    assert_eq!(flow.run_with(&ctx,2).await.unwrap(),"3");
+    assert_eq!(flow.run_with(&ctx,6).await.unwrap_err().domain(),Some(&Either::Left(Either::Right("too big"))));
+    assert_eq!(ctx.state().0.load(Ordering::Relaxed),2);
+    assert_eq!(ctx.step_state("format").get::<u16>("last").as_deref(),Some(&3));
+    assert_eq!(ctx.output_of(&add).as_deref(),Some(&7));
+    let plain=step_with(|n:i32,ctx:&Context|{assert!(ctx.try_current().is_some());n+1});
+    assert_eq!(pipe(plain.clone()).then(plain)(1).unwrap(),3);
+}

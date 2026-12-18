@@ -13,6 +13,8 @@ use std::{
 };
 
 pub(crate) mod execution;
+mod contextual;
+pub use contextual::{Contextual,step_with,try_step_with,async_step_with};
 pub use execution::Plan;
 
 /// Shared application data must be safe to pass between executor threads.
