@@ -51,7 +51,7 @@ async fn all_and_collect_retain_actual_errors_in_logical_order() {
         if n == 2 {
             tokio::task::yield_now().await;
         }
-        if n % 2 == 0 { Err(n) } else { Ok(n) }
+        if n.is_multiple_of(2) { Err(n) } else { Ok(n) }
     })
     .named("even");
     let flow = concurrent(fail.clone())

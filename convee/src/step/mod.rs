@@ -109,6 +109,10 @@ pub trait Unit: Clone + State {
     fn registrations(&self, _out: &mut Vec<PluginInfo>) {}
 }
 
+/// Definition that owns no outer plugin registrations. Used for typed removal.
+#[doc(hidden)]
+pub trait Base:Unit {}
+
 /// A unit that can execute with application state S.
 ///
 /// Implementations can require particular capabilities on S. All children in a
@@ -235,7 +239,7 @@ impl<D: Process<()>> Deref for Step<D> {
 
 /// An explicit switch to awaitable execution for a synchronous definition.
 #[derive(Clone)]
-pub struct AsAsync<D>(D);
+pub struct AsAsync<D>(pub(crate) D);
 
 impl<D: Unit> Unit for AsAsync<D>{
     type Input=D::Input;
@@ -285,6 +289,7 @@ impl<I: Data, O: Data, E: Domain, M: Mode> Unit for Function<I, O, E, M> {
         self.identity.to_string()
     }
 }
+impl<I:Data,O:Data,E:Domain,M:Mode> Base for Function<I,O,E,M>{}
 impl<I: Data, O: Data, E: Domain, M: Mode, S: State> Process<S> for Function<I, O, E, M> {
     fn plan(&self) -> Plan<I, O, E, S> {
         let body = self.body.clone();

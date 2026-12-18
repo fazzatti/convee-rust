@@ -178,6 +178,7 @@ fn expand_step(attr: Tokens, mut item: ItemFn) -> syn::Result<Tokens> {
             type Mode=#mode;
             fn id(&self)->::std::sync::Arc<str> { (#id).into() }
         }
+        impl ::convee::step::Base for #ident {}
         impl #impl_g ::convee::Process<#state> for #ident #pred {
             #[allow(unused_parens)]
             fn plan(&self)->::convee::Plan<Self::Input, Self::Output, Self::Error,#state> {

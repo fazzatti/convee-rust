@@ -249,3 +249,12 @@ async fn explicitly_lifting_the_call_mode_keeps_its_identity_and_hooks(){
     let doubled=pipe(local).then(lifted.with_plugin(adjust));
     assert_eq!(doubled(2).await.unwrap(),5);
 }
+
+#[test]
+fn named_and_owned_callables_keep_the_same_definition(){
+    static CALL:std::sync::OnceLock<std::sync::Arc<convee::step::Callable<trim>>>=std::sync::OnceLock::new();
+    let shared=Step::shared(*trim.definition(),&CALL);
+    let owned=shared.clone();
+    assert_eq!(shared(" a ".into()).unwrap(),"a");
+    assert_eq!(owned(" b ".into()).unwrap(),"b");
+}

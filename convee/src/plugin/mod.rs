@@ -5,6 +5,8 @@ use crate::{
 };
 use futures::FutureExt;
 mod gates;
+mod selection;
+pub use selection::{Filterable,Filtered};
 pub use gates::Gates;
 use std::{convert::Infallible, sync::Arc};
 

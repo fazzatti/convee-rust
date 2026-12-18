@@ -398,6 +398,7 @@ impl<G: Groups<K>, K: 'static, M: Resolution<B>, I: Data, B: Shape, O: Data> Uni
     }
 }
 
+impl<G: Groups<K>, K:'static, M:Resolution<B>,I:Data,B:Shape,O:Data> crate::step::Base for Operation<G,K,M,I,B,O> {}
 impl<G: Groups<K>, K: 'static, M: Resolution<B>, I: Data, B: Shape, O: Data, S: State> Process<S>
     for Operation<G, K, M, I, B, O>
 where

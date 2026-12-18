@@ -126,6 +126,7 @@ pub(crate) fn expand(attr: Tokens, item: ItemFn) -> syn::Result<Tokens> {
             fn id(&self)->::std::sync::Arc<str>{stringify!(#name).into()}
             fn identity(&self)->String{::std::any::type_name::<#name>().to_owned()}
         }
+        impl #generics ::convee::step::Base for #fields where #seq: ::convee::pipe::Chain {}
         impl<__S: ::convee::State,#(#vars: ::convee::Unit),*> ::convee::Process<__S> for #fields
         where #seq: ::convee::pipe::Execute<__S>{
             fn plan(&self)->::convee::Plan<Self::Input,Self::Output,Self::Error,__S>{

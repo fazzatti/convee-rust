@@ -303,7 +303,8 @@ async fn startup_timeout_and_panics_are_terminal() {
         .join(|v| v)
         .persistent(Policy::default());
     assert_eq!(owner.ready().await.unwrap_err().code, "WRK_STARTUP_TIMEOUT");
-    let panic = worker_with(|| -> Result<fn(i32, &Context) -> Result<i32, ()>, ()> {
+    type Handler=fn(i32, &Context) -> Result<i32, ()>;
+    let panic = worker_with(|| -> Result<Handler, ()> {
         panic!("bad factory")
     });
     let owner = parallel(panic)

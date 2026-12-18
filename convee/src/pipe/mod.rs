@@ -163,6 +163,7 @@ impl<C: Chain> Unit for Pipe<C> {
     }
 }
 
+impl<C: Chain> crate::step::Base for Pipe<C>{}
 impl<C: Execute<S>, S: State> Process<S> for Pipe<C> {
     fn plan(&self) -> Plan<Self::Input, Self::Output, Self::Error, S> {
         let chain = self.chain.clone();

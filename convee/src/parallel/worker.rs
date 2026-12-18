@@ -215,6 +215,7 @@ impl<I: Data, O: Data, E: Domain, X: Data + Default> Clone for Remote<I, O, E, X
     }
 }
 
+impl<I:Data,O:Data,E:Domain,X:Data+Default> crate::step::Base for Remote<I,O,E,X>{}
 impl<I: Data, O: Data, E: Domain, X: Data + Default> Unit for Remote<I, O, E, X> {
     type Input = I;
     type Output = O;

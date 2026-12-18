@@ -287,6 +287,7 @@ impl<B:Bindings,I:Data,O:Data,E:Domain> Unit for Export<B,I,O,E>{
     fn identity(&self)->String{self.id.to_string()}
 }
 
+impl<B:Bindings,I:Data,O:Data,E:Domain> crate::step::Base for Export<B,I,O,E>{}
 impl<B:Bindings,I:Data,O:Data,E:Domain,S:State> Process<S> for Export<B,I,O,E>{
     fn plan(&self)->Plan<I,O,WasmError<E>,S>{
         let call=self.call.clone();
