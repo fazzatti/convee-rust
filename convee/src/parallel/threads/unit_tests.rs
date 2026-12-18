@@ -188,3 +188,19 @@ async fn panicking_adapters_do_not_leave_half_ready_slots(){
     g.call((),Context::new(()),Arc::new(TestRuntime)).await.unwrap();
     g.release().unwrap();
 }
+
+#[tokio::test]
+async fn termination_during_initial_start_cannot_publish_a_ready_worker(){
+    let (release,rx)=std::sync::mpsc::channel();
+    let gate=Mutex::new(rx);
+    let g=Threads::<(),(),(),()>::new(group().0.config.clone(),Arc::new(move||{
+        lock(&gate).recv().unwrap();
+        Ok(Box::new(|_,_,_|Ok(())))
+    }));
+    let mut ready=g.ready(Arc::new(TestRuntime));
+    assert!(futures::poll!(&mut ready).is_pending());
+    g.terminate();
+    release.send(()).unwrap();
+    assert_eq!(ready.await.unwrap_err().code,"WRK_UNAVAILABLE");
+    g.release().unwrap();
+}

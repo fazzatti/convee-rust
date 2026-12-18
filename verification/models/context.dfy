@@ -1,0 +1,38 @@
+module Context {
+  datatype Level = None | Outputs | All
+  datatype Field = Empty | Saved(value: int)
+  datatype View = Scope(id: nat, input: Field, output: Field, error: Field)
+
+  function Project(s: View, level: Level): View {
+    Scope(s.id,
+      if level == All then s.input else Empty,
+      if level == None then Empty else s.output,
+      if level == All then s.error else Empty)
+  }
+
+  lemma Retention(s: View, level: Level)
+    ensures Project(s,level).id == s.id
+    ensures Project(Project(s,level),level) == Project(s,level)
+    ensures level == None ==> Project(s,level) == Scope(s.id,Empty,Empty,Empty)
+    ensures level == Outputs ==> Project(s,level) == Scope(s.id,Empty,s.output,Empty)
+    ensures level == All ==> Project(s,level) == s
+  {}
+
+  // History is keyed by definition id. Live invocations have independent
+  // frames even when both executions use the same process definition.
+  function Finish(history: map<nat,View>, id: nat, s: View, level: Level): map<nat,View> {
+    history[id := Project(s,level)]
+  }
+
+  lemma IndependentCompletions(h: map<nat,View>, a: nat, b: nat, x: View, y: View, level: Level)
+    requires a != b
+    ensures Finish(Finish(h,a,x,level),b,y,level) == Finish(Finish(h,b,y,level),a,x,level)
+    ensures Finish(Finish(h,a,x,level),b,y,level)[a] == Project(x,level)
+    ensures Finish(Finish(h,a,x,level),b,y,level)[b] == Project(y,level)
+  {}
+
+  lemma LatestCompletionWins(h: map<nat,View>, id: nat, x: View, y: View, level: Level)
+    ensures Finish(Finish(h,id,x,level),id,y,level) == Finish(h,id,y,level)
+    ensures |Finish(Finish(h,id,x,level),id,y,level)| <= |h|+1
+  {}
+}
