@@ -123,7 +123,7 @@ impl<I: Data, O: Data, E: Domain, X: Data + Default> Threads<I, O, E, X> {
                     Ok(Err(error))
                         if !error.runtime_cause().is_some_and(|d| d.code == "RT_PANIC") =>
                     {
-                        return Err(WorkerError::Task(error));
+                        return Err(WorkerError::Task(Box::new(error)));
                     }
                     _ => WorkerError::Crash,
                 },

@@ -11,7 +11,7 @@ use std::{marker::PhantomData, sync::Arc, time::Duration};
 #[derive(Debug)]
 pub enum WorkerError<E> {
     /// An ordinary child error. These do not retire worker state.
-    Task(ConveeError<E>),
+    Task(Box<ConveeError<E>>),
     /// Failure creating the worker or its local resources.
     Startup(Arc<str>),
     /// Worker setup exceeded its deadline.

@@ -185,6 +185,8 @@ fn fallible_gates_widen_errors_without_entering_recovery(){
         .with_plugin(plugin().try_output(|v:u8|if v>10{Err(Limit)}else{Ok(v)}));
     let divide:Outcome<u8,Either<Limit,Either<Authorization,Arithmetic>>>=secured(0);
     assert_eq!(divide.unwrap_err().domain(),Some(&Either::Right(Either::Right(Arithmetic))));
+    assert_eq!(secured(1).unwrap_err().domain(),Some(&Either::Right(Either::Left(Authorization))));
+    assert_eq!(secured(2).unwrap_err().domain(),Some(&Either::Left(Limit)));
     let recovered=secured.with_plugin(plugin().recover(|_:Arithmetic|7));
     assert_eq!(recovered(0).unwrap(),7);
     assert_eq!(recovered(1).unwrap_err().domain(),Some(&Either::Right(Either::Left(Authorization))));

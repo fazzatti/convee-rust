@@ -8,15 +8,17 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - run: rustc --version && cargo --version
-      - run: cargo clippy --workspace --all-targets --all-features
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          cache-on-failure: true
       - run: cargo check -p convee --no-default-features
+      - run: cargo clippy --workspace --all-targets --all-features
       - run: cargo test --workspace --all-features
   proofs:
     runs-on: ubuntu-latest
@@ -30,7 +32,7 @@ jobs:
       - run: kani convee/src/core.rs --output-format terse
   coverage:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:

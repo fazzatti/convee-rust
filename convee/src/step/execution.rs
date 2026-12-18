@@ -132,7 +132,7 @@ impl<I:Data,O:Data,E:Domain,S:State,G:Gates> Plan<I,O,E,S,G>{
                     let hook_failed = ctx.recovery_failed();
                     if !crate::core::recoverable(result.is_err(), hook_failed) {
                         return result.map_err(|e| ConveeError {
-                            cause: e.runtime_cause().cloned().map(Cause::Runtime),
+                            cause: e.runtime_cause().cloned().map(Box::new).map(Cause::Runtime),
                             cleanup: e.cleanup,
                             trace: e.trace,
                         });

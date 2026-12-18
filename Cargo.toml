@@ -12,3 +12,6 @@ repository = "https://github.com/fazzatti/convee-rust"
 [workspace.lints.rust]
 unsafe_code = "forbid"
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
+
+[profile.dev]
+debug = 0

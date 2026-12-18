@@ -439,7 +439,7 @@ async fn failed_replacements_consume_budget_before_the_next_job() {
 fn worker_error_classification_has_stable_codes() {
     let error=try_step(|_:()|Err::<(),_>(()))(()).unwrap_err();
     for (failure,code) in [
-        (WorkerError::Task(error),"WRK_TASK"),
+        (WorkerError::Task(Box::new(error)),"WRK_TASK"),
         (WorkerError::Startup("bad".into()),"WRK_STARTUP"),
         (WorkerError::StartupTimeout,"WRK_STARTUP_TIMEOUT"),
         (WorkerError::Crash,"WRK_CRASH"),

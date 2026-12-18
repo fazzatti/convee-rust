@@ -77,7 +77,7 @@ pub enum Cause<E> {
     /// A typed domain error.
     Domain(E),
     /// Configuration, hook or runtime failure.
-    Runtime(Diagnostic),
+    Runtime(Box<Diagnostic>),
 }
 
 /// Unrecovered error with its ordered cleanup failures and nested trace.
@@ -138,7 +138,7 @@ impl<E> ConveeError<E> {
     pub(crate) fn fault(d: Diagnostic) -> Self {
         Self {
             trace: vec![d.frame.clone()],
-            cause: Some(Cause::Runtime(d)),
+            cause: Some(Cause::Runtime(Box::new(d))),
             cleanup: vec![],
         }
     }

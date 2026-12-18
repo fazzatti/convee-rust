@@ -15,10 +15,14 @@ default = ["macros"]
 macros = ["dep:convee-macros"]
 tokio = ["dep:tokio"]
 smol = ["dep:async-global-executor", "dep:async-io"]
-parallel = ["futures/executor","dep:async-lock"]
+parallel = ["futures/executor", "dep:async-lock"]
+wasm = ["dep:sha2", "dep:async-lock"]
+wasmtime = ["wasm", "dep:wasmtime"]
 
 [dependencies]
 event-listener = "5"
+sha2 = { version = "0.10", optional = true }
+wasmtime = { version = "48", default-features = false, features = ["std", "runtime", "cranelift", "component-model", "wat"], optional = true }
 async-lock = { version = "3", optional = true }
 async-global-executor = { version = "3", optional = true }
 async-io = { version = "2", optional = true }
