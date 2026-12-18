@@ -1,11 +1,9 @@
 //! Run against the component built from examples/document by the interoperability job.
-#![cfg(feature = "wasmtime")]
 use convee::{prelude::*,wasm::component::Component};
 
 #[tokio::test]
-#[ignore = "requires the generated Rust component from examples/document"]
 async fn component_exposes_independent_steps_and_a_whole_pipe() {
-    let m=wasm(Component::file("../examples/document/generated/document.component.wasm"));
+    let m=wasm(Component::file("../../examples/document/generated/document.component.wasm"));
     m.preload().await.unwrap();
     let exports=m.fresh();
     let norm=exports.unary::<String,String>("normalize").with_plugin(

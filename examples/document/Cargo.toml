@@ -5,7 +5,7 @@ edition = "2024"
 publish = false
 
 [workspace]
-exclude = ["reference"]
+exclude = ["reference/examples/rust-abi"]
 
 [lib]
 crate-type = ["cdylib", "rlib"]

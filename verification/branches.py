@@ -1,22 +1,27 @@
-"""Gate LLVM branch outcomes and print the locations of missing outcomes."""
+"""Gate LLVM branch outcomes and print the missing outcomes per function."""
 import json
 import sys
+from collections import defaultdict
 from pathlib import Path
 
 data = json.loads(Path(sys.argv[1]).read_text())["data"][0]
 totals = data["totals"]["branches"]
 print("Branch totals", totals)
-for source in data["files"]:
-    counts = source["summary"]["branches"]
-    missing = counts["count"] - counts["covered"]
-    if not missing:
-        continue
-    file = Path(source["filename"])
-    lines = file.read_text().splitlines()
-    print(file.relative_to(Path.cwd()), missing)
-    for start, col, end, end_col, yes, no, *_ in source["branches"]:
-        if yes and no:
-            continue
-        print(f"    {start}:{col} true={yes} false={no}", lines[start - 1].strip()[:120])
+groups = defaultdict(list)
+for function in data["functions"]:
+    branches = function.get("branches", [])
+    if branches:
+        groups[Path(function["filenames"][0]), tuple(function["regions"][0][:2])].append(branches)
+for (file, start), instances in sorted(groups.items()):
+    def missed(branches):
+        return sum((not b[4]) + (not b[5]) for b in branches)
+    best = min(instances, key=missed)
+    if missed(best):
+        lines = file.read_text().splitlines()
+        print(file.relative_to(Path.cwd()), start, missed(best))
+        for line, col, _, _, yes, no, *_ in best:
+            if yes and no:
+                continue
+            print(f"    {line}:{col} true={yes} false={no}", lines[line - 1].strip()[:120])
 if totals["count"] == 0 or totals["count"] != totals["covered"]:
     raise SystemExit("Incomplete branch coverage")

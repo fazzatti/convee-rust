@@ -2,7 +2,7 @@
   "private": true,
   "type": "module",
   "devDependencies": {
-    "@bytecodealliance/jco": "1.37.0"
+    "@bytecodealliance/jco": "1.44.0"
   },
   "scripts": {
     "build": "node build.mjs"

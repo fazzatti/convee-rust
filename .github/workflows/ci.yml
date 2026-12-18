@@ -6,6 +6,30 @@ concurrency:
   group: sdk-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  manifests:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        directory: [., examples/document, verification, verification/abi]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - working-directory: ${{ matrix.directory }}
+        run: |
+          cargo generate-lockfile
+          echo BEGIN_CARGO
+          cat Cargo.lock
+          echo END_CARGO
+      - if: matrix.directory == 'examples/document'
+        working-directory: examples/document
+        run: |
+          npm install --ignore-scripts --package-lock-only
+          npm update tar --ignore-scripts --package-lock-only
+          echo BEGIN_NPM
+          cat package-lock.json
+          echo END_NPM
+          npm audit
   interop:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -21,7 +45,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
-          node-version: "24.1.0"
+          node-version: "24"
       - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
         with:
           deno-version: "2.9.6"
@@ -32,19 +56,20 @@ jobs:
             .
             examples/document
             examples/document/reference/examples/rust-abi
+            verification/abi
           key: interop
           cache-on-failure: true
       - run: cargo test --manifest-path examples/document/Cargo.toml
       - working-directory: examples/document
         run: |
+          npm install --ignore-scripts --package-lock-only
+          npm update tar --ignore-scripts --package-lock-only
           npm ci --ignore-scripts
-          npm audit --json | node -e "let data = ''; process.stdin.on('data', c => data += c).on('end', () => { for (const [name, v] of Object.entries(JSON.parse(data).vulnerabilities)) console.log(name, v.severity, v.range, v.fixAvailable, v.via.map(x => x.title ?? x)); })" || true
           npm run build
           test -s generated/document.component.wasm
           node build-abi.mjs
       - working-directory: examples/document
         run: deno test --config=reference/deno.json --allow-read=generated --allow-env=JCO_DEBUG document.integration.test.ts
-      - run: cargo test --workspace --all-features --test component_integration -- --ignored
       - run: cargo test --manifest-path verification/abi/Cargo.toml --target-dir target
   test:
     runs-on: ubuntu-latest
@@ -60,6 +85,10 @@ jobs:
       - run: cargo check -p convee --no-default-features
       - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
       - run: cargo test --workspace --all-features
+      - run: RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps
+      - run: cargo test --workspace --no-default-features
+      - run: cargo test --workspace
+      - run: cargo test --workspace --no-default-features --features parallel,smol,wasm,serde
   branch-coverage:
     runs-on: ubuntu-latest
     timeout-minutes: 35
