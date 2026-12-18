@@ -1,0 +1,102 @@
+#![cfg(feature="wasmtime")]
+use convee::{prelude::*,wasm::{Fault,component::{Component,wasmtime::Engine}}};
+use sha2::{Digest,Sha256};
+use std::sync::{Arc,atomic::{AtomicUsize,Ordering}};
+
+const MATH:&str=r#"
+(component
+  (core module $code
+    (global $calls (mut i32) (i32.const 0))
+    (func (export "double") (param i32) (result i32)
+      local.get 0 i32.const 2 i32.mul)
+    (func (export "increment") (result i32)
+      global.get $calls i32.const 1 i32.add global.set $calls global.get $calls)
+    (func (export "trap") unreachable))
+  (core instance $c (instantiate $code))
+  (func (export "double") (param "value" u32) (result u32)
+    (canon lift (core func $c "double")))
+  (func (export "increment") (result u32)
+    (canon lift (core func $c "increment")))
+  (func (export "trap") (canon lift (core func $c "trap"))))
+"#;
+const HOST:&str=r#"
+(component
+  (import "next" (func $next (result u32)))
+  (core func $call (canon lower (func $next)))
+  (core module $m
+    (import "host" "f" (func $f (result i32)))
+    (func (export "next") (result i32) call $f))
+  (core instance $i (instantiate $m (with "host" (instance (export "f" (func $call))))))
+  (func (export "counter") (result u32) (canon lift (core func $i "next"))))
+"#;
+
+#[tokio::test]
+async fn real_exports_have_normal_gates_and_guest_state_lifetimes(){
+    let module=wasm(Component::bytes(MATH.as_bytes()).engine(Engine::default())
+        .sha256(Sha256::digest(MATH.as_bytes()).into())).eager().await.unwrap();
+    let fresh=module.fresh();
+    fresh.preload().await.unwrap();
+    let double=fresh.unary::<u32,u32>("double").with_plugin(plugin().on_input(|x:u32|x+1));
+    let output=pipe(double).then(fresh.unary::<u32,u32>("double").with_plugin(plugin().on_output(|x:u32|x+1)));
+    // Independent bindings with the same step ID are ambiguous in a single pipe.
+    assert_eq!(output(3).await.unwrap_err().code(),"PIP_DUPLICATE");
+    let double=fresh.unary::<u32,u32>("double").with_plugin(plugin().on_input(|x:u32|x+1));
+    let output=pipe(double.clone()).then(double.with_plugin(plugin().on_output(|x:u32|x+1)));
+    assert_eq!(output(3).await.unwrap(),19);
+    let inc=fresh.function::<(),(u32,)>("increment");
+    assert_eq!(inc(()).await.unwrap(),(1,));
+    assert_eq!(inc(()).await.unwrap(),(1,));
+    let owner=module.persistent(Policy::default().reopen_on_use(true));
+    owner.ready().await.unwrap();
+    let inc=owner.function::<(),(u32,)>("increment");
+    assert_eq!(inc(()).await.unwrap(),(1,));
+    assert_eq!(inc(()).await.unwrap(),(2,));
+    let trap=owner.function::<(),()>("trap");
+    assert_eq!(trap(()).await.unwrap_err().domain().unwrap().code(),"WASM_TRAP");
+    assert_eq!(inc(()).await.unwrap(),(1,));
+    let missing=owner.function::<(),()>("missing");
+    assert_eq!(missing(()).await.unwrap_err().domain().unwrap().code(),"WASM_BINDING");
+    assert_eq!(inc(()).await.unwrap(),(1,));
+    owner.close().await.unwrap();
+    assert_eq!(inc(()).await.unwrap(),(1,));
+    owner.dispose().await.unwrap();
+    assert_eq!(inc(()).await.unwrap_err().domain().unwrap().code(),"WASM_CLOSED");
+}
+
+#[tokio::test]
+async fn import_factories_are_isolated_and_cleaned_after_startup_failure(){
+    let clean=Arc::new(AtomicUsize::new(0));
+    let seen=clean.clone();
+    let binding=Component::bytes(HOST.as_bytes()).host(||Ok(0u32),|linker|{
+        linker.root().func_wrap("next",|mut store,():()|{
+            *store.data_mut()+=1;
+            Ok((*store.data(),))
+        }).map_err(|e|Fault::new("WASM_IMPORT",e.to_string()))
+    }).on_dispose(move|_|{seen.fetch_add(1,Ordering::SeqCst);Ok(())});
+    let m=wasm(binding);
+    let next=m.fresh().function::<(),(u32,)>("counter");
+    for _ in 0..2{assert_eq!(next(()).await.unwrap(),(1,))}
+    assert_eq!(clean.load(Ordering::SeqCst),2);
+    let missing=Component::bytes(HOST.as_bytes()).on_dispose(move|_|{clean.fetch_add(1,Ordering::SeqCst);Ok(())});
+    let owner=wasm(missing).persistent(Policy::default());
+    assert_eq!(owner.ready().await.unwrap_err().code,"WASM_STARTUP");
+}
+
+#[tokio::test]
+async fn invalid_assets_and_signatures_fail_without_guest_execution(){
+    let bad=wasm(Component::bytes(MATH.as_bytes()).sha256([0;32]));
+    assert_eq!(bad.preload().await.unwrap_err().code,"WASM_INTEGRITY");
+    let corrupt=wasm(Component::bytes(&b"broken"[..]));
+    assert_eq!(corrupt.preload().await.unwrap_err().code,"WASM_LOAD");
+    let missing=wasm(Component::file("./convee-missing-file.wasm"));
+    assert_eq!(missing.preload().await.unwrap_err().code,"WASM_LOAD");
+    let exports=wasm(Component::bytes(MATH.as_bytes())).fresh();
+    let bad=exports.fallible::<(u32,),u32,u32>("double");
+    assert_eq!(bad((3,)).await.unwrap_err().domain().unwrap().code(),"WASM_BINDING");
+    let custom=exports.step("via-parts",|s,_:()|{
+        let (store,instance)=s.parts();
+        let _=instance.get_func(store,"double").unwrap();
+        Ok::<_,WasmError>(3u8)
+    });
+    assert_eq!(custom(()).await.unwrap(),3);
+}
