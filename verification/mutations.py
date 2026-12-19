@@ -14,6 +14,11 @@ import tempfile
 SUITE = Path(__file__).resolve().parent
 ROOT = SUITE.parent
 MUTATIONS = {
+    "asset_hex_accepts_exactly_two_lowercase_digits": [
+        ("b'a'..=b'f' => Some(c - b'a' + 10)", "b'a'..=b'f' => Some(c - b'a' + 9)"),
+        ("digit(high)? << 4", "digit(high)? << 3"),
+        ("b'0'..=b'9' => Some(c - b'0')", "b'0'..=b'8' => Some(c - b'0')"),
+    ],
     "catalog_guards_require_all_three_identity_fields": [
         ("actual.0 == expected.0", "true"),
         ("actual.1 == expected.1", "true"),

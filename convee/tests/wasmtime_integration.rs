@@ -398,3 +398,41 @@ async fn custom_loader_keeps_source_errors_and_bad_exports_retire_the_guest() {
     owner.dispose().await.unwrap();
     assert_eq!(ended.load(Ordering::SeqCst), 3);
 }
+
+#[tokio::test]
+async fn text_digests_are_validated_before_loading_and_cover_the_whole_component() {
+    let digest = format!("{:x}", Sha256::digest(MATH.as_bytes()));
+    let source = || Component::bytes(MATH.as_bytes());
+    let valid = source().sha256([0; 32]).sha256_hex(&digest).unwrap();
+    wasm(valid).preload().await.unwrap();
+    let mismatch = source().sha256_hex(&"0".repeat(64)).unwrap();
+    let fault = wasm(mismatch).preload().await.unwrap_err();
+    assert_eq!(fault.code, "WASM_INTEGRITY");
+    let raw = source()
+        .sha256_hex(&"0".repeat(64))
+        .unwrap()
+        .sha256(Sha256::digest(MATH.as_bytes()).into());
+    wasm(raw).preload().await.unwrap();
+
+    for invalid in [
+        String::new(),
+        "0".repeat(63),
+        "0".repeat(65),
+        "é".repeat(32),
+        format!("0x{}", "0".repeat(62)),
+        format!("{} ", "0".repeat(63)),
+        format!("{}\0", "0".repeat(63)),
+    ] {
+        let binding = Component::loader(|| panic!("unexpected load"));
+        let error = binding.sha256_hex(&invalid).err().unwrap();
+        assert_eq!(error.code, "WASM_CONFIG");
+    }
+    for index in 0..64 {
+        for replacement in ["A", "F", "G", "/", ":", "g", " "] {
+            let mut bad = digest.clone();
+            bad.replace_range(index..index + 1, replacement);
+            let error = source().sha256_hex(&bad).err().unwrap();
+            assert_eq!(error.code, "WASM_CONFIG");
+        }
+    }
+}

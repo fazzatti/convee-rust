@@ -1,6 +1,21 @@
 // One event models one setup attempt or one invocation of an export.
 // Outstanding invocations are serialized by the session mutex.
 module Guest {
+  function Hex(n: nat): string
+    requires n < 256
+  {
+    var digits := "0123456789abcdef";
+    [digits[n/16],digits[n%16]]
+  }
+
+  lemma AssetByte(n: nat)
+    requires n < 256
+    ensures |Hex(n)| == 2
+    ensures Hex(n)[0] == "0123456789abcdef"[n/16]
+    ensures Hex(n)[1] == "0123456789abcdef"[n%16]
+    ensures (n/16)*16+n%16 == n
+  {}
+
   datatype Check = Oversize | Mismatch | Accepted
 
   function CheckSource(size: nat, bound: nat, configured: bool, agrees: bool): Check {

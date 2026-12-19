@@ -58,7 +58,7 @@ An empty or whitespace-only export name returns `WASM_CONFIG` on use before gues
 
 ## Resource controls and adapters
 
-Load bytes, a local file or a custom source with `Component::bytes`, `file` or `loader`. Set `sha256` and `max_source_bytes` to verify and bound the source. No WASI imports are granted implicitly. `host` creates per-instance state and explicitly links imports. `configure_store` installs limits before instantiation. `on_dispose` releases imported resources.
+Load bytes, a local file or a custom source with `Component::bytes`, `file` or `loader`. Use `max_source_bytes` for a size limit. Pin the source with `sha256([u8; 32])` or `sha256_hex(&text)?` for a 64-character lowercase digest. Compute the digest over the exact component bytes supplied to Wasmtime. A Jco manifest describes different core assets. No WASI imports are granted implicitly. `host` creates per-instance state and explicitly links imports. `configure_store` installs limits before instantiation. `on_dispose` releases imported resources.
 
 For fuel limits, provide an `Engine` configured with `Config::consume_fuel(true)` and call `fuel_per_call`. The host replenishes the budget before each call. Size and fuel limits are opt-in. Host imports need separate safeguards. Loading, compilation and guest code are synchronous while polled. Use a dedicated worker to isolate expensive calls from latency-sensitive executor tasks.
 

@@ -21,6 +21,7 @@ module Agreement {
   import T = TSPluginTarget
   import E = TSLimits
   import K = TSCatalogIdentity
+  import V = TSDigest
   import M = Reports
 
   lemma Totals(counts: seq<nat>)
@@ -458,6 +459,20 @@ module Agreement {
     ensures s.phase.Failed? ==>
       Host(W.Transition(s,W.Event.Reply(token)).state.phase) == H.afterHostWork(Host(s.phase))
   {}
+
+  lemma AssetByte(n: nat)
+    requires n < 256
+    ensures V.hexByte(n) == G.Hex(n)
+  {
+    G.AssetByte(n);
+    V.hexByte_ensures(n);
+    assert V.JSFloorDiv(n,16) == n/16;
+    assert V.JSRem(n,16) == n%16;
+    var text := V.hexByte(n);
+    assert text[0] == G.Hex(n)[0];
+    assert text[1] == G.Hex(n)[1];
+    assert text == [text[0],text[1]];
+  }
 
   lemma Catalog(a: M.Key, b: M.Key)
     ensures M.Matches(a,b) == K.sameCatalog(

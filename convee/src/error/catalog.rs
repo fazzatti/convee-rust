@@ -148,14 +148,16 @@ impl CatalogError {
     /// shared payload. For other errors the display message and debug details are
     /// bounded. A failing formatter produces a safe placeholder.
     pub fn from_error<E: Error + Send + Sync + 'static>(error: E) -> Self {
-        if let Some(existing) = (&error as &dyn Any).downcast_ref::<Self>() {
-            return existing.clone();
-        }
-        UNEXPECTED
-            .create(())
-            .with_message(bounded(format_args!("{error}")))
-            .with_details(bounded(format_args!("{error:?}")))
-            .with_cause(error)
+        (&error as &dyn Any)
+            .downcast_ref::<Self>()
+            .cloned()
+            .unwrap_or_else(|| {
+                UNEXPECTED
+                    .create(())
+                    .with_message(bounded(format_args!("{error}")))
+                    .with_details(bounded(format_args!("{error:?}")))
+                    .with_cause(error)
+            })
     }
 }
 

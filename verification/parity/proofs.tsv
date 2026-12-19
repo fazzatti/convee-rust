@@ -30,7 +30,7 @@ verification/src/runtime/failures.dfy	orderedFailures	aggregation_preserves_prio
 verification/src/runtime/outcome.dfy	completionDisposition	recovery_and_completion	Finish	Any cleanup failure rejects the invocation.
 verification/src/runtime/outcome.dfy	inputAction	-	Arguments	The typed Rust boundary has one argument. Array spreading and dynamic arity checks are reference-only.
 verification/src/runtime/outcome.dfy	afterPhase	input_body_recovery_output_order	Trace	One recovery visit and one cleanup phase on the shared domain.
-verification/src/wasm/digest.dfy	hexByte	-	-	Native components compare fixed digest bytes. Rendering to two hex digits is specific to the reference assets.
+verification/src/wasm/digest.dfy	hexByte	asset_hex_accepts_exactly_two_lowercase_digits	AssetByte	TypeScript encodes each byte. Rust accepts exactly the same two lowercase characters for each byte.
 verification/src/wasm/session-policy.dfy	canClassifyGuestFailure	declared_guest_failures_are_the_only_reusable_failures	GuestFailure	Only an in-call declared application failure retains the session.
 verification/src/workers/host-phase.dfy	replyBelongs	retirement_requires_both_handshakes_to_drain	Reply	Fresh one-shot channels replace string IDs. The model checks stale reply rejection.
 verification/src/workers/host-phase.dfy	acceptsRequest	workers_cannot_reuse_unready_or_stopped_slots	Dispatch	Only a ready slot can dispatch and a failed slot needs explicit replacement.

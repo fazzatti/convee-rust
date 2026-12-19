@@ -9,8 +9,8 @@ The [workflow](../.github/workflows/ci.yml) tests the workspace, the packaged cr
 | Cases | Route | Example |
 | ---: | --- | --- |
 | 415 | Native | Check that an output failure skips downstream work and preserves cleanup |
-| 585 | Adapted | Exercise native worker slots and typed replies for a JavaScript worker transport contract |
-| 32 | Reference only | Check Vite source rewriting, JavaScript object behavior or Deno-specific tools in the original suite |
+| 586 | Adapted | Exercise native worker slots and typed replies for a JavaScript worker transport contract |
+| 31 | Reference only | Check Vite source rewriting, JavaScript object behavior or Deno-specific tools in the original suite |
 
 [Replay](parity/reference.py) requires every original case to pass with the expected multiplicity, including the resource, architecture and tooling suites. It also runs type checking, external consumers, depth, stress and documentation examples. [Evidence](parity/evidence.py) requires each linked Rust test to pass exactly once in its suite. The classification is a reviewed mapping. A link alone cannot prove two implementations equivalent. The [cross-language checks](#cross-language-checks) also compare actual executions.
 
@@ -96,9 +96,9 @@ cargo kani setup
 python3 verification/mutations.py
 ```
 
-The [structural audit](audit.py) inventories the proof families, checks for disabled verification, and requires negative controls for every Kani harness. The 40 Kani harnesses call 42 production functions. Three assumptions express the preconditions for releasing a live lease or removing a queued job from a valid capacity state. The audit also checks local links in the guides. It runs at the start of `verify.sh`.
+The [structural audit](audit.py) inventories the proof families, checks for disabled verification, and requires negative controls for every Kani harness. The 41 Kani harnesses call 43 production functions. Three assumptions express the preconditions for releasing a live lease or removing a queued job from a valid capacity state. The audit also checks local links in the guides. It runs at the start of `verify.sh`.
 
-The Dafny runner checks the archive hash before running the solver. CI verifies the Kani bundle digest too. After the clean proof runs, [Kani controls](mutations.py) change one production decision at a time and require counterexamples for 111 changes. [Dafny controls](model_mutations.py) verify the affected properties and their dependencies against [34 altered definitions](model-mutants.tsv) across all ten families. Timeouts and tool failures do not qualify as counterexamples.
+The Dafny runner checks the archive hash before running the solver. CI verifies the Kani bundle digest too. After the clean proof runs, [Kani controls](mutations.py) change one production decision at a time and require counterexamples for 114 changes. [Dafny controls](model_mutations.py) verify the affected properties and their dependencies against [35 altered definitions](model-mutants.tsv) across all ten families. Timeouts and tool failures do not qualify as counterexamples.
 
 [Translated contracts](parity/proofs.tsv) and [composition properties](parity/composition.tsv) list the 40 original contracts and 20 composition declarations, with the applicable Rust harness or model and the shared law where one exists. A dash marks an inapplicable check. For instance, the Rust worker has no Vite source transformation. [The comparison](parity/bridge.py) loads 18 original translations and seven composition suites into separate namespaces. [Agreement proofs](parity/bridge.dfy) compare decisions including recovery traces, the exact stopping prefix of a scalar pipeline, join positions, dispatch and close. The reference job regenerates the translations, checks the original proofs and negative controls and rejects changes to tracked verification files.
 

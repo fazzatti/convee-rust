@@ -129,3 +129,17 @@ fn catalog_guards_require_all_three_identity_fields() {
     assert_eq!(equal, same_catalog(expected, actual));
     assert!(same_catalog(actual, actual));
 }
+
+#[kani::proof]
+fn asset_hex_accepts_exactly_two_lowercase_digits() {
+    let high: u8 = kani::any();
+    let low: u8 = kani::any();
+    let valid = |c: u8| c.is_ascii_digit() || (b'a'..=b'f').contains(&c);
+    let actual = hex_pair(high, low);
+    assert_eq!(actual.is_some(), valid(high) && valid(low));
+    if let Some(value) = actual {
+        let encode = |n: u8| if n < 10 { b'0' + n } else { b'a' + (n - 10) };
+        assert_eq!(encode(value / 16), high);
+        assert_eq!(encode(value % 16), low);
+    }
+}

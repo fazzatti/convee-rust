@@ -54,7 +54,7 @@ def targets():
                 suite, _, name = link.partition("/")
                 require(suite in required and re.fullmatch(r"\w+", name), (key, link))
                 required[suite].add(name)
-    require(hits == {"native": 415, "adapted": 585, "reference": 32}, f"review routes {hits}")
+    require(hits == {"native": 415, "adapted": 586, "reference": 31}, f"review routes {hits}")
     print(f"Checked {len(rows)} routes, BDD cases by scope: {dict(hits)}")
     return required
 

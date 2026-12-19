@@ -278,6 +278,19 @@ pub(crate) enum SourceRejection {
     Integrity,
 }
 
+/// Decode exactly two canonical lowercase ASCII digits into one asset byte.
+#[cfg(any(kani, feature = "wasmtime"))]
+pub(crate) fn hex_pair(high: u8, low: u8) -> Option<u8> {
+    fn digit(c: u8) -> Option<u8> {
+        match c {
+            b'0'..=b'9' => Some(c - b'0'),
+            b'a'..=b'f' => Some(c - b'a' + 10),
+            _ => None,
+        }
+    }
+    Some((digit(high)? << 4) | digit(low)?)
+}
+
 /// Reject oversized input before optional integrity verification. Only
 /// validated source bytes may cross the compiler boundary.
 #[cfg(any(kani, feature = "wasmtime"))]

@@ -156,6 +156,26 @@ impl<T: 'static> Component<T> {
         self
     }
 
+    /// Read an expected SHA-256 digest in the lowercase format used by Convee for TypeScript.
+    ///
+    /// This parses the expected digest without loading the source. It covers the entire
+    /// component supplied to this host. A Jco core asset has its own, different bytes.
+    /// The most recent call to this method or [`Self::sha256`] sets the expected digest.
+    ///
+    /// # Errors
+    ///
+    /// Returns `WASM_CONFIG` unless the text contains exactly 64 lowercase hexadecimal
+    /// digits. Preparation returns `WASM_INTEGRITY` if the actual bytes do not match.
+    pub fn sha256_hex(self, text: &str) -> Result<Self, Fault> {
+        let invalid = || Fault::new("WASM_CONFIG", "expected 64 lowercase hexadecimal digits");
+        let bytes: &[u8; 64] = text.as_bytes().try_into().map_err(|_| invalid())?;
+        let mut digest = [0; 32];
+        for (pair, slot) in bytes.chunks_exact(2).zip(&mut digest) {
+            *slot = crate::core::hex_pair(pair[0], pair[1]).ok_or_else(invalid)?;
+        }
+        Ok(self.sha256(digest))
+    }
+
     /// Supply a configured, synchronous Wasmtime engine.
     ///
     /// The returned descriptor uses the given engine for compilation and all its stores.

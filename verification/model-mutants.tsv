@@ -11,6 +11,7 @@ diagnostics	other-source	actual.source == expected.source	true	ExactCatalog
 diagnostics	other-domain	actual.domain == expected.domain	true	ExactCatalog
 diagnostics	other-code	actual.code == expected.code	true	ExactCatalog
 diagnostics	short-report	if n <= 100 then n else 100	if n < 100 then n else 99	Bounded
+guest	swap-digits	[digits[n/16],digits[n%16]]	[digits[n%16],digits[n/16]]	AssetByte
 guest	asset-limit	if size > bound then	if size >= bound then	LoadPolicy
 guest	bad-integrity	if configured && !agrees then	if configured && agrees then	LoadPolicy
 guest	trap-replay	if !trap then Move(s.(calls := s.calls+1)	if !trap then Move(s.(calls := s.calls+2)	Invariant

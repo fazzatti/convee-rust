@@ -104,7 +104,10 @@ fn arbitrary_causes_and_native_sources_remain_downcastable_after_conversion() {
     assert_eq!(replaced.cause::<&str>(), Some(&"missing"));
 
     let exact = RUNTIME.define("RUN_000", "Runtime failure");
-    let tagged = exact.create(()).with_message("at output").with_cause(native);
+    let tagged = exact
+        .create(())
+        .with_message("at output")
+        .with_cause(native);
     let same = CatalogError::from_error(tagged);
     assert!(exact.matches(&same));
     assert_eq!(same.message(), "at output");
@@ -134,7 +137,10 @@ fn catalog_causes_keep_noncloneable_metadata_through_steps_and_cleanup() {
     let payload = error.domain().unwrap();
     assert!(REJECT.matches(payload));
     assert_eq!(payload.meta.0, 7);
-    assert!(Arc::ptr_eq(payload.cause::<Arc<String>>().unwrap(), &source));
+    assert!(Arc::ptr_eq(
+        payload.cause::<Arc<String>>().unwrap(),
+        &source
+    ));
     let log = error.report().primary.unwrap();
     assert!(log.contains("DENIED"));
     assert!(!log.contains("private source"));
