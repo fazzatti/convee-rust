@@ -53,10 +53,10 @@ retain-request	context/mod.rs	self.input = None;	();	plugin_inspection_and_snaps
 retain-result	context/mod.rs	self.output = None	()	plugin_inspection_and_snapshots
 fork-root	context/mod.rs	self.root_run_id()	0	child_roots_receive_only_explicit_state_and_parent_cancellation
 fork-deadline	context/mod.rs	self.cancel.child()	crate::Cancellation::default()	child_roots_receive_only_explicit_state_and_parent_cancellation
-frame-phase	context/mod.rs	ctx.frame.phase = phase;	ctx.frame.phase = Phase::Run;	plugin_inspection_and_snapshots
-forget-target	context/mod.rs	ctx.frame.plugin = Some(id.clone());	ctx.frame.plugin = None;	plugin_inspection_and_snapshots
-progress-history	context/mod.rs	h.last.replace(self.frame.step.clone())	None	plugin_inspection_and_snapshots
-missing-frame	context/mod.rs	h.steps.insert(self.frame.step.clone(), snap)	None	plugin_inspection_and_snapshots
+frame-phase	context/mod.rs	frame.phase = phase;	frame.phase = Phase::Run;	plugin_inspection_and_snapshots
+forget-target	context/mod.rs	frame.plugin = Some(id.clone());	frame.plugin = None;	plugin_inspection_and_snapshots
+progress-history	context/mod.rs	h.last.replace(snap.frame.step.clone())	None	plugin_inspection_and_snapshots
+missing-frame	context/mod.rs	h.steps.insert(snap.frame.step.clone(), snap)	None	plugin_inspection_and_snapshots
 plugin-history	context/mod.rs	h.plugins.insert(id.clone(), snap)	None	plugin_inspection_and_snapshots
 forget-lease	context/mod.rs	ctx.active().store(false, Ordering::Release);	();	retained_views_and_abandoned_calls_release_payloads
 skip-clean-invocation	context/mod.rs	scoped.clear();	();	retained_views_and_abandoned_calls_release_payloads
@@ -113,7 +113,7 @@ group-blank	parallel/worker.rs	self.name.trim().is_empty()	false	empty_worker_na
 store-presence	context/store.rs	lock(&self.0).contains_key(&lookup as &dyn Key)	false	store_membership_and_snapshots_preserve_typed_identity
 project-root	error/report.rs	f.root_run_id	f.run_id	projections_preserve_root_identity_and_distinguish_every_execution_boundary
 project-origin	error/report.rs	f.kind	FrameKind::Step	projections_preserve_root_identity_and_distinguish_every_execution_boundary
-plugin-origin	context/mod.rs	ctx.frame.kind = FrameKind::Plugin;	ctx.frame.kind = FrameKind::Step;	projections_preserve_root_identity_and_distinguish_every_execution_boundary
+plugin-origin	context/mod.rs	frame.kind = FrameKind::Plugin;	frame.kind = FrameKind::Step;	projections_preserve_root_identity_and_distinguish_every_execution_boundary
 skip-chain-edge	pipe/mod.rs	crate::step::execution::forward(&next, ctx, value)\n                    .await\n                    .map_err(|e| e.map(Either::Right))	Err(crate::ConveeError::fault(crate::Diagnostic::new("RT_PANIC", "skipped child", ctx.frame)))	typed_chain_and_enclosing_recovery
 release-entire-group	batch/scheduler.rs	crate::core::release(queue.counts[group])	0	release_debits_one_running_job_and_never_the_whole_group
 reverse-leaves	batch/job.rs	join_all(self.into_iter().map(|item| item.dispatch(state))).boxed()	join_all(self.into_iter().map(|item| item.dispatch(state))).map(|mut values| { values.reverse(); values }).boxed()	direct_jobs_have_the_same_four_call_paths_and_aggregate_order

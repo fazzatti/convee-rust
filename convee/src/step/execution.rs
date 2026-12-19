@@ -59,18 +59,25 @@ pub(crate) fn guarded<T, S>(
     ctx: &Context<S>,
     f: impl Future<Output = T>,
 ) -> impl Future<Output = Result<T, Diagnostic>> {
-    AssertUnwindSafe(f)
-        .catch_unwind()
-        .map(move |result| result.map_err(|payload| panic_fault(ctx, payload)))
+    guarded_frame(&ctx.frame, f)
 }
 
-fn panic_fault<S>(ctx: &Context<S>, payload: Box<dyn Any + Send>) -> Diagnostic {
+fn guarded_frame<T>(
+    frame: &crate::Frame,
+    f: impl Future<Output = T>,
+) -> impl Future<Output = Result<T, Diagnostic>> {
+    AssertUnwindSafe(f)
+        .catch_unwind()
+        .map(move |result| result.map_err(|payload| panic_fault(frame, payload)))
+}
+
+fn panic_fault(frame: &crate::Frame, payload: Box<dyn Any + Send>) -> Diagnostic {
     let message = payload
         .downcast_ref::<String>()
         .cloned()
         .or_else(|| payload.downcast_ref::<&str>().map(|s| s.to_string()))
         .unwrap_or_else(|| "non-string panic".into());
-    Diagnostic::new("RT_PANIC", message, ctx.frame.clone())
+    Diagnostic::new("RT_PANIC", message, frame.clone())
 }
 
 pub(crate) enum Entry {
@@ -115,7 +122,7 @@ fn prepare_value<S: State, D: Process<S>, R: Delivery<D::Output>>(
         Err((id, payload)) => async move {
             let frame = ctx.enter(id, D::KIND);
             let _scope = frame.scope();
-            let fault = panic_fault(&frame, payload);
+            let fault = panic_fault(&frame.frame, payload);
             frame.finish(Some(fault.to_string()));
             Err(ConveeError::fault(fault))
         }
@@ -757,7 +764,7 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
         let inputs = self.inputs.len();
         let outputs = self.outputs.len();
         let finalizers = self.finally.len();
-        // A pure borrowed gate cannot inspect a live context. Its frame still
+        // A context-free gate cannot inspect a live view. Its frame still
         // records the versions requested by the caller's capture policy.
         let (read, write, history) = crate::core::snapshot_needs(
             parent.capture() as u8,
@@ -816,6 +823,7 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
                         self.inputs,
                         read,
                         self.borrows,
+                        history,
                     ),
                     |input| async move {
                         (self.body)(input, view)
@@ -830,6 +838,7 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
                             self.outputs,
                             write,
                             R::BORROWS,
+                            history,
                         )
                     },
                 )
@@ -908,32 +917,38 @@ async fn transform<T: Data, S: State, E: Domain, G: Gates>(
     hooks: Vec<Transform<T, S, G>>,
     record: bool,
     borrows: bool,
+    history: bool,
 ) -> Outcome<Payload<T>, G::Combined<E>> {
     for Transform {
         id, borrows, hook, ..
     } in hooks
     {
         value = value.record(ctx, phase, exposure(record, borrows));
-        let frame = ctx.hook(&id, phase);
-        let _guard = frame.scope();
+        let frame = ctx.hook_frame(&id, phase);
         let call = async {
             match hook {
                 TransformHook::Inline(f) => Ok(f(value)),
                 TransformHook::Check(f) => f(value),
-                TransformHook::Deferred(f) => f(value, frame.clone()).await,
+                TransformHook::Deferred(f) => {
+                    let scope = ctx.hook_context(frame.clone());
+                    let _guard = scope.scope();
+                    f(value, scope.clone()).await
+                }
             }
         };
-        let result = guarded(&frame, call)
+        let result = guarded_frame(&frame, call)
             .await
             .map_err(ConveeError::fault)
             .and_then(|r| {
-                r.map_err(|e| ConveeError::application(G::combine(Err(e)), frame.frame.clone()))
+                r.map_err(|e| ConveeError::application(G::combine(Err(e)), frame.clone()))
             });
-        let failure = result
-            .as_ref()
-            .err()
-            .map(|e| crate::error::bounded(format_args!("{}", e)));
-        frame.finish(failure);
+        if history {
+            let failure = result
+                .as_ref()
+                .err()
+                .map(|e| crate::error::bounded(format_args!("{}", e)));
+            ctx.finish_frame(frame, failure);
+        }
         value = result?;
     }
     Ok(value.record(ctx, phase, exposure(record, borrows)))

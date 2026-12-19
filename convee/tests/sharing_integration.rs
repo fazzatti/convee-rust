@@ -704,3 +704,34 @@ async fn custom_chain_materializes_inside_the_last_child_cleanup_boundary() {
     assert_eq!(error.runtime_cause().unwrap().frame.step, last.id());
     assert_eq!(cleanups.load(SeqCst), 1);
 }
+
+#[tokio::test]
+async fn owned_chain_entry_preserves_typed_prefix_errors_and_skips_the_tail() {
+    use convee::pipe::Execute;
+
+    let count = Arc::new(AtomicUsize::new(0));
+    let runs = count.clone();
+    let tail = step_ref(move |doc: &Document| {
+        runs.fetch_add(1, SeqCst);
+        doc.bytes[0]
+    });
+    let ctx = Context::with_capture((), Capture::All);
+    let chain = pipe(verify_document).then(tail.clone());
+    let denied = chain
+        .definition()
+        .chain
+        .sequence(ctx.clone(), Document::new(0))
+        .await
+        .unwrap_err();
+    assert_eq!(denied.domain(), Some(&Either::Left("empty")));
+    assert_eq!(runs.load(SeqCst), 0);
+    assert!(ctx.get(&tail.id()).is_none());
+    let accepted = chain
+        .definition()
+        .chain
+        .sequence(ctx, Document::new(3))
+        .await
+        .unwrap();
+    assert_eq!(accepted, 3);
+    assert_eq!(runs.load(SeqCst), 1);
+}

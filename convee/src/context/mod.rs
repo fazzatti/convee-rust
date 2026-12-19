@@ -318,9 +318,13 @@ impl<S> Context<S> {
     /// Returns a snapshot for this view. Use `get()` for a completed step's history, since
     /// live payloads are cleared when the invocation ends.
     pub fn current(&self) -> Snapshot {
+        self.snapshot(self.frame.clone())
+    }
+
+    fn snapshot(&self, frame: Frame) -> Snapshot {
         let live = lock(&self.live.values);
         let mut snap = Snapshot {
-            frame: self.frame.clone(),
+            frame,
             input: live.input.clone(),
             output: live.output.clone(),
             error: live.error.clone(),
@@ -492,12 +496,24 @@ impl<S> Context<S> {
     }
 
     pub(crate) fn hook(&self, id: &Arc<str>, phase: Phase) -> Self {
-        let mut ctx = self.clone();
-        ctx.hook_active = Some(Arc::new(AtomicBool::new(true)));
-        ctx.frame.kind = FrameKind::Plugin;
-        ctx.frame.phase = phase;
-        ctx.frame.plugin = Some(id.clone());
-        ctx
+        self.hook_context(self.hook_frame(id, phase))
+    }
+
+    // Context-free hooks need attribution and history, but no escapable lease.
+    pub(crate) fn hook_frame(&self, id: &Arc<str>, phase: Phase) -> Frame {
+        let mut frame = self.frame.clone();
+        frame.kind = FrameKind::Plugin;
+        frame.phase = phase;
+        frame.plugin = Some(id.clone());
+        frame
+    }
+
+    pub(crate) fn hook_context(&self, frame: Frame) -> Self {
+        Self {
+            frame,
+            hook_active: Some(Arc::new(AtomicBool::new(true))),
+            ..self.clone()
+        }
     }
 
     pub(crate) fn current_input<T: Send + Sync + 'static>(&self) -> Arc<T> {
@@ -532,16 +548,20 @@ impl<S> Context<S> {
     }
 
     pub(crate) fn finish(&self, failure: Option<String>) {
-        let mut snap = self.current();
+        self.finish_frame(self.frame.clone(), failure);
+    }
+
+    pub(crate) fn finish_frame(&self, frame: Frame, failure: Option<String>) {
+        let mut snap = self.snapshot(frame);
         // A failed hook owns its diagnostic. Sibling cleanup hooks must
         // still see the outcome that triggered the cleanup phase.
         snap.retain(self.capture(), failure);
         let mut h = lock(&self.root.history);
-        let (old, last) = if let Some(id) = &self.frame.plugin {
+        let (old, last) = if let Some(id) = &snap.frame.plugin {
             (h.plugins.insert(id.clone(), snap), None)
         } else {
-            let last = h.last.replace(self.frame.step.clone());
-            (h.steps.insert(self.frame.step.clone(), snap), last)
+            let last = h.last.replace(snap.frame.step.clone());
+            (h.steps.insert(snap.frame.step.clone(), snap), last)
         };
         drop(h);
         drop((old, last));
