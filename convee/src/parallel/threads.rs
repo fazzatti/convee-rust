@@ -32,15 +32,29 @@ struct Request<I, O, E, X> {
 struct Thread<I, O, E, X> {
     tx: mpsc::Sender<Request<I, O, E, X>>,
     join: thread::JoinHandle<()>,
+    startup: Cancellation,
+    settled: mpsc::Receiver<()>,
+    launched: std::time::Instant,
 }
 
 impl<I, O, E, X> Thread<I, O, E, X> {
-    fn stop(self) -> Result<(), OwnerError> {
+    fn stop(self, limit: std::time::Duration) -> Result<(), OwnerError> {
+        self.startup.cancel();
         drop(self.tx);
+        // Even an abandoned warmup must have a bounded shutdown. The
+        // sender disconnects after initialization or an initializer panic.
+        let remaining = limit.saturating_sub(self.launched.elapsed());
+        if let Err(mpsc::RecvTimeoutError::Timeout) = self.settled.recv_timeout(remaining) {
+            return Err(unconfirmed());
+        }
         self.join
             .join()
             .map_err(|_| OwnerError::Cleanup("worker thread panicked on shutdown".into()))
     }
+}
+
+fn unconfirmed() -> OwnerError {
+    OwnerError::Cleanup("initializer exceeded its deadline, cleanup is unconfirmed".into())
 }
 
 // A polled startup can outlive its waiter. Keep the handshake in the
@@ -72,7 +86,7 @@ impl<O, E> Drop for Flight<'_, O, E> {
 struct Budget {
     used: usize,
     unavailable: bool,
-    failed: Option<OwnerError>,
+    failures: Vec<OwnerError>,
 }
 
 struct Inner<I, O, E, X> {
@@ -181,16 +195,17 @@ impl<I: Data, O: Data, E: Domain, X: Data + Default> Threads<I, O, E, X> {
 
 impl<I: Data, O: Data, E: Domain, X: Data + Default> Inner<I, O, E, X> {
     fn retire(&self, slot: &mut Slot<I, O, E, X>) {
-        let result = slot.thread.take().map_or(Ok(()), Thread::stop);
+        let limit = self.config.startup;
+        let result = slot.thread.take().map_or(Ok(()), |t| t.stop(limit));
         let mut budget = lock(&self.budget);
         if let Err(e) = result {
-            budget.failed = Some(e)
+            budget.failures.push(e)
         }
         if !core::may_restart(
             budget.used,
             self.config.restarts,
             slot.initialized,
-            budget.failed.is_some(),
+            !budget.failures.is_empty(),
         ) {
             budget.unavailable = true;
             drop(budget);
@@ -218,7 +233,7 @@ impl<I: Data, O: Data, E: Domain, X: Data + Default> Inner<I, O, E, X> {
                     SlotAction::Reuse => return Ok(()),
                     SlotAction::Create => {}
                     SlotAction::Replace => {
-                        let failed = budget.failed.is_some();
+                        let failed = !budget.failures.is_empty();
                         let Some(next) = core::restart(budget.used, self.config.restarts, failed)
                         else {
                             budget.unavailable = true;
@@ -239,6 +254,18 @@ impl<I: Data, O: Data, E: Domain, X: Data + Default> Inner<I, O, E, X> {
                     slot.initialized = true;
                     self.stop.check().map_err(|_| WorkerError::Unavailable)?;
                     return Ok(());
+                }
+                Err(WorkerError::StartupTimeout) => {
+                    // Disconnect the private channels. A late initializer
+                    // cannot be given a request. Never replace it on an
+                    // unconfirmed shutdown, even with unused budget.
+                    drop(slot.thread.take());
+                    let mut budget = lock(&self.budget);
+                    budget.unavailable = true;
+                    budget.failures.push(unconfirmed());
+                    drop(budget);
+                    self.stop.cancel();
+                    return Err(WorkerError::StartupTimeout);
                 }
                 Err(e) => {
                     self.retire(slot);
@@ -263,9 +290,14 @@ impl<I: Data, O: Data, E: Domain, X: Data + Default> Inner<I, O, E, X> {
         let (tx, rx) = mpsc::channel::<Request<I, O, E, X>>();
         let (ready, started) = oneshot::channel();
         let init = self.factory.clone();
+        let startup = self.stop.child();
+        let cancel = startup.clone();
+        let (finished, settled) = mpsc::channel::<()>();
+        let launched = std::time::Instant::now();
         let join = std::panic::catch_unwind(AssertUnwindSafe(|| {
             self.config.threads.start(Box::new(move || {
-                let init = std::panic::catch_unwind(AssertUnwindSafe(|| init()));
+                let init = std::panic::catch_unwind(AssertUnwindSafe(|| init(cancel)));
+                drop(finished);
                 let mut body = match init {
                     Ok(Ok(body)) => body,
                     Ok(Err(e)) => {
@@ -285,19 +317,29 @@ impl<I: Data, O: Data, E: Domain, X: Data + Default> Inner<I, O, E, X> {
             }))
         }))
         .unwrap_or_else(|_| Err(std::io::Error::other("thread factory panicked")));
-        let launched = join.map(|join| {
-            slot.thread = Some(Thread { tx, join });
+        let result = join.map(|join| {
+            slot.thread = Some(Thread {
+                tx,
+                join,
+                startup: startup.clone(),
+                settled,
+                launched,
+            });
         });
         async move {
-            launched.map_err(|e| WorkerError::Startup(e.to_string().into()))?;
+            result.map_err(|e| WorkerError::Startup(e.to_string().into()))?;
             match future::select(started, timer).await {
                 Either::Left((Ok(Ok(())), _)) => Ok(()),
                 Either::Left((Ok(Err(e)), _)) => Err(WorkerError::Startup(e)),
                 Either::Left((Err(_), _)) => Err(WorkerError::Crash),
-                Either::Right((timed, rx)) => {
-                    let _ = rx.await;
-                    timed.map_err(|_| WorkerError::Runtime)?;
+                Either::Right((Ok(()), _)) => {
+                    startup.cancel();
                     Err(WorkerError::StartupTimeout)
+                }
+                Either::Right((Err(_), rx)) => {
+                    startup.cancel();
+                    let _ = rx.await;
+                    Err(WorkerError::Runtime)
                 }
             }
         }
@@ -313,16 +355,16 @@ impl<I: Data, O: Data, E: Domain, X: Data + Default> Resource for Threads<I, O, 
         })
     }
     fn release(&self) -> Result<(), OwnerError> {
-        let mut failure = lock(&self.0.budget).failed.clone();
+        let mut failures = lock(&self.0.budget).failures.clone();
         for slot in &self.0.slots {
             let mut slot = slot.try_lock().expect("all worker leases have settled");
             if let Some(thread) = slot.thread.take()
-                && let Err(e) = thread.stop()
+                && let Err(e) = thread.stop(self.0.config.startup)
             {
-                failure = Some(e)
+                failures.push(e)
             }
         }
-        failure.map_or(Ok(()), Err)
+        super::cleanup_result(failures)
     }
 }
 

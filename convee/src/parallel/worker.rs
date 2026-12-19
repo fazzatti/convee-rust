@@ -1,6 +1,7 @@
 use super::{Native, threads::Threads};
 use crate::{
-    Async, Capture, Context, ConveeError, Data, Domain, Outcome, Plan, Process, State, Step, Unit,
+    Async, Cancellation, Capture, Context, ConveeError, Data, Domain, Outcome, Plan, Process, State,
+    Step, Unit,
     batch::{GroupSpec, Groups, Handle, Job, Launch, Registry, Split, Target},
     plugin::{Attach, Decorated},
 };
@@ -87,7 +88,7 @@ pub(super) type Handler<I, O, E, X> =
     Box<dyn FnMut(I, Context<X>, Arc<dyn crate::Runtime>) -> Outcome<O, E>>;
 type Middleware<I, O, E, X, D> = Arc<dyn Fn(Step<Remote<I, O, E, X>>) -> Step<D> + Send + Sync>;
 pub(super) type Factory<I, O, E, X> =
-    Arc<dyn Fn() -> Result<Handler<I, O, E, X>, Arc<str>> + Send + Sync>;
+    Arc<dyn Fn(Cancellation) -> Result<Handler<I, O, E, X>, Arc<str>> + Send + Sync>;
 
 /// One worker group with a single typed task. Importing or cloning a definition starts no
 /// threads.
@@ -152,7 +153,7 @@ pub fn worker_in<X: Data + Default, D: Process<X>>(
 ) -> Worker<D::Input, D::Output, D::Error, X> {
     let name = step.id();
     build(
-        Arc::new(move || {
+        Arc::new(move |_| {
             let body = step.clone();
             Ok(Box::new(move |input, mut ctx: Context<X>, rt| {
                 // This dedicated thread drains the job even if its waiter
@@ -182,9 +183,30 @@ pub fn worker_with<I: Data, O: Data, E: Domain, X: Data + Default, F, H: Domain>
 where
     F: FnMut(I, &Context<X>) -> Result<O, E> + 'static,
 {
+    worker_with_signal(move |_| init())
+}
+
+/// Initialize worker-local state with a cooperative cancellation signal.
+///
+/// This variant of [`worker_with`] passes the initializer a token linked to its
+/// group. Check it during expensive setup and release partial resources if
+/// cancellation is requested. Each fresh thread receives its own token.
+/// The handler still receives a separate fresh context for each job.
+///
+/// # Errors
+///
+/// An initializer error fails startup. When the deadline expires, a still
+/// running initializer loses its job channel and its group becomes unavailable.
+/// Shutdown reports unconfirmed cleanup. Native threads cannot be forcibly killed.
+pub fn worker_with_signal<I: Data, O: Data, E: Domain, X: Data + Default, F, H: Domain>(
+    init: impl Fn(Cancellation) -> Result<F, H> + State,
+) -> Worker<I, O, E, X>
+where
+    F: FnMut(I, &Context<X>) -> Result<O, E> + 'static,
+{
     build(
-        Arc::new(move || {
-            let mut run = init()
+        Arc::new(move |signal| {
+            let mut run = init(signal)
                 .map_err(|e| Arc::<str>::from(crate::error::bounded(format_args!("{e:?}"))))?;
             Ok(Box::new(move |i, ctx, _| {
                 run(i, &ctx).map_err(|e| ConveeError::application(e, ctx.frame))
@@ -225,8 +247,9 @@ impl<I: Data, O: Data, E: Domain, X: Data + Default, D: Unit<Input = I, Output =
     }
     /// Set the deadline for an individual thread's initialization.
     ///
-    /// The default is 10 seconds. A timeout waits for the initializer to return before
-    /// retiring its slot. A zero duration rejects the configuration.
+    /// The default is 10 seconds. A timeout signals the initializer and closes its
+    /// job channel. The owner reports unconfirmed cleanup and prevents replacement.
+    /// A zero duration rejects the configuration.
     pub fn startup_timeout(mut self, d: Duration) -> Self {
         self.config.startup = d;
         self

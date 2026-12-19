@@ -286,15 +286,23 @@ async fn a_failed_job_keeps_both_causes_through_aggregate_recovery() {
     });
     let tags = Arc::new(AtomicUsize::new(0));
     let seen = tags.clone();
-    let scoped = batch.with_plugin(recover).with_plugin(
-        plugin()
-            .on_output(|n: usize| n * 10)
-            .on_finally(move || {
+    let scoped =
+        batch
+            .with_plugin(recover)
+            .with_plugin(plugin().on_output(|n: usize| n * 10).on_finally(move || {
                 seen.fetch_add(1, SeqCst);
-            }),
-    );
+            }));
     assert_eq!(pipe(scoped)(()).await.unwrap(), 20);
-    assert_eq!(batch(()).await.unwrap_err().domain().unwrap().failures.len(), 2);
+    assert_eq!(
+        batch(())
+            .await
+            .unwrap_err()
+            .domain()
+            .unwrap()
+            .failures
+            .len(),
+        2
+    );
     assert_eq!(tags.load(SeqCst), 1);
 }
 
@@ -349,12 +357,15 @@ async fn failed_input_and_output_keep_the_slot_through_async_cleanup() {
         let log = log.lock().unwrap();
         let split = log.iter().position(|(n, _)| *n == 2).unwrap();
         assert_eq!(log[split - 1], (1, Phase::Finally));
-        assert_eq!(&log[split..], &[
-            (2, Phase::Input),
-            (2, Phase::Run),
-            (2, Phase::Output),
-            (2, Phase::Finally),
-        ]);
+        assert_eq!(
+            &log[split..],
+            &[
+                (2, Phase::Input),
+                (2, Phase::Run),
+                (2, Phase::Output),
+                (2, Phase::Finally),
+            ]
+        );
     }
 }
 
@@ -373,8 +384,7 @@ async fn deadline_during_split_job_or_join_drains_even_non_cooperative_work() {
                 }
             }
         };
-        let (before, body, after, cleanup) =
-            (phase.clone(), phase.clone(), phase, trace.clone());
+        let (before, body, after, cleanup) = (phase.clone(), phase.clone(), phase, trace.clone());
         let target = async_step(move |_: ()| {
             let run = body(1);
             async move {

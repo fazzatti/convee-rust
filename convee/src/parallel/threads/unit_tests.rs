@@ -19,7 +19,7 @@ fn group() -> Threads<(), (), (), ()> {
         restarts: 1,
         threads: Arc::new(StandardThreads),
     };
-    Threads::new(config, Arc::new(|| Ok(Box::new(|_, _, _| Ok(())))))
+    Threads::new(config, Arc::new(|_| Ok(Box::new(|_, _, _| Ok(())))))
 }
 
 #[tokio::test]
@@ -79,16 +79,16 @@ async fn thread_state_machine_covers_setup_runtime_and_replacement() {
         group().0.factory.clone(),
     );
     assert!(matches!(call(denied).await, Err(WorkerError::Startup(_))));
-    let panic = startup_failure(Arc::new(|| panic!("startup")));
+    let panic = startup_failure(Arc::new(|_| panic!("startup")));
     assert!(matches!(call(panic).await, Err(WorkerError::Crash)));
-    let err = startup_failure(Arc::new(|| Err("setup".into())));
+    let err = startup_failure(Arc::new(|_| Err("setup".into())));
     assert!(matches!(call(err).await, Err(WorkerError::Startup(_))));
     let slow = make(
         Config {
             startup: Duration::from_millis(5),
             ..setup()
         },
-        Arc::new(|| {
+        Arc::new(|_| {
             std::thread::sleep(Duration::from_millis(80));
             Ok(Box::new(|_, _, _| Ok(())))
         }),
@@ -96,7 +96,7 @@ async fn thread_state_machine_covers_setup_runtime_and_replacement() {
     assert!(matches!(call(slow).await, Err(WorkerError::StartupTimeout)));
     let domain = make(
         setup(),
-        Arc::new(|| {
+        Arc::new(|_| {
             Ok(Box::new(|_, c, _| {
                 Err(crate::ConveeError::application((), c.frame))
             }))
@@ -105,10 +105,10 @@ async fn thread_state_machine_covers_setup_runtime_and_replacement() {
     assert!(matches!(call(domain).await, Err(WorkerError::Task(_))));
     let crash = make(
         setup(),
-        Arc::new(|| Ok(Box::new(|_, _, _| panic!("on worker")))),
+        Arc::new(|_| Ok(Box::new(|_, _, _| panic!("on worker")))),
     );
     assert!(matches!(call(crash).await, Err(WorkerError::Crash)));
-    let wait: Factory<(), (), (), ()> = Arc::new(|| {
+    let wait: Factory<(), (), (), ()> = Arc::new(|_| {
         Ok(Box::new(|_, c, _| {
             while c.check_cancelled().is_ok() {
                 std::thread::yield_now()
@@ -143,7 +143,7 @@ async fn thread_state_machine_covers_setup_runtime_and_replacement() {
             restarts: 2,
             ..setup()
         },
-        Arc::new(move || {
+        Arc::new(move |_| {
             let count = state.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             if count == 1 {
                 return Err("failed replacement".into());
@@ -172,7 +172,7 @@ async fn abandoned_warmup_retains_its_original_startup_result() {
     let gate = Mutex::new(rx);
     let bad = Threads::<(), (), (), ()>::new(
         group().0.config.clone(),
-        Arc::new(move || {
+        Arc::new(move |_| {
             lock(&gate).recv().unwrap();
             Err("interrupted setup".into())
         }),
@@ -199,7 +199,7 @@ async fn dropped_calls_cancel_and_quarantine_remote_work() {
     let wake = ready.clone();
     let g = Threads::<(), (), (), ()>::new(
         group().0.config.clone(),
-        Arc::new(move || {
+        Arc::new(move |_| {
             let initial = counter.fetch_add(1, Ordering::SeqCst) == 0;
             let wake = wake.clone();
             Ok(Box::new(move |_, ctx, _| {
@@ -233,7 +233,7 @@ async fn dropped_calls_cancel_and_quarantine_remote_work() {
 async fn runtime_panic_inside_the_step_retires_the_slot() {
     let g = Threads::<(), (), (), ()>::new(
         group().0.config.clone(),
-        Arc::new(|| {
+        Arc::new(|_| {
             Ok(Box::new(|_, ctx, _| {
                 Err(crate::ConveeError::fault(crate::Diagnostic::new(
                     "RT_PANIC",
@@ -306,7 +306,7 @@ async fn termination_during_initial_start_cannot_publish_a_ready_worker() {
     let gate = Mutex::new(rx);
     let g = Threads::<(), (), (), ()>::new(
         group().0.config.clone(),
-        Arc::new(move || {
+        Arc::new(move |_| {
             lock(&gate).recv().unwrap();
             Ok(Box::new(|_, _, _| Ok(())))
         }),
@@ -336,7 +336,7 @@ async fn panicking_deadline_poll_drains_setup_and_active_work() {
     let rx = Mutex::new(rx);
     let g = Threads::<(), (), (), ()>::new(
         group().0.config.clone(),
-        Arc::new(move || {
+        Arc::new(move |_| {
             phase.notify_one();
             lock(&rx).recv().unwrap();
             Ok(Box::new(|_, _, _| Ok(())))
@@ -353,7 +353,7 @@ async fn panicking_deadline_poll_drains_setup_and_active_work() {
     let flag = done.clone();
     let g = Threads::<(), (), (), ()>::new(
         group().0.config.clone(),
-        Arc::new(move || {
+        Arc::new(move |_| {
             let flag = flag.clone();
             Ok(Box::new(move |_, ctx, _| {
                 while ctx.check_cancelled().is_ok() {

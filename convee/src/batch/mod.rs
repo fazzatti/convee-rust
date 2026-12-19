@@ -354,15 +354,15 @@ impl Resource for Generation {
     fn release(&self) -> Result<(), OwnerError> {
         #[cfg(feature = "parallel")]
         {
-            let mut failure = None;
-            for control in self.groups.iter().filter_map(|g| g.control.as_ref()) {
-                if let Err(e) = control.release() {
-                    failure = Some(e)
+            let mut failures = Vec::new();
+            for group in &*self.groups {
+                if let Some(control) = &group.control
+                    && let Err(error) = control.release()
+                {
+                    failures.push(OwnerError::Cleanup(format!("{}: {error}", group.name).into()));
                 }
             }
-            if let Some(e) = failure {
-                return Err(e);
-            }
+            crate::parallel::cleanup_result(failures)?;
         }
         Ok(())
     }

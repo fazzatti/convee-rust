@@ -146,3 +146,163 @@ async fn close_after_reservation_drains_queued_jobs_join_and_outer_cleanup() {
     assert_eq!(owner.status().active, 0);
     assert_eq!(owner.ready().await.unwrap_err().code, "WRK_CLOSED");
 }
+
+struct DropProbe(Arc<Notify>);
+impl Drop for DropProbe {
+    fn drop(&mut self) {
+        self.0.notify_one();
+    }
+}
+
+#[tokio::test]
+async fn unresponsive_startup_loses_its_channel_and_can_never_reopen() {
+    let (release, receive) = std::sync::mpsc::channel();
+    let gate = std::sync::Mutex::new(receive);
+    let signal = Arc::new(std::sync::Mutex::new(None));
+    let dropped = Arc::new(Notify::new());
+    let entered = Arc::new(Notify::new());
+    let calls = Arc::new(AtomicUsize::new(0));
+    let starts = Arc::new(AtomicUsize::new(0));
+    let (observed, active) = (signal.clone(), entered.clone());
+    let (hits, created, removed) = (calls.clone(), starts.clone(), dropped.clone());
+    let target = worker_with_signal(move |cancel| {
+        *observed.lock().unwrap() = Some(cancel);
+        created.fetch_add(1, SeqCst);
+        active.notify_one();
+        gate.lock().unwrap().recv_timeout(LIMIT).unwrap();
+        let probe = DropProbe(removed.clone());
+        let hits = hits.clone();
+        Ok::<_, ()>(move |n: usize, _: &Context| {
+            let _ = &probe;
+            hits.fetch_add(1, SeqCst);
+            Ok::<_, ()>(n)
+        })
+    })
+    .startup_timeout(Duration::from_millis(60));
+    let owner = parallel(target)
+        .split(|group, n: usize| group.job(n))
+        .join(|v| v)
+        .persistent(Policy::default().reopen_on_use(true));
+    let result = tokio::time::timeout(Duration::from_secs(3), owner.ready())
+        .await
+        .expect("startup must settle before the initializer returns");
+    assert_eq!(result.unwrap_err().code, "WRK_STARTUP");
+    tokio::time::timeout(LIMIT, entered.notified()).await.unwrap();
+    assert!(signal.lock().unwrap().as_ref().unwrap().check().is_err());
+    let error = owner.step()(9).await.unwrap_err();
+    assert_eq!(error.domain().unwrap().code, "WRK_UNAVAILABLE");
+    let shutdown = tokio::time::timeout(Duration::from_secs(3), owner.close())
+        .await
+        .expect("shutdown must not wait forever for an uncooperative constructor")
+        .unwrap_err();
+    assert!(shutdown.to_string().contains("unconfirmed"));
+    release.send(()).unwrap();
+    tokio::time::timeout(LIMIT, dropped.notified()).await.unwrap();
+    assert_eq!(owner.ready().await.unwrap_err().code, "WRK_CLEANUP");
+    assert_eq!(owner.dispose().await.unwrap_err(), shutdown);
+    assert_eq!(starts.load(SeqCst), 1);
+    assert_eq!(calls.load(SeqCst), 0);
+}
+
+#[tokio::test]
+async fn closing_after_an_abandoned_initializer_limits_the_join_and_preserves_failure() {
+    let (release, receive) = std::sync::mpsc::channel();
+    let gate = std::sync::Mutex::new(receive);
+    let done = Arc::new(Notify::new());
+    let dropped = done.clone();
+    let target = worker_with_signal(move |token| {
+        gate.lock().unwrap().recv_timeout(LIMIT).unwrap();
+        assert!(token.check().is_err());
+        let probe = DropProbe(dropped.clone());
+        Ok::<_, ()>(move |n: u8, _: &Context| {
+            let _ = &probe;
+            Ok::<_, ()>(n)
+        })
+    })
+    .startup_timeout(Duration::from_millis(50));
+    let owner = parallel(target)
+        .split(|g, n: u8| g.job(n))
+        .join(|n| n)
+        .persistent(Policy::default().reopen_on_use(true));
+    let mut warm = Box::pin(owner.ready());
+    assert!(futures::poll!(&mut warm).is_pending());
+    drop(warm);
+    let shutdown = tokio::time::timeout(Duration::from_secs(3), owner.close())
+        .await
+        .unwrap()
+        .unwrap_err();
+    assert!(shutdown.to_string().contains("unconfirmed"));
+    release.send(()).unwrap();
+    tokio::time::timeout(LIMIT, done.notified()).await.unwrap();
+    assert_eq!(owner.dispose().await.unwrap_err(), shutdown);
+}
+
+struct RejectDisposal(Arc<AtomicUsize>);
+impl Drop for RejectDisposal {
+    fn drop(&mut self) {
+        self.0.fetch_add(1, SeqCst);
+        panic!("release failure")
+    }
+}
+
+#[tokio::test]
+async fn shutdown_attempts_all_slots_and_preserves_every_group_failure() {
+    let ended = Arc::new(AtomicUsize::new(0));
+    let worker = |name: &'static str, count| {
+        let disposed = ended.clone();
+        worker_with(move || {
+            let token = RejectDisposal(disposed.clone());
+            Ok::<_, ()>(move |n: u8, _: &Context| {
+                let _ = &token;
+                Ok::<_, ()>(n)
+            })
+        })
+        .named(name)
+        .count(count)
+    };
+    let owner = parallel((worker("left", 2), worker("right", 3)))
+        .split(|(a, b), n: u8| (a.job(n), b.job(n)))
+        .join(|pair| pair)
+        .persistent(Policy::default().reopen_on_use(true));
+    owner.ready().await.unwrap();
+    owner.ready().await.unwrap();
+    assert_eq!(owner.step()(1).await.unwrap(), (1, 1));
+    let first = owner.close().await.unwrap_err();
+    assert_eq!(ended.load(SeqCst), 5);
+    assert_eq!(first.to_string().matches("worker thread panicked").count(), 5);
+    assert!(first.to_string().contains("left:"));
+    assert!(first.to_string().contains("right:"));
+    assert_eq!(owner.dispose().await.unwrap_err(), first);
+    assert_eq!(owner.ready().await.unwrap_err().code, "WRK_CLEANUP");
+    assert_eq!(ended.load(SeqCst), 5);
+}
+
+#[tokio::test]
+async fn termination_reaches_the_constructor_and_does_not_retry_it() {
+    let entered = Arc::new(Notify::new());
+    let started = entered.clone();
+    let target = worker_with_signal(move |stop| {
+        started.notify_one();
+        let end = std::time::Instant::now() + LIMIT;
+        while stop.check().is_ok() {
+            assert!(std::time::Instant::now() < end);
+            std::thread::yield_now();
+        }
+        Ok::<_, ()>(|_: (), _: &Context| Ok::<_, ()>(()))
+    });
+    let owner = parallel(target)
+        .split(|g, _: ()| g.job(()))
+        .join(|()| ())
+        .persistent(Policy::default().reopen_on_use(true));
+    let (ready, terminated) = tokio::time::timeout(LIMIT, async {
+        tokio::join!(owner.ready(), async {
+            entered.notified().await;
+            owner.terminate().await
+        })
+    })
+    .await
+    .unwrap();
+    assert_eq!(ready.unwrap_err().code, "WRK_UNAVAILABLE");
+    terminated.unwrap();
+    assert_eq!(owner.ready().await.unwrap_err().code, "WRK_CLOSED");
+}

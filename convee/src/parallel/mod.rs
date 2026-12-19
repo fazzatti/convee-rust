@@ -8,6 +8,20 @@ use crate::{
 use futures::future::BoxFuture;
 use std::sync::Arc;
 
+// Preserve every failure when shutting down a group or a whole generation.
+// Keep the public OwnerError::Cleanup representation shared with WASM.
+pub(crate) fn cleanup_result(errors: Vec<OwnerError>) -> Result<(), OwnerError> {
+    if errors.is_empty() {
+        return Ok(());
+    }
+    let message = errors
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join("; ");
+    Err(OwnerError::Cleanup(message.into()))
+}
+
 /// Custom thread construction for native workers. Implementations must return
 /// a join handle that runs the supplied body exactly once on another thread.
 ///
@@ -69,7 +83,7 @@ pub fn parallel<G: Groups<Native>>(groups: G) -> Builder<G, Native> {
 
 mod threads;
 mod worker;
-pub use worker::{Worker, WorkerError, worker, worker_in, worker_with};
+pub use worker::{Worker, WorkerError, worker, worker_in, worker_with, worker_with_signal};
 
 /// Explicit owner of a reusable set of worker threads. Dropping the owner
 /// rejects new work even if another object still holds a step.
