@@ -26,6 +26,14 @@ jobs:
         with:
           deno-version: "2.9.6"
       - run: python3 -B verification/parity/evidence.py reference
+      - name: Verify TypeScript formatting, lint, API docs and package dry run
+        working-directory: examples/document/reference
+        run: |
+          deno fmt --check
+          deno lint
+          deno task check
+          deno task docs
+          deno task package:check
       - name: Set up the pinned formal toolchain
         working-directory: examples/document/reference
         run: deno task formal:setup
@@ -42,6 +50,7 @@ jobs:
         working-directory: examples/document/reference
         run: |
           deno task coverage
+          deno coverage --include=src/ --html coverage
           jq '{linePercent, branchPercent, functionPercent, mostComplex: .functions[0:8]}' .artifacts/quality.json
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
@@ -50,6 +59,8 @@ jobs:
           include-hidden-files: true
           path: |
             examples/document/reference/.artifacts/quality.json
+            examples/document/reference/coverage.lcov
+            examples/document/reference/coverage/html/
             examples/document/reference/.artifacts/type-depth/report.json
             examples/document/reference/.artifacts/package-consumer/report.json
           if-no-files-found: error
@@ -115,8 +126,91 @@ jobs:
           path: |
             examples/document/generated/*.wasm
             examples/document/generated/*.js
+            examples/document/generated/modules.ts
             examples/document/generated/*.d.ts
           if-no-files-found: error
+  hosts:
+    needs: interop
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runtime: node, node: "22.12.0" }
+          - { runtime: node, node: "24.1.0" }
+          - { runtime: bun, node: "24.1.0" }
+          - { runtime: browsers, node: "24.1.0" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: fazzatti/convee
+          ref: 8309494b229c7e74bc932cfe20e8bf6e3bc59e59
+          path: examples/document/reference
+          persist-credentials: false
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
+        with:
+          deno-version: "2.9.6"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: "${{ matrix.node }}"
+      - if: matrix.runtime == 'bun'
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: "1.4.3"
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: rebuilt-wasm
+          path: examples/document/generated
+      - if: matrix.runtime == 'browsers'
+        working-directory: examples/document/reference
+        run: |
+          npm ci --ignore-scripts --prefix test/runtime
+          test/runtime/node_modules/.bin/playwright install --with-deps chromium firefox webkit
+      - name: Run the pinned JavaScript runtime suite
+        working-directory: examples/document/reference
+        run: deno task test:runtime ${{ matrix.runtime }}
+      - name: Run the rebuilt Convee Rust guest in the same host
+        run: |
+          test -s examples/document/generated/document.js
+          if [ "${{ matrix.runtime }}" = bun ]; then
+            bun verification/hosts/consumer.mjs bun
+          else
+            node verification/hosts/consumer.mjs ${{ matrix.runtime }}
+          fi
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: host-${{ matrix.runtime }}-${{ matrix.node }}
+          include-hidden-files: true
+          path: |
+            examples/document/reference/.artifacts/runtime-consumer/*.json
+            examples/document/reference/.artifacts/runtime-consumer/*.log
+          if-no-files-found: error
+  deno-minimum:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: fazzatti/convee
+          ref: 8309494b229c7e74bc932cfe20e8bf6e3bc59e59
+          path: examples/document/reference
+          persist-credentials: false
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
+        with:
+          deno-version: "2.6.0"
+      - working-directory: examples/document/reference
+        run: |
+          deno task test:types
+          deno task test
+          deno task test:consumer
   compatibility:
     strategy:
       fail-fast: false
