@@ -211,22 +211,23 @@ impl<I: Data, O: Data, E: Domain, X: Data + Default> Inner<I, O, E, X> {
         loop {
             if slot.startup.is_none() {
                 let mut budget = lock(&self.budget);
-                if budget.unavailable {
-                    return Err(WorkerError::Unavailable);
-                }
-                if slot.thread.is_some() {
-                    return Ok(());
-                }
-                if slot.initialized {
-                    let Some(next) =
-                        core::restart(budget.used, self.config.restarts, budget.failed.is_some())
-                    else {
-                        budget.unavailable = true;
-                        drop(budget);
-                        self.stop.cancel();
-                        return Err(WorkerError::Unavailable);
-                    };
-                    budget.used = next;
+                use crate::core::SlotAction;
+                let attached = slot.thread.is_some();
+                match core::slot_action(budget.unavailable, attached, slot.initialized) {
+                    SlotAction::Reject => return Err(WorkerError::Unavailable),
+                    SlotAction::Reuse => return Ok(()),
+                    SlotAction::Create => {}
+                    SlotAction::Replace => {
+                        let failed = budget.failed.is_some();
+                        let Some(next) = core::restart(budget.used, self.config.restarts, failed)
+                        else {
+                            budget.unavailable = true;
+                            drop(budget);
+                            self.stop.cancel();
+                            return Err(WorkerError::Unavailable);
+                        };
+                        budget.used = next;
+                    }
                 }
                 drop(budget);
                 slot.startup = Some(self.start(slot, rt.clone()));
@@ -308,7 +309,7 @@ impl<I: Data, O: Data, E: Domain, X: Data + Default> Resource for Threads<I, O, 
     fn needs_drain(&self) -> bool {
         self.0.slots.iter().any(|s| {
             let slot = s.try_lock().expect("all worker leases have settled");
-            slot.orphan.is_some() || slot.startup.is_some()
+            core::must_drain(slot.orphan.is_some(), slot.startup.is_some())
         })
     }
     fn release(&self) -> Result<(), OwnerError> {

@@ -60,9 +60,25 @@ pub(crate) fn fits(used: usize, incoming: usize, bound: usize) -> bool {
     used <= bound && incoming <= bound - used
 }
 
+/// Return the exact post-admission count, or reject before acquiring a lease.
+pub(crate) fn admitted(used: usize, incoming: usize, bound: usize) -> Option<usize> {
+    fits(used, incoming, bound).then(|| used + incoming)
+}
+
+/// Queued and running tickets share one pending limit. Prove the intermediate
+/// sum fits before adding it, even if either individual count is adversarial.
+pub(crate) fn room(queued: usize, running: usize, requested: usize, bound: usize) -> bool {
+    fits(queued, running, bound) && fits(queued + running, requested, bound)
+}
+
 /// Only consider a queued job eligible when both budgets have room.
 pub(crate) fn eligible(active: usize, global: usize, local: usize, limit: usize) -> bool {
     active < global && local < limit
+}
+
+/// Account for the selected group after both admission checks succeeded.
+pub(crate) fn claim(local: usize) -> usize {
+    local.checked_add(1).expect("group capacity validated")
 }
 
 /// Capture tags are None=0, Outputs=1 and All=2.
@@ -189,6 +205,22 @@ pub(crate) fn completed<O, E, F>(
 
 pub(crate) fn keep(accepted: bool, removed: bool) -> bool {
     accepted && !removed
+}
+
+/// Do not stop at the first absent value. Each visited leaf can contribute
+/// a failure diagnostic, even after success is no longer possible.
+pub(crate) fn collect_all<T, O>(
+    items: Vec<T>,
+    mut project: impl FnMut(T) -> Option<O>,
+) -> Option<Vec<O>> {
+    let total = items.len();
+    let mut values = Vec::with_capacity(total);
+    for item in items {
+        if let Some(value) = project(item) {
+            values.push(value);
+        }
+    }
+    (values.len() == total).then_some(values)
 }
 
 /// Select the earliest eligible occurrence, including when earlier groups
@@ -347,9 +379,49 @@ pub(crate) async fn stop_and_drain<T, E>(
     resolve_batch(work.await, Some(reason))
 }
 
+/// Project the code without consuming or classifying arbitrary payloads.
+pub(crate) fn report_code(runtime: Option<&'static str>, dirty: bool) -> &'static str {
+    if dirty {
+        "RT_000"
+    } else {
+        runtime.unwrap_or("DOMAIN")
+    }
+}
+
+/// Charge one Unicode scalar, never one byte or one formatting call.
+pub(crate) fn next_character(remaining: usize) -> Result<usize, std::fmt::Error> {
+    remaining.checked_sub(1).ok_or(std::fmt::Error)
+}
+
 /// Size of a bounded report and the count of records it omitted.
 pub(crate) fn diagnostic_width(total: usize) -> (usize, usize) {
     (total.min(100), total.saturating_sub(100))
+}
+
+/// A stopped pool takes precedence over a cached handle. Startup handshakes
+/// and outstanding orphan replies must drain before consulting this decision.
+#[cfg(any(kani, feature = "parallel"))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SlotAction {
+    Reject,
+    Reuse,
+    Create,
+    Replace,
+}
+
+#[cfg(any(kani, feature = "parallel"))]
+pub(crate) fn slot_action(stopped: bool, attached: bool, started: bool) -> SlotAction {
+    match (stopped, attached, started) {
+        (true, _, _) => SlotAction::Reject,
+        (_, true, _) => SlotAction::Reuse,
+        (_, _, true) => SlotAction::Replace,
+        _ => SlotAction::Create,
+    }
+}
+
+#[cfg(any(kani, feature = "parallel"))]
+pub(crate) fn must_drain(orphan: bool, startup: bool) -> bool {
+    orphan || startup
 }
 
 #[cfg(kani)]

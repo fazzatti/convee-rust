@@ -48,7 +48,7 @@ impl Queue {
                 break;
             };
             let next = self.waiting.remove(pos).expect("selected queue position");
-            self.counts[next.group] += 1;
+            self.counts[next.group] = crate::core::claim(self.counts[next.group]);
             self.running.insert(next.id, next.group);
             ready.push(next.send);
         }
@@ -117,8 +117,9 @@ impl Scheduler {
 
     pub fn admit(self: &Arc<Self>, leaves: Vec<Leaf>) -> Result<VecDeque<Ticket>, BatchError> {
         let mut queue = lock(&self.queue);
-        if !crate::core::fits(
-            queue.waiting.len() + queue.running.len(),
+        if !crate::core::room(
+            queue.waiting.len(),
+            queue.running.len(),
             leaves.len(),
             self.limits.pending,
         ) {

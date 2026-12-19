@@ -14,6 +14,43 @@ import tempfile
 SUITE = Path(__file__).resolve().parent
 ROOT = SUITE.parent
 MUTATIONS = {
+    "admission_returns_the_exact_occupancy_or_nothing": [
+        ("then(|| used + incoming)", "then(|| used)"),
+        ("fits(used, incoming, bound).then", "fits(used, 0, bound).then"),
+    ],
+    "pending_limit_charges_queue_and_running_exactly_once": [
+        ("fits(queued, running, bound) &&", ""),
+        ("fits(queued + running, requested, bound)", "fits(queued, requested, bound)"),
+        ("fits(queued + running, requested, bound)", "fits(running, requested, bound)"),
+    ],
+    "a_selected_group_can_claim_and_release_one_slot": [
+        ("local.checked_add(1)", "local.checked_add(0)"),
+        ("local.checked_add(1)", "local.checked_add(2)"),
+    ],
+    "all_mode_visits_every_occurrence_even_after_a_rejection": [
+        ("for item in items {", "for item in items.into_iter().rev() {"),
+        ("values.push(value);", "values.push(value); } else { break;"),
+        ("(values.len()==total).then_some(values)", "Some(values)"),
+    ],
+    "workers_cannot_reuse_unready_or_stopped_slots": [
+        ("(true, _, _) => SlotAction::Reject", "(true, _, _) => SlotAction::Reuse"),
+        ("(_, true, _) => SlotAction::Reuse", "(_, true, _) => SlotAction::Create"),
+        ("(_, _, true) => SlotAction::Replace", "(_, _, true) => SlotAction::Create"),
+    ],
+    "retirement_requires_both_handshakes_to_drain": [
+        ("orphan || startup", "orphan"),
+        ("orphan || startup", "startup"),
+        ("orphan || startup", "orphan && startup"),
+    ],
+    "diagnostic_codes_distinguish_cleanup_runtime_and_domain": [
+        ("if dirty {", "if !dirty {"),
+        ('runtime.unwrap_or("DOMAIN")', '"DOMAIN"'),
+        ('runtime.unwrap_or("DOMAIN")', 'runtime.unwrap_or("RT_000")'),
+    ],
+    "formatting_budget_never_underflows_and_stops_exactly_at_zero": [
+        ("remaining.checked_sub(1)", "remaining.checked_sub(0)"),
+        ("remaining.checked_sub(1)", "remaining.checked_sub(2)"),
+    ],
     "ownership_and_recovery_safety": [
         ("!terminal && matches!", "terminal && matches!"),
         ("Phase::Open | Phase::Dormant", "Phase::Open"),

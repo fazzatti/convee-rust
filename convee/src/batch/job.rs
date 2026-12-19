@@ -205,12 +205,7 @@ impl<T: Shape> Shape for Vec<T> {
         Ok(())
     }
     fn values(r: Self::Collected, failures: &mut Vec<Failure>) -> Option<Self::Values> {
-        let len = r.len();
-        let values: Vec<_> = r
-            .into_iter()
-            .filter_map(|x| T::values(x, failures))
-            .collect();
-        (values.len() == len).then_some(values)
+        crate::core::collect_all(r, |x| T::values(x, failures))
     }
 }
 impl<S: State, T: Run<S>> Run<S> for Vec<T> {

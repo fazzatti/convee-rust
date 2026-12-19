@@ -14,11 +14,8 @@ struct Limited {
 impl fmt::Write for Limited {
     fn write_str(&mut self, s: &str) -> fmt::Result {
         for ch in s.chars() {
-            if self.remaining == 0 {
-                return Err(fmt::Error);
-            }
+            self.remaining = crate::core::next_character(self.remaining)?;
             self.value.push(ch);
-            self.remaining -= 1;
         }
         Ok(())
     }

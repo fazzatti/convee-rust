@@ -204,9 +204,11 @@ async fn same_recovery_and_propagation_cases_keep_failed_history() {
     let base = try_step(|_: i64| Err::<i64, _>("model failure")).named("model");
     let unit = base.with_plugin(
         plugin()
-            .on_error_with(|e: &'static str, n: &i64, c: &Context<bool>| {
-                if *c.state() { Ok(*n) } else { Err(e) }
-            })
+            .on_error_with(
+                |e: &'static str, n: &i64, c: &Context<bool>| {
+                    if *c.state() { Ok(*n) } else { Err(e) }
+                },
+            )
             .on_output(|x: i64| x + 7),
     );
     let mut count = 0;

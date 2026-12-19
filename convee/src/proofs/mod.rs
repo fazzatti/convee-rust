@@ -133,4 +133,5 @@ fn admission_matches_unbounded_sum() {
 
 mod lifecycle;
 mod ownership;
+mod parity;
 mod scheduling;

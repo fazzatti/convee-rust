@@ -189,9 +189,7 @@ impl<R: Resource> Pool<R> {
         {
             return Err(OwnerError::Configuration);
         }
-        if !core::fits(life.status.active, 1, self.limit) {
-            return Err(OwnerError::Capacity);
-        }
+        let active = core::admitted(life.status.active, 1, self.limit).ok_or(OwnerError::Capacity)?;
         let value = if self.policy.is_some() {
             if life.current.is_none() {
                 life.current = Some(Arc::new((self.create)()));
@@ -204,7 +202,7 @@ impl<R: Resource> Pool<R> {
         let timer = life.timer.take();
         life.epoch = life.epoch.wrapping_add(1);
         life.status.phase = Phase::Open;
-        life.status.active += 1;
+        life.status.active = active;
         drop(life);
         if let Some(t) = timer {
             t.cancel()
