@@ -19,7 +19,7 @@ The [parser](parity/surface.ts) follows re-exports with the reference SDK's own 
 
 For example, Rust rejects an invalid named child selection at compile time. A panic reaches the runtime failure channel. Native worker threads exchange typed values. Vite rewriting, worker module URLs and structured cloning stay in the JavaScript tests. The [negative controls](parity/surface_unit_test.py) exercise missing entries, stale links, changed declarations, wrong diagnostics and misclassified host behavior.
 
-Both package checks run without publishing. The Rust workflow enforces complete instrumented coverage, including changed code, and retains local reports. Codecov uploads, PR comments, registry writes and release tags are disabled.
+Both CI package checks run without publishing. The Rust workflow enforces complete instrumented coverage, including changed code, and retains local reports. Codecov uploads and PR comments are disabled. Publishing, tagging and public verification are isolated in the [manually dispatched workflow](../.github/workflows/release.yml).
 
 ## Test parity
 
@@ -53,6 +53,10 @@ RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --all-features --no-de
 python3 -B verification/architecture_unit_test.py
 python3 -B verification/architecture.py
 python3 -B verification/consumer.py
+python3 -B verification/registry_consumer.py
+python3 -B verification/examples.py
+python3 -B verification/release_unit_test.py
+cargo publish --workspace --locked --registry crates-io --dry-run
 python3 -B verification/runtime_mutations_unit_test.py
 python3 -B verification/runtime_mutations.py
 python3 -B verification/parity/faults.py rust
