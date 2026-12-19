@@ -23,6 +23,8 @@ fn definitions_reuse_identity_without_sharing_message_overrides() {
     assert_eq!(standard.details(), None);
     assert_eq!(standard.guidance(), None);
     assert_eq!(standard.cause::<String>(), None);
+    assert_eq!(standard.cause::<u32>(), None);
+    assert_eq!(standard.cause::<u8>(), None);
     assert!(standard.source().is_none());
 
     let paused = standard
@@ -41,6 +43,7 @@ fn definitions_reuse_identity_without_sharing_message_overrides() {
     assert_eq!(paused.guidance().unwrap().materials, ["manual"]);
     assert_eq!(paused.cause::<u32>(), Some(&42));
     assert_eq!(paused.cause::<u8>(), None);
+    assert_eq!(paused.cause::<String>(), None);
     assert_eq!(standard.message(), INVALID.message);
     assert_eq!(standard.details(), None);
     assert_eq!(paused.clone().with_message("").message(), "");
@@ -90,6 +93,10 @@ fn arbitrary_causes_and_native_sources_remain_downcastable_after_conversion() {
     let native = CatalogError::from_error(io::Error::other("failed to read"));
     assert_eq!(native.message(), "failed to read");
     assert!(native.details().unwrap().contains("failed to read"));
+    let empty = UNEXPECTED.create(());
+    assert!(empty.cause::<io::Error>().is_none());
+    assert!(empty.cause::<u8>().is_none());
+    assert!(empty.cause::<&str>().is_none());
     let cause = native.cause::<io::Error>().unwrap();
     let retained = CatalogError::from_error(native.clone());
     let again = retained
@@ -121,6 +128,7 @@ fn arbitrary_causes_and_native_sources_remain_downcastable_after_conversion() {
 fn catalog_causes_keep_noncloneable_metadata_through_steps_and_cleanup() {
     struct Data(u32);
     const REJECT: ErrorKind<Data> = RUNTIME.define("DENIED", "order denied");
+    assert!(REJECT.create(Data(0)).cause::<Arc<String>>().is_none());
     let source = Arc::new(String::from("private source"));
     let shared = source.clone();
     let deny = try_step(move |qty: u32| {
