@@ -166,8 +166,9 @@ impl<D: Unit> Persistent<D> {
 
     /// Drain admitted invocations. Reuse requires an explicit reopen policy.
     ///
-    /// New calls are rejected while the owner waits for active jobs and their finalizers. A
-    /// successful close leaves the owner closed or dormant under the configured policy.
+    /// Closing also rejects a split that has not yet reserved its job tickets. Already
+    /// reserved batches drain through their queued jobs, join and finalizers. A successful
+    /// close leaves the owner closed or dormant under the configured policy.
     ///
     /// # Errors
     ///

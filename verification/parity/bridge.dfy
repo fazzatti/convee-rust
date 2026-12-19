@@ -205,6 +205,16 @@ module Agreement {
     ensures O.Apply(s,terminal,O.Event.Leave).state.active == H.afterRelease(s.active)
   { match s.phase { case Open => case Closing => case Dormant => case Closed => } }
 
+  lemma CloseBeforeReservation(s: O.State, terminal: bool, dispose: bool)
+    requires O.Safe(s,terminal) && s.active > 0
+    ensures var e := if dispose then O.Event.Dispose else O.Event.Close;
+      var stop := O.Apply(s,terminal,e);
+      !H.ownerAccepts(Phase(stop.state.phase),stop.terminal) &&
+      !O.Apply(stop.state,stop.terminal,O.Event.Enter).accepted
+  {
+    O.CloseBeforeReservation(s,terminal,if dispose then O.Event.Dispose else O.Event.Close,false,false);
+  }
+
   lemma Close(s: O.State, terminal: bool, reopen: bool, failed: bool)
     requires s.phase.Closing? && s.active == 0
     ensures Phase(O.Apply(s,terminal,O.Event.Finish(reopen,failed)).state.phase) ==

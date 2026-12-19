@@ -19,7 +19,7 @@ FAMILIES = {
     "context": {"CloseFrame", "HookHistory", "IndependentCompletions", "Retention", "LatestCompletionWins"},
     "guest": {"LoadPolicy", "Invariant", "BoundedNoReplay", "CleanupFailureIsTerminal"},
     "lifecycle": {"ExitTrace", "PreserveCleanup", "FailureOrder", "ErrorLane", "HookOrder"},
-    "ownership": {"Invariant", "AnySchedule", "TimerCannotCrossAdmission", "ReplacementBudget"},
+    "ownership": {"CloseBeforeReservation", "Invariant", "AnySchedule", "TimerCannotCrossAdmission", "ReplacementBudget"},
     "scheduling": {"WarmupPreflight", "Change", "Dispatch", "Settle", "Admit", "CancelQueued"},
     "supervision": {"Preserve", "AllSchedules", "SingleTask", "DrainOwnership", "DescendantOnly"},
 }

@@ -170,7 +170,6 @@ impl<R: Resource> Pool<R> {
         }
     }
 
-    #[cfg(any(test, feature = "parallel", feature = "wasm"))]
     pub fn check(&self) -> Result<(), OwnerError> {
         Self::available(&lock(&self.life))
     }

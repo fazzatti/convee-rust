@@ -115,8 +115,16 @@ impl Scheduler {
         }
     }
 
-    pub fn admit(self: &Arc<Self>, leaves: Vec<Leaf>) -> Result<VecDeque<Ticket>, BatchError> {
+    pub fn admit(
+        self: &Arc<Self>,
+        leaves: Vec<Leaf>,
+        admission: impl FnOnce() -> Result<(), crate::ownership::OwnerError>,
+    ) -> Result<VecDeque<Ticket>, BatchError> {
         let mut queue = lock(&self.queue);
+        // The outer lease keeps this generation alive during an async split.
+        // Reserve only if it is still open at this point. Later closes drain
+        // every ticket in the batch, including those waiting for a slot.
+        admission().map_err(BatchError::worker_admission)?;
         if !crate::core::room(
             queue.waiting.len(),
             queue.running.len(),

@@ -534,12 +534,13 @@ where
 {
     fn plan(&self) -> Plan<I, O, BatchError, S> {
         let def = self.definition.clone();
+        let owner = self.pool.clone();
         let mut p = Plan::leased(
             self.id(),
             self.pool.clone(),
             move |input, ctx, permit| async move {
                 let generation = permit.map_err(BatchError::worker_admission)?;
-                def.invoke(input, ctx, generation).await
+                def.invoke(input, ctx, generation, &owner).await
             },
         );
         p.supervised = self.supervises();
@@ -555,6 +556,7 @@ impl<G: Groups<K>, K: 'static, M: Resolution<B>, I: Data, B: Shape, O: Data>
         input: I,
         mut ctx: Context<S>,
         generation: Arc<Generation>,
+        owner: &Pool<Generation>,
     ) -> Result<O, BatchError>
     where
         B: Run<S>,
@@ -577,7 +579,7 @@ impl<G: Groups<K>, K: 'static, M: Resolution<B>, I: Data, B: Shape, O: Data>
         } else {
             future::pending().boxed()
         };
-        let work = self.process(input, ctx, generation).boxed();
+        let work = self.process(input, ctx, generation, owner).boxed();
         match future::select(future::select(parent.cancelled(), timer), work).await {
             Either::Left((why, work)) => {
                 let reason = match why {
@@ -603,6 +605,7 @@ impl<G: Groups<K>, K: 'static, M: Resolution<B>, I: Data, B: Shape, O: Data>
         input: I,
         ctx: Context<S>,
         generation: Arc<Generation>,
+        owner: &Pool<Generation>,
     ) -> Result<O, BatchFailure<BatchError>>
     where
         B: Run<S>,
@@ -633,7 +636,9 @@ impl<G: Groups<K>, K: 'static, M: Resolution<B>, I: Data, B: Shape, O: Data>
             limit: c.pending,
         };
         jobs.validate(&mut valid)?;
-        let tickets = generation.scheduler.admit(valid.leaves)?;
+        let tickets = generation
+            .scheduler
+            .admit(valid.leaves, || owner.check())?;
         let mut dispatch = Dispatch {
             ctx: ctx.clone(),
             groups: generation.groups.clone(),

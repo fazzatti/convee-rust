@@ -126,7 +126,13 @@ async fn matrix(owner: &convee::wasm::Exports<Component>) {
             let result = reverse.run_with(&history, cases.clone()).await.unwrap();
             cases.reverse();
             assert_eq!(result, cases);
-            assert!(reverse.run_with(&history, Vec::new()).await.unwrap().is_empty());
+            assert!(
+                reverse
+                    .run_with(&history, Vec::new())
+                    .await
+                    .unwrap()
+                    .is_empty()
+            );
         }};
     }
     scalar!("bool", bool, [true, false, true, true]);
@@ -190,7 +196,13 @@ async fn matrix(owner: &convee::wasm::Exports<Component>) {
             for (v, x) in out.iter().zip(values.iter().rev()) {
                 assert!(v.to_bits() == x.to_bits() || (v.is_nan() && x.is_nan()));
             }
-            assert!(reverse.run_with(&history, Vec::new()).await.unwrap().is_empty());
+            assert!(
+                reverse
+                    .run_with(&history, Vec::new())
+                    .await
+                    .unwrap()
+                    .is_empty()
+            );
         }};
     }
     floats!("f32", f32, u32);
@@ -200,7 +212,10 @@ async fn matrix(owner: &convee::wasm::Exports<Component>) {
         ($name:literal,$ty:ty,$value:expr) => {{
             let export = owner.unary::<$ty, $ty>($name);
             let value: $ty = $value;
-            assert_eq!(export.run_with(&history, value.clone()).await.unwrap(), value);
+            assert_eq!(
+                export.run_with(&history, value.clone()).await.unwrap(),
+                value
+            );
         }};
     }
     macro_rules! flags {
@@ -266,9 +281,16 @@ async fn matrix(owner: &convee::wasm::Exports<Component>) {
         h: i16::MAX,
         enabled: false,
     };
-    assert!(list.run_with(&history, Vec::new()).await.unwrap().is_empty());
+    assert!(
+        list.run_with(&history, Vec::new())
+            .await
+            .unwrap()
+            .is_empty()
+    );
     assert_eq!(
-        list.run_with(&history, vec![aligned, updated]).await.unwrap(),
+        list.run_with(&history, vec![aligned, updated])
+            .await
+            .unwrap(),
         vec![updated, aligned]
     );
 
@@ -332,12 +354,19 @@ async fn matrix(owner: &convee::wasm::Exports<Component>) {
     let result =
         owner.fallible::<(Result<Option<String>, Choice>,), Option<String>, Choice>("echo-result");
     for x in [None, Some(String::new()), Some("x".to_owned())] {
-        assert_eq!(result.run_with(&history, (Ok(x.clone()),)).await.unwrap(), x);
+        assert_eq!(
+            result.run_with(&history, (Ok(x.clone()),)).await.unwrap(),
+            x
+        );
     }
     for choice in packet.choices {
         same!("echo-choice", Choice, choice.clone());
         assert_eq!(
-            result.run_with(&history, (Err(choice.clone()),)).await.unwrap_err().domain(),
+            result
+                .run_with(&history, (Err(choice.clone()),))
+                .await
+                .unwrap_err()
+                .domain(),
             Some(&WasmError::Application(choice))
         );
     }
@@ -404,12 +433,16 @@ async fn matrix(owner: &convee::wasm::Exports<Component>) {
 
     // Check the export names that actually completed, including macro expansions.
     // A second call of an already covered export cannot hide a missing one.
-    let expected: BTreeSet<_> = include_str!(
-        "../../../examples/document/reference/examples/rust-abi/wit/world.wit"
-    )
-    .lines()
-    .filter_map(|s| s.trim().strip_prefix("export ")?.split_once(':').map(|p| p.0))
-    .collect();
+    let expected: BTreeSet<_> =
+        include_str!("../../../examples/document/reference/examples/rust-abi/wit/world.wit")
+            .lines()
+            .filter_map(|s| {
+                s.trim()
+                    .strip_prefix("export ")?
+                    .split_once(':')
+                    .map(|p| p.0)
+            })
+            .collect();
     let snapshots = history.all();
     let actual: BTreeSet<_> = snapshots.iter().map(|s| s.frame.step.as_ref()).collect();
     assert_eq!(expected.len(), 59);

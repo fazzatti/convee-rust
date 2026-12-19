@@ -27,7 +27,7 @@ fn cancelled_tickets_wake_outside_the_scheduler_lock_and_skip_no_siblings() {
             path: vec![n],
         })
         .collect();
-    let mut tickets = scheduler.admit(leaves).unwrap();
+    let mut tickets = scheduler.admit(leaves, || Ok(())).unwrap();
     let first = tickets.pop_front().unwrap();
     let mut second = tickets.pop_front().unwrap();
     let mut third = tickets.pop_front().unwrap();

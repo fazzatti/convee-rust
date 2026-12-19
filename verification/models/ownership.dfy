@@ -66,6 +66,18 @@ module Ownership {
     }
   }
 
+  // An outer lease may span a suspended split. Until this invocation
+  // releases it, shutdown cannot finish and a new reservation must fail.
+  lemma CloseBeforeReservation(s: State, terminal: bool, shutdown: Event, reopen: bool, failed: bool)
+    requires Safe(s,terminal) && s.active > 0
+    requires shutdown == Close || shutdown == Dispose
+    ensures var stop := Apply(s,terminal,shutdown);
+      stop.state.phase == Closing && stop.state.active == s.active &&
+      !Apply(stop.state,stop.terminal,Enter).accepted &&
+      !Apply(stop.state,stop.terminal,Finish(reopen,failed)).accepted &&
+      Apply(stop.state,stop.terminal,Leave).state.active == s.active - 1
+  {}
+
   lemma TimerCannotCrossAdmission(s: State, later: seq<Event>)
     requires Safe(s,false) && s.phase in {Open,Dormant}
     ensures !Apply(Play(Apply(s,false,Enter).state,false,later).state,false,Idle(s.epoch)).accepted
