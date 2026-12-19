@@ -33,6 +33,8 @@ jobs:
           deno task formal:setup
           deno task test:formal
           test -z "$(git status --porcelain --untracked-files=all -- verification)"
+      - name: Prove shared decisions against the translated TypeScript sources
+        run: python3 -B verification/parity/bridge.py
   interop:
     runs-on: ubuntu-latest
     timeout-minutes: 30
