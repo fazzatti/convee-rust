@@ -44,8 +44,8 @@ ci	node	hosts	both	Run original ESM consumers and rebuilt Rust guest on Node 22.
 ci	bun	hosts	both	Run original ESM consumers and rebuilt Rust guest on Bun 1.4.3.
 ci	browsers	hosts	both	Use Vite development and production builds with Chromium, Firefox and WebKit. Check original consumers and rebuilt guest.
 publish	quality	test,coverage,branch-coverage,reference	adapted	The quality workflow runs on pushes and pull requests. It cannot write to the registry.
-publish	detect-version	test	adapted	Verify workspace version lockstep and normalized manifests. The separate manual workflow checks tag identity and existing releases.
-publish	publish	-	external	Registry writes and GitHub releases require the separate manually dispatched release workflow.
+publish	detect-version	test	adapted	Verify workspace version lockstep and normalized manifests. The release workflow checks the merged version against the previous main commit.
+publish	publish	-	external	Registry writes and GitHub releases require a merged pull request introducing a new version on main and successful CI.
 policy	project	coverage,branch-coverage	adapted	Every included production file must be present. The local project gate permits zero uncovered lines.
 policy	patch	branch-coverage	adapted	Diff the merge base against the tested commit. Require 100% of changed instrumented production lines and report uninstrumented additions separately.
 policy	upload	-	external	CI archives LCOV, HTML and JSON. No data is sent to Codecov and no PR comment is posted.

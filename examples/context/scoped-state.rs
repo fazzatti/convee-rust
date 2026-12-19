@@ -1,7 +1,7 @@
 //! Separate invocation data from plugin state
 //!
 //! Keep a value across two hooks and deliberately retain only its length after cleanup.
-//! From the examples directory run `cargo run --locked --quiet --bin scoped-state`.
+//! From the examples directory run `cargo run --locked --bin scoped-state`.
 
 use convee::prelude::*;
 

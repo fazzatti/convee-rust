@@ -1,7 +1,7 @@
 //! Check a tuple and handle a domain error
 //!
 //! One typed input can carry several arguments, including values that make the operation fail.
-//! From the examples directory run `cargo run --locked --quiet --bin typed-input`.
+//! From the examples directory run `cargo run --locked --bin typed-input`.
 
 use convee::prelude::*;
 

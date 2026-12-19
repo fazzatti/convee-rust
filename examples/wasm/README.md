@@ -13,7 +13,7 @@ Run these commands from `examples/` with Rust 1.95 or later for component exampl
 Prepare a component once and bind its arithmetic exports to two independent steps. Follow [`between-exports.rs`](between-exports.rs).
 
 ```sh
-cargo run --locked --quiet --features components --bin between-exports
+cargo run --locked --features components --bin between-exports
 ```
 
 1. Open [counters.wat](counters.wat) and match each lifted export to a typed Rust binding. Wasmtime accepts this text component directly.
@@ -35,7 +35,7 @@ Double 3, add one in Rust, square 7 in WASM = 49.
 Compare fresh and persistent counters and observe the state after a trap and a close. Follow [`instance-lifetime.rs`](instance-lifetime.rs).
 
 ```sh
-cargo run --locked --quiet --features components --bin instance-lifetime
+cargo run --locked --features components --bin instance-lifetime
 ```
 
 1. Read the mutable global in [counters.wat](counters.wat). Every fresh instance initializes it to zero.
@@ -57,7 +57,7 @@ Fresh 1, 1. Persistent 1, 2. After trap 1. After close 1. Disposed.
 Configure source limits and a fuel budget, then exercise success and rejection independently. Follow [`component-limits.rs`](component-limits.rs).
 
 ```sh
-cargo run --locked --quiet --features components --bin component-limits
+cargo run --locked --features components --bin component-limits
 ```
 
 1. Measure bytes of the [component source](counters.wat). A strict size limit rejects it before it can be prepared.
@@ -79,7 +79,7 @@ Oversize source rejected. Metered squares = 25, 49.
 Exercise the adapter contract with an in-memory session that distinguishes a declared error from a retired session. Follow [`binding-contract.rs`](binding-contract.rs).
 
 ```sh
-cargo run --locked --quiet --features async,bindings --bin binding-contract
+cargo run --locked --features async,bindings --bin binding-contract
 ```
 
 1. This is an adapter fixture written in Rust. The [arithmetic lesson](#between-exports) shows a real component.

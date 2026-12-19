@@ -1,7 +1,7 @@
 //! Combine async lookups with CPU workers
 //!
 //! Resolve document IDs in order, then distribute their text to two kinds of worker and render one report.
-//! From the examples directory run `cargo run --locked --quiet --features threads --bin dispatch-report`.
+//! From the examples directory run `cargo run --locked --features threads --bin dispatch-report`.
 
 use convee::prelude::*;
 

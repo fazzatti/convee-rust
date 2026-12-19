@@ -1,7 +1,7 @@
 //! Add an async step to a synchronous pipeline
 //!
 //! Fetch local fixture data between two synchronous transformations and await the composed call once.
-//! From the examples directory run `cargo run --locked --quiet --features async --bin mixed-pipeline`.
+//! From the examples directory run `cargo run --locked --features async --bin mixed-pipeline`.
 
 use convee::prelude::*;
 

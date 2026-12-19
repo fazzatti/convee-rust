@@ -1,7 +1,7 @@
 //! Overlap I/O and preserve request order
 //!
 //! Run four lookups through two slots and prove that join receives request order even when the second finishes first.
-//! From the examples directory run `cargo run --locked --quiet --features async --bin bounded-lookups`.
+//! From the examples directory run `cargo run --locked --features async --bin bounded-lookups`.
 
 use convee::prelude::*;
 use std::sync::Arc;

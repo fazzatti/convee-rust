@@ -1,7 +1,7 @@
 //! Reuse a worker and reopen it deliberately
 //!
 //! Keep worker-local state across calls, release idle resources and permanently dispose of the owner.
-//! From the examples directory run `cargo run --locked --quiet --features threads --bin persistent-owner`.
+//! From the examples directory run `cargo run --locked --features threads --bin persistent-owner`.
 
 use convee::prelude::*;
 use std::time::Duration;

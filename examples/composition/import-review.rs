@@ -1,7 +1,7 @@
 //! Build a partial import with an audit trail
 //!
 //! Turn raw inventory rows into a typed report using validation, per-row recovery rules and a final summary.
-//! From the examples directory run `cargo run --locked --quiet --features async --bin import-review`.
+//! From the examples directory run `cargo run --locked --features async --bin import-review`.
 
 use convee::prelude::*;
 

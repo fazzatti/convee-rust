@@ -1,7 +1,7 @@
 //! Validate, edit and borrow a document
 //!
 //! Keep a single owned String across three steps without making callers work with references.
-//! From the examples directory run `cargo run --locked --quiet --bin borrow-edit`.
+//! From the examples directory run `cargo run --locked --bin borrow-edit`.
 
 use convee::prelude::*;
 

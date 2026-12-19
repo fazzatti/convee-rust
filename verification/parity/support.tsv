@@ -2,7 +2,7 @@ source	route	task	jobs	scope
 .codecov.yml	adapted	coverage	coverage,branch-coverage	Local project and patch checks require 100% coverage. External upload and PR comments stay disabled.
 .gitattributes	reference	wasm:build	reference-components	Generated guest assets stay outside Git in Rust.
 .github/workflows/ci.yml	adapted	verify	test	The checks inventory maps every quality job.
-.github/workflows/publish.yml	external	package:publish	-	No automatic release or registry writes.
+.github/workflows/publish.yml	external	package:publish	-	JSR publication stays external. The Rust release workflow publishes new versions after a merge to main.
 .gitignore	adapted	package:check	test	Cargo, generated guests, environment files and local reports are excluded.
 .vscode/settings.json	reference	check	reference	Deno editor activation is specific to the TypeScript workspace.
 examples/JCO-LICENSE	reference	wasm:build	reference-components	Carry the reference toolchain notice alongside generated interoperability artifacts.

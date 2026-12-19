@@ -1,7 +1,7 @@
 //! Retry only an explicitly transient failure
 //!
 //! Keep a typed retry policy outside a single read attempt and stop immediately on permanent rejection.
-//! From the examples directory run `cargo run --locked --quiet --features async --bin bounded-retry`.
+//! From the examples directory run `cargo run --locked --features async --bin bounded-retry`.
 
 use convee::prelude::*;
 use std::sync::Arc;

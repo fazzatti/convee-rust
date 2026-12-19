@@ -1,7 +1,7 @@
 //! Supply a capability through a trait
 //!
 //! Run the same postage rule against two different application states.
-//! From the examples directory run `cargo run --locked --quiet --bin capability`.
+//! From the examples directory run `cargo run --locked --bin capability`.
 
 use convee::prelude::*;
 

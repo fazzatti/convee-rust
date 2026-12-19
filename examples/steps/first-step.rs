@@ -1,7 +1,7 @@
 //! Wrap an existing function
 //!
 //! Convert a page count to sheets while keeping the function usable on its own.
-//! From the examples directory run `cargo run --locked --quiet --bin first-step`.
+//! From the examples directory run `cargo run --locked --bin first-step`.
 
 use convee::prelude::*;
 

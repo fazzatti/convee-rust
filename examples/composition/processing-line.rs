@@ -1,7 +1,7 @@
 //! Run three execution models in one pipeline
 //!
 //! Gather measurements concurrently, reuse a native worker and call an isolated component before applying a final policy.
-//! From the examples directory run `cargo run --locked --quiet --features threads,components --bin processing-line`.
+//! From the examples directory run `cargo run --locked --features threads,components --bin processing-line`.
 
 use convee::{prelude::*, wasm::component::Component};
 

@@ -1,7 +1,7 @@
 //! Instrument a runtime adapter
 //!
 //! Observe supervised work without coupling a reusable application step to a particular executor.
-//! From the examples directory run `cargo run --locked --quiet --features async --bin custom-runtime`.
+//! From the examples directory run `cargo run --locked --features async --bin custom-runtime`.
 
 use convee::runtime::{RuntimeError, Task, Tokio};
 use convee::{Context, Runtime, step};

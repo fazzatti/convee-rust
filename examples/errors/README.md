@@ -13,7 +13,7 @@ Run these commands from `examples/` with Rust 1.88 or later. Each program is ind
 Map reservations to two typed errors, then recover only an eligible body failure. Follow [`typed-recovery.rs`](typed-recovery.rs).
 
 ```sh
-cargo run --locked --quiet --bin typed-recovery
+cargo run --locked --bin typed-recovery
 ```
 
 1. The input policy rejects zero. The reservation body can still fail when the request exceeds capacity.
@@ -35,7 +35,7 @@ Zero rejected. Full maps to 409. Waitlist confirms 0 seats.
 Inspect a write error and the separate release diagnostic after a transaction fails. Follow [`cleanup-trace.rs`](cleanup-trace.rs).
 
 ```sh
-cargo run --locked --quiet --bin cleanup-trace
+cargo run --locked --bin cleanup-trace
 ```
 
 1. The child reports an application error. Its first finalizer fails with a different error type.
@@ -58,7 +58,7 @@ Write refused. Cleanup failed in lease with code 17.
 Match a known failure by catalog identity and log a small, explicit summary. Follow [`catalog-report.rs`](catalog-report.rs).
 
 ```sh
-cargo run --locked --quiet --features reports --bin catalog-report
+cargo run --locked --features reports --bin catalog-report
 ```
 
 1. Keep the domain, source and stable code in a catalog. Match the catalog entry even when the message changes.

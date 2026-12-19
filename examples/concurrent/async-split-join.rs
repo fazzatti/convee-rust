@@ -1,7 +1,7 @@
 //! Suspend while planning and reducing a batch
 //!
 //! Validate an incoming manifest before dispatch and complete aggregation in a fallible async join.
-//! From the examples directory run `cargo run --locked --quiet --features async --bin async-split-join`.
+//! From the examples directory run `cargo run --locked --features async --bin async-split-join`.
 
 use convee::prelude::*;
 

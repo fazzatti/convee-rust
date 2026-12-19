@@ -1,7 +1,7 @@
 //! Edit one use of a repeated step
 //!
 //! Apply a correction after the second of three identical increments, then undo it.
-//! From the examples directory run `cargo run --locked --quiet --bin selected-occurrence`.
+//! From the examples directory run `cargo run --locked --bin selected-occurrence`.
 
 use convee::prelude::*;
 

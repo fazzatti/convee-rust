@@ -19,11 +19,21 @@ The [parser](parity/surface.ts) follows re-exports with the reference SDK's own 
 
 For example, Rust rejects an invalid named child selection at compile time. A panic reaches the runtime failure channel. Native worker threads exchange typed values. Vite rewriting, worker module URLs and structured cloning stay in the JavaScript tests. The [negative controls](parity/surface_unit_test.py) exercise missing entries, stale links, changed declarations, wrong diagnostics and misclassified host behavior.
 
-Both CI package checks run without publishing. The Rust workflow enforces complete instrumented coverage, including changed code, and retains local reports. Codecov uploads and PR comments are disabled. Publishing, tagging and public verification are isolated in the [manually dispatched workflow](../.github/workflows/release.yml).
+Both CI package checks run without publishing. The Rust workflow enforces complete instrumented coverage, including changed code, and retains local reports. Codecov uploads and PR comments are disabled.
+
+## Publish on merge
+
+Merge a pull request into `main` to introduce the workspace or increase its version. Keep both crates on the workspace version, pin `convee-macros` to that exact version in `convee/Cargo.toml` and put the matching release notes first in `CHANGELOG.md`. The [release workflow](../.github/workflows/release.yml) derives the tag from the manifest. Leave tag creation to the workflow.
+
+Every push to `main` runs the full CI suite. The release job requires a merged pull request whose merge commit matches the new tip. Direct pushes and merges that keep the same version skip publication.
+
+1. **First release.** Set `CARGO_REGISTRY_TOKEN` in the GitHub `release` environment, restricted to `main`. The token needs permission to publish new crates. Cargo creates `convee-macros` first and then `convee`.
+2. **After the first release.** Configure Trusted Publishing for each crate using `fazzatti/convee-rust`, workflow `release.yml` and environment `release`. Revoke the initial token and delete the secret. Updates use GitHub OIDC.
+3. **Verification and recovery.** The workflow checks the published archives, installs a public consumer and checks both docs.rs builds before creating the GitHub release and tag. Keep `main` at the release commit until this finishes. If a step fails, fix the external issue and rerun the failed jobs at that commit. A partial upload resumes only when the published files and revision match.
 
 ## Run a release rehearsal
 
-The [lessons check](examples.py) pairs each executable with its source, topic guide, index entry and exact terminal output. It builds each program with the flags readers see and runs it offline after that build. The compiler matrix checks the 36 portable lessons with Rust 1.88 and all 40 with Rust 1.95, including the four that use Wasmtime. The [cross-language guest](../examples/document/README.md) has a separate build.
+The [lessons check](examples.py) pairs each executable with its source, topic guide and index entry. It builds each program with the flags readers see and runs it offline after that build. Cargo shows build progress on stderr while the check compares the program’s stdout with the expected output in the guide. The compiler matrix checks the 36 portable lessons with Rust 1.88 and all 40 with Rust 1.95, including the four that use Wasmtime. The [cross-language guest](../examples/document/README.md) has a separate build.
 
 To test installation from a checkout, run these commands in order from the repository root with Python 3.11 or newer and a current stable Rust toolchain.
 
@@ -35,7 +45,7 @@ cargo publish --workspace --locked --registry crates-io --dry-run
 
 The first command packages the workspace and checks an independent application against its files. The second checks the recorded commit and compares every author-written file in both archives with the checkout. It rejects missing, duplicate and unexpected entries. This is the same check used before resuming a partial release. It then serves Cargo’s archives on a temporary loopback registry. A new application installs them by version with no path overrides. It runs both README programs and checks that a renamed dependency works when the consumer supplies the canonical name. Third-party dependencies still come from crates.io. The final command asks Cargo to verify the intended uploads and stop before sending them.
 
-Only the [manual workflow](../.github/workflows/release.yml) runs the public installation and docs.rs checks. It requires the requested tag to match the version on the current `main` commit. A successful rehearsal alone cannot establish that a public installation works or that docs.rs built both crates.
+The rehearsal checks local packages. The [release workflow](../.github/workflows/release.yml) checks public installation and docs.rs after publication.
 
 ## Test parity
 

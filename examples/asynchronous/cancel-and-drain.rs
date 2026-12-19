@@ -1,7 +1,7 @@
 //! Cancel work and wait for cleanup
 //!
 //! Signal a child invocation, await its finalizer and keep its parent context usable.
-//! From the examples directory run `cargo run --locked --quiet --features async --bin cancel-and-drain`.
+//! From the examples directory run `cargo run --locked --features async --bin cancel-and-drain`.
 
 use convee::prelude::*;
 use std::sync::Arc;

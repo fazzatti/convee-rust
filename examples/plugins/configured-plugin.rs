@@ -1,7 +1,7 @@
 //! Compose reusable plugin types
 //!
 //! Share a normalizer, then choose a different validation policy for each label printer.
-//! From the examples directory run `cargo run --locked --quiet --bin configured-plugin`.
+//! From the examples directory run `cargo run --locked --bin configured-plugin`.
 
 use convee::prelude::*;
 

@@ -1,7 +1,7 @@
 //! Follow the four hook phases
 //!
 //! Observe how two policies transform a value, recover a failure and run cleanup.
-//! From the examples directory run `cargo run --locked --quiet --bin hook-order`.
+//! From the examples directory run `cargo run --locked --bin hook-order`.
 
 use convee::prelude::*;
 

@@ -1,7 +1,7 @@
 //! Reject oversized input and bound guest execution
 //!
 //! Configure source limits and a fuel budget, then exercise success and rejection independently.
-//! From the examples directory run `cargo run --locked --quiet --features components --bin component-limits`.
+//! From the examples directory run `cargo run --locked --features components --bin component-limits`.
 
 use convee::prelude::*;
 use convee::wasm::component::{

@@ -1,19 +1,21 @@
 # Learn Convee by running it
 
-The [SDK overview](../README.md) explains how Convee fits together. Here you can follow a value through a call, see what changes when a plugin runs, and decide where to handle a failure. Each of the 40 programs has its own inputs, assertions and expected terminal output.
+The [SDK overview](../README.md) explains how Convee fits together. Here you can follow a value through a call, see what changes when a plugin runs, and decide where to handle a failure. Each of the 40 programs has its own inputs, assertions and expected output.
 
 [First three programs](#your-first-three-programs) · [Learning paths](#choose-a-learning-path) · [All 40 examples](#find-a-lesson) · [TypeScript comparison](#coming-from-typescript) · [Troubleshooting](#if-a-command-fails)
 
 ## Your first three programs
 
-Use Rust 1.88 or newer. Start at the repository root and run `cd examples` once. The [examples workspace](Cargo.toml) uses the local SDK. Cargo downloads dependencies on the first build. The programs need no service credentials.
+Use Rust 1.88 or newer. Start at the repository root and run `cd examples` once. The [examples workspace](Cargo.toml) uses the local SDK. The programs need no service credentials.
+
+On the first run, Cargo shows progress as it downloads and compiles dependencies. Look for the `Running` line. The output shown in each lesson starts just below it.
 
 ### 1. Call an ordinary function as a step
 
 Open [first-step.rs](steps/first-step.rs). A duplex printer fits two pages on each sheet. Given seven pages, how many sheets does it need?
 
 ```sh
-cargo run --locked --quiet --bin first-step
+cargo run --locked --bin first-step
 ```
 
 ```text
@@ -29,7 +31,7 @@ The arithmetic lives in `sheets`. The line `let duplex = step(sheets).named("dup
 In [one-plugin.rs](plugins/one-plugin.rs), both printers receive `" Ada "`. Only the kiosk should remove the extra spaces.
 
 ```sh
-cargo run --locked --quiet --bin one-plugin
+cargo run --locked --bin one-plugin
 ```
 
 ```text
@@ -45,7 +47,7 @@ The kiosk derives a definition with `badge.with_plugin(clean)`. The input hook t
 Open [named-child.rs](pipelines/named-child.rs). The pipeline cleans a line, counts words and formats a receipt. Predict which hook can change the count and which can only change the receipt.
 
 ```sh
-cargo run --locked --quiet --bin named-child
+cargo run --locked --bin named-child
 ```
 
 ```text
@@ -92,7 +94,7 @@ Start with the decision you need to make. Each lesson links to the source file a
 Start with [a pipeline that awaits one lookup](asynchronous/README.md#mixed-pipeline). Then run [four lookups through two slots](concurrent/README.md#bounded-lookups). The second lookup releases the first, but join still returns results in request order. Compare [strict and collected results](concurrent/README.md#settled-results) before running the [inventory import](composition/README.md#import-review).
 
 ```sh
-cargo run --locked --quiet --features async --bin import-review
+cargo run --locked --features async --bin import-review
 ```
 
 ```text
@@ -116,7 +118,7 @@ Compare the counters in [a persistent worker](workers/README.md#persistent-owner
 For a complete application, trace [the processing line](composition/README.md#processing-line) with Rust 1.95 or newer.
 
 ```sh
-cargo run --locked --quiet --features threads,components --bin processing-line
+cargo run --locked --features threads,components --bin processing-line
 ```
 
 ```text
@@ -138,10 +140,10 @@ Choose a topic for the full walkthrough. Expand a topic below to copy a command 
 
 | Goal | Source | Command from `examples/` |
 | --- | --- | --- |
-| [Wrap an existing function](steps/README.md#first-step) | [first-step.rs](steps/first-step.rs) | `cargo run --locked --quiet --bin first-step` |
-| [Check a tuple and handle a domain error](steps/README.md#typed-input) | [typed-input.rs](steps/typed-input.rs) | `cargo run --locked --quiet --bin typed-input` |
-| [Validate, edit and borrow a document](steps/README.md#borrow-edit) | [borrow-edit.rs](steps/borrow-edit.rs) | `cargo run --locked --quiet --bin borrow-edit` |
-| [Implement a process definition](steps/README.md#custom-process) | [custom-process.rs](steps/custom-process.rs) | `cargo run --locked --quiet --bin custom-process` |
+| [Wrap an existing function](steps/README.md#first-step) | [first-step.rs](steps/first-step.rs) | `cargo run --locked --bin first-step` |
+| [Check a tuple and handle a domain error](steps/README.md#typed-input) | [typed-input.rs](steps/typed-input.rs) | `cargo run --locked --bin typed-input` |
+| [Validate, edit and borrow a document](steps/README.md#borrow-edit) | [borrow-edit.rs](steps/borrow-edit.rs) | `cargo run --locked --bin borrow-edit` |
+| [Implement a process definition](steps/README.md#custom-process) | [custom-process.rs](steps/custom-process.rs) | `cargo run --locked --bin custom-process` |
 
 </details>
 
@@ -152,9 +154,9 @@ Choose a topic for the full walkthrough. Expand a topic below to copy a command 
 
 | Goal | Source | Command from `examples/` |
 | --- | --- | --- |
-| [Attach a one-off input policy](plugins/README.md#one-plugin) | [one-plugin.rs](plugins/one-plugin.rs) | `cargo run --locked --quiet --bin one-plugin` |
-| [Follow the four hook phases](plugins/README.md#hook-order) | [hook-order.rs](plugins/hook-order.rs) | `cargo run --locked --quiet --bin hook-order` |
-| [Compose reusable plugin types](plugins/README.md#configured-plugin) | [configured-plugin.rs](plugins/configured-plugin.rs) | `cargo run --locked --quiet --bin configured-plugin` |
+| [Attach a one-off input policy](plugins/README.md#one-plugin) | [one-plugin.rs](plugins/one-plugin.rs) | `cargo run --locked --bin one-plugin` |
+| [Follow the four hook phases](plugins/README.md#hook-order) | [hook-order.rs](plugins/hook-order.rs) | `cargo run --locked --bin hook-order` |
+| [Compose reusable plugin types](plugins/README.md#configured-plugin) | [configured-plugin.rs](plugins/configured-plugin.rs) | `cargo run --locked --bin configured-plugin` |
 
 </details>
 
@@ -165,9 +167,9 @@ Choose a topic for the full walkthrough. Expand a topic below to copy a command 
 
 | Goal | Source | Command from `examples/` |
 | --- | --- | --- |
-| [Build a pipeline from closures](pipelines/README.md#compose) | [compose.rs](pipelines/compose.rs) | `cargo run --locked --quiet --bin compose` |
-| [Customize one child of a named pipeline](pipelines/README.md#named-child) | [named-child.rs](pipelines/named-child.rs) | `cargo run --locked --quiet --bin named-child` |
-| [Edit one use of a repeated step](pipelines/README.md#selected-occurrence) | [selected-occurrence.rs](pipelines/selected-occurrence.rs) | `cargo run --locked --quiet --bin selected-occurrence` |
+| [Build a pipeline from closures](pipelines/README.md#compose) | [compose.rs](pipelines/compose.rs) | `cargo run --locked --bin compose` |
+| [Customize one child of a named pipeline](pipelines/README.md#named-child) | [named-child.rs](pipelines/named-child.rs) | `cargo run --locked --bin named-child` |
+| [Edit one use of a repeated step](pipelines/README.md#selected-occurrence) | [selected-occurrence.rs](pipelines/selected-occurrence.rs) | `cargo run --locked --bin selected-occurrence` |
 
 </details>
 
@@ -178,9 +180,9 @@ Choose a topic for the full walkthrough. Expand a topic below to copy a command 
 
 | Goal | Source | Command from `examples/` |
 | --- | --- | --- |
-| [Tell input rejection from a body failure](errors/README.md#typed-recovery) | [typed-recovery.rs](errors/typed-recovery.rs) | `cargo run --locked --quiet --bin typed-recovery` |
-| [Preserve a primary failure and a cleanup failure](errors/README.md#cleanup-trace) | [cleanup-trace.rs](errors/cleanup-trace.rs) | `cargo run --locked --quiet --bin cleanup-trace` |
-| [Identify an error and serialize a report](errors/README.md#catalog-report) | [catalog-report.rs](errors/catalog-report.rs) | `cargo run --locked --quiet --features reports --bin catalog-report` |
+| [Tell input rejection from a body failure](errors/README.md#typed-recovery) | [typed-recovery.rs](errors/typed-recovery.rs) | `cargo run --locked --bin typed-recovery` |
+| [Preserve a primary failure and a cleanup failure](errors/README.md#cleanup-trace) | [cleanup-trace.rs](errors/cleanup-trace.rs) | `cargo run --locked --bin cleanup-trace` |
+| [Identify an error and serialize a report](errors/README.md#catalog-report) | [catalog-report.rs](errors/catalog-report.rs) | `cargo run --locked --features reports --bin catalog-report` |
 
 </details>
 
@@ -191,10 +193,10 @@ Choose a topic for the full walkthrough. Expand a topic below to copy a command 
 
 | Goal | Source | Command from `examples/` |
 | --- | --- | --- |
-| [Supply a capability through a trait](context/README.md#capability) | [capability.rs](context/capability.rs) | `cargo run --locked --quiet --bin capability` |
-| [Choose what to remember](context/README.md#capture-history) | [capture-history.rs](context/capture-history.rs) | `cargo run --locked --quiet --bin capture-history` |
-| [Separate invocation data from plugin state](context/README.md#scoped-state) | [scoped-state.rs](context/scoped-state.rs) | `cargo run --locked --quiet --bin scoped-state` |
-| [Retain a version without copying it twice](context/README.md#shared-snapshot) | [shared-snapshot.rs](context/shared-snapshot.rs) | `cargo run --locked --quiet --bin shared-snapshot` |
+| [Supply a capability through a trait](context/README.md#capability) | [capability.rs](context/capability.rs) | `cargo run --locked --bin capability` |
+| [Choose what to remember](context/README.md#capture-history) | [capture-history.rs](context/capture-history.rs) | `cargo run --locked --bin capture-history` |
+| [Separate invocation data from plugin state](context/README.md#scoped-state) | [scoped-state.rs](context/scoped-state.rs) | `cargo run --locked --bin scoped-state` |
+| [Retain a version without copying it twice](context/README.md#shared-snapshot) | [shared-snapshot.rs](context/shared-snapshot.rs) | `cargo run --locked --bin shared-snapshot` |
 
 </details>
 
@@ -205,11 +207,11 @@ Choose a topic for the full walkthrough. Expand a topic below to copy a command 
 
 | Goal | Source | Command from `examples/` |
 | --- | --- | --- |
-| [Add an async step to a synchronous pipeline](asynchronous/README.md#mixed-pipeline) | [mixed-pipeline.rs](asynchronous/mixed-pipeline.rs) | `cargo run --locked --quiet --features async --bin mixed-pipeline` |
-| [Recover asynchronously with context](asynchronous/README.md#async-policy) | [async-policy.rs](asynchronous/async-policy.rs) | `cargo run --locked --quiet --features async --bin async-policy` |
-| [Cancel work and wait for cleanup](asynchronous/README.md#cancel-and-drain) | [cancel-and-drain.rs](asynchronous/cancel-and-drain.rs) | `cargo run --locked --quiet --features async --bin cancel-and-drain` |
-| [Choose a runtime explicitly](asynchronous/README.md#smol-adapter) | [smol-adapter.rs](asynchronous/smol-adapter.rs) | `cargo run --locked --quiet --features alternate --bin smol-adapter` |
-| [Instrument a runtime adapter](asynchronous/README.md#custom-runtime) | [custom-runtime.rs](asynchronous/custom-runtime.rs) | `cargo run --locked --quiet --features async --bin custom-runtime` |
+| [Add an async step to a synchronous pipeline](asynchronous/README.md#mixed-pipeline) | [mixed-pipeline.rs](asynchronous/mixed-pipeline.rs) | `cargo run --locked --features async --bin mixed-pipeline` |
+| [Recover asynchronously with context](asynchronous/README.md#async-policy) | [async-policy.rs](asynchronous/async-policy.rs) | `cargo run --locked --features async --bin async-policy` |
+| [Cancel work and wait for cleanup](asynchronous/README.md#cancel-and-drain) | [cancel-and-drain.rs](asynchronous/cancel-and-drain.rs) | `cargo run --locked --features async --bin cancel-and-drain` |
+| [Choose a runtime explicitly](asynchronous/README.md#smol-adapter) | [smol-adapter.rs](asynchronous/smol-adapter.rs) | `cargo run --locked --features alternate --bin smol-adapter` |
+| [Instrument a runtime adapter](asynchronous/README.md#custom-runtime) | [custom-runtime.rs](asynchronous/custom-runtime.rs) | `cargo run --locked --features async --bin custom-runtime` |
 
 </details>
 
@@ -220,12 +222,12 @@ Choose a topic for the full walkthrough. Expand a topic below to copy a command 
 
 | Goal | Source | Command from `examples/` |
 | --- | --- | --- |
-| [Overlap I/O and preserve request order](concurrent/README.md#bounded-lookups) | [bounded-lookups.rs](concurrent/bounded-lookups.rs) | `cargo run --locked --quiet --features async --bin bounded-lookups` |
-| [Choose whether a join sees failures](concurrent/README.md#settled-results) | [settled-results.rs](concurrent/settled-results.rs) | `cargo run --locked --quiet --features async --bin settled-results` |
-| [Share an admission limit between requests](concurrent/README.md#shared-budget) | [shared-budget.rs](concurrent/shared-budget.rs) | `cargo run --locked --quiet --features async --bin shared-budget` |
-| [Split one document into differently typed jobs](concurrent/README.md#shared-document) | [shared-document.rs](concurrent/shared-document.rs) | `cargo run --locked --quiet --features async --bin shared-document` |
-| [Drain a cancelled batch after its deadline](concurrent/README.md#batch-deadline) | [batch-deadline.rs](concurrent/batch-deadline.rs) | `cargo run --locked --quiet --features async --bin batch-deadline` |
-| [Suspend while planning and reducing a batch](concurrent/README.md#async-split-join) | [async-split-join.rs](concurrent/async-split-join.rs) | `cargo run --locked --quiet --features async --bin async-split-join` |
+| [Overlap I/O and preserve request order](concurrent/README.md#bounded-lookups) | [bounded-lookups.rs](concurrent/bounded-lookups.rs) | `cargo run --locked --features async --bin bounded-lookups` |
+| [Choose whether a join sees failures](concurrent/README.md#settled-results) | [settled-results.rs](concurrent/settled-results.rs) | `cargo run --locked --features async --bin settled-results` |
+| [Share an admission limit between requests](concurrent/README.md#shared-budget) | [shared-budget.rs](concurrent/shared-budget.rs) | `cargo run --locked --features async --bin shared-budget` |
+| [Split one document into differently typed jobs](concurrent/README.md#shared-document) | [shared-document.rs](concurrent/shared-document.rs) | `cargo run --locked --features async --bin shared-document` |
+| [Drain a cancelled batch after its deadline](concurrent/README.md#batch-deadline) | [batch-deadline.rs](concurrent/batch-deadline.rs) | `cargo run --locked --features async --bin batch-deadline` |
+| [Suspend while planning and reducing a batch](concurrent/README.md#async-split-join) | [async-split-join.rs](concurrent/async-split-join.rs) | `cargo run --locked --features async --bin async-split-join` |
 
 </details>
 
@@ -236,10 +238,10 @@ Choose a topic for the full walkthrough. Expand a topic below to copy a command 
 
 | Goal | Source | Command from `examples/` |
 | --- | --- | --- |
-| [Assign different capacities to independent workers](workers/README.md#independent-groups) | [independent-groups.rs](workers/independent-groups.rs) | `cargo run --locked --quiet --features threads --bin independent-groups` |
-| [Place plugins on the caller or the worker](workers/README.md#plugin-scopes) | [plugin-scopes.rs](workers/plugin-scopes.rs) | `cargo run --locked --quiet --features threads --bin plugin-scopes` |
-| [Reuse a worker and reopen it deliberately](workers/README.md#persistent-owner) | [persistent-owner.rs](workers/persistent-owner.rs) | `cargo run --locked --quiet --features threads --bin persistent-owner` |
-| [Send per-job context and collect failures](workers/README.md#worker-context) | [worker-context.rs](workers/worker-context.rs) | `cargo run --locked --quiet --features threads --bin worker-context` |
+| [Assign different capacities to independent workers](workers/README.md#independent-groups) | [independent-groups.rs](workers/independent-groups.rs) | `cargo run --locked --features threads --bin independent-groups` |
+| [Place plugins on the caller or the worker](workers/README.md#plugin-scopes) | [plugin-scopes.rs](workers/plugin-scopes.rs) | `cargo run --locked --features threads --bin plugin-scopes` |
+| [Reuse a worker and reopen it deliberately](workers/README.md#persistent-owner) | [persistent-owner.rs](workers/persistent-owner.rs) | `cargo run --locked --features threads --bin persistent-owner` |
+| [Send per-job context and collect failures](workers/README.md#worker-context) | [worker-context.rs](workers/worker-context.rs) | `cargo run --locked --features threads --bin worker-context` |
 
 </details>
 
@@ -250,10 +252,10 @@ Choose a topic for the full walkthrough. Expand a topic below to copy a command 
 
 | Goal | Source | Command from `examples/` |
 | --- | --- | --- |
-| [Keep a hook between two guest functions](wasm/README.md#between-exports) | [between-exports.rs](wasm/between-exports.rs) | `cargo run --locked --quiet --features components --bin between-exports` |
-| [Distinguish compiled code from guest memory](wasm/README.md#instance-lifetime) | [instance-lifetime.rs](wasm/instance-lifetime.rs) | `cargo run --locked --quiet --features components --bin instance-lifetime` |
-| [Reject oversized input and bound guest execution](wasm/README.md#component-limits) | [component-limits.rs](wasm/component-limits.rs) | `cargo run --locked --quiet --features components --bin component-limits` |
-| [Implement engine-neutral bindings](wasm/README.md#binding-contract) | [binding-contract.rs](wasm/binding-contract.rs) | `cargo run --locked --quiet --features async,bindings --bin binding-contract` |
+| [Keep a hook between two guest functions](wasm/README.md#between-exports) | [between-exports.rs](wasm/between-exports.rs) | `cargo run --locked --features components --bin between-exports` |
+| [Distinguish compiled code from guest memory](wasm/README.md#instance-lifetime) | [instance-lifetime.rs](wasm/instance-lifetime.rs) | `cargo run --locked --features components --bin instance-lifetime` |
+| [Reject oversized input and bound guest execution](wasm/README.md#component-limits) | [component-limits.rs](wasm/component-limits.rs) | `cargo run --locked --features components --bin component-limits` |
+| [Implement engine-neutral bindings](wasm/README.md#binding-contract) | [binding-contract.rs](wasm/binding-contract.rs) | `cargo run --locked --features async,bindings --bin binding-contract` |
 
 </details>
 
@@ -264,10 +266,10 @@ Choose a topic for the full walkthrough. Expand a topic below to copy a command 
 
 | Goal | Source | Command from `examples/` |
 | --- | --- | --- |
-| [Build a partial import with an audit trail](composition/README.md#import-review) | [import-review.rs](composition/import-review.rs) | `cargo run --locked --quiet --features async --bin import-review` |
-| [Combine async lookups with CPU workers](composition/README.md#dispatch-report) | [dispatch-report.rs](composition/dispatch-report.rs) | `cargo run --locked --quiet --features threads --bin dispatch-report` |
-| [Run three execution models in one pipeline](composition/README.md#processing-line) | [processing-line.rs](composition/processing-line.rs) | `cargo run --locked --quiet --features threads,components --bin processing-line` |
-| [Retry only an explicitly transient failure](composition/README.md#bounded-retry) | [bounded-retry.rs](composition/bounded-retry.rs) | `cargo run --locked --quiet --features async --bin bounded-retry` |
+| [Build a partial import with an audit trail](composition/README.md#import-review) | [import-review.rs](composition/import-review.rs) | `cargo run --locked --features async --bin import-review` |
+| [Combine async lookups with CPU workers](composition/README.md#dispatch-report) | [dispatch-report.rs](composition/dispatch-report.rs) | `cargo run --locked --features threads --bin dispatch-report` |
+| [Run three execution models in one pipeline](composition/README.md#processing-line) | [processing-line.rs](composition/processing-line.rs) | `cargo run --locked --features threads,components --bin processing-line` |
+| [Retry only an explicitly transient failure](composition/README.md#bounded-retry) | [bounded-retry.rs](composition/bounded-retry.rs) | `cargo run --locked --features async --bin bounded-retry` |
 
 </details>
 
@@ -305,9 +307,9 @@ Once Cargo has cached the dependencies for a lesson, add `--offline` to run it w
 
 ## If a command fails
 
-- **Cargo cannot find the binary.** The lessons have their own workspace. From the repository root, run `cargo run --manifest-path examples/Cargo.toml --locked --quiet --bin first-step`. Inside `examples/`, omit the manifest path.
+- **Cargo cannot find the binary.** The lessons have their own workspace. From the repository root, run `cargo run --manifest-path examples/Cargo.toml --locked --bin first-step`. Inside `examples/`, omit the manifest path.
 - **Cargo says a feature is required.** Copy the full command from the [lesson index](#find-a-lesson), including `--features`. For instance, `import-review` needs `async`. To try the ordinary step constructor without attribute macros, use `cargo run --locked --no-default-features --bin first-step`.
-- **The first build seems slow.** Remove `--quiet` to see progress. Wasmtime compiles a larger dependency tree. Start with `first-step` or `mixed-pipeline` if you want to explore the API before building the component host.
+- **The first build seems slow.** Wasmtime has a large dependency tree. Start with `first-step` or `mixed-pipeline` to explore the API before building the component host. Cargo reuses compiled dependencies on later runs.
 - **An assertion fails after an experiment.** Compare the new result with the guide. Update the assertion only when you understand which hook, input or resource lifetime changed the result.
 
 ## Check every lesson

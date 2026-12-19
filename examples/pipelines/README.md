@@ -13,7 +13,7 @@ Run these commands from `examples/` with Rust 1.88 or later. Each program is ind
 Turn a line of inventory data into a label, then nest the same conversion in an export. Follow [`compose.rs`](compose.rs).
 
 ```sh
-cargo run --locked --quiet --bin compose
+cargo run --locked --bin compose
 ```
 
 1. Wrap parsing in `try_step` so every downstream child receives a number.
@@ -35,7 +35,7 @@ Expected output
 Add a channel-specific prefix before counting words, then decorate the completed receipt. Follow [`named-child.rs`](named-child.rs).
 
 ```sh
-cargo run --locked --quiet --bin named-child
+cargo run --locked --bin named-child
 ```
 
 1. The named declaration exposes a selector for each child. Call `.steps().clean()` on the derived pipeline.
@@ -57,7 +57,7 @@ Plain 2 words / news [3 words]
 Apply a correction after the second of three identical increments, then undo it. Follow [`selected-occurrence.rs`](selected-occurrence.rs).
 
 ```sh
-cargo run --locked --quiet --bin selected-occurrence
+cargo run --locked --bin selected-occurrence
 ```
 
 1. Repeated child names receive numbered selectors. The second occurrence is `advance_2()`.

@@ -8,7 +8,8 @@ import tarfile
 from tempfile import TemporaryDirectory
 import unittest
 
-from release import PAIR, ROOT, confirm, docs_ready, pending, previous, release
+from release import (PAIR, ROOT, RegistryState, confirm, docs_ready, merged_to_main, previous,
+                     publication_plan, release, version_increased)
 
 REV = "a" * 40
 OTHER = "b" * 40
@@ -37,33 +38,87 @@ def fixture(sha=REV, dirty=False, path="convee", yanked=False, checksum=None, ex
 
 
 class Release(unittest.TestCase):
-    def test_only_a_matching_requested_tag_at_the_current_tip_can_proceed(self):
-        valid = [VERSION, "refs/heads/main", "v" + VERSION, REV, REV, REV, None]
+    def test_first_workspace_on_main_is_a_release(self):
+        self.assertTrue(version_increased(VERSION, None))
+
+    def test_unchanged_version_skips_publication(self):
+        self.assertFalse(version_increased(VERSION, VERSION))
+
+    def test_version_increase_compares_numbers(self):
+        self.assertTrue(version_increased("1.10.0", "1.9.0"))
+
+    def test_version_decrease_blocks_publication(self):
+        with self.assertRaisesRegex(ValueError, "decreased"):
+            version_increased("1.0.0", "1.0.1")
+
+    def test_merge_must_introduce_this_commit_on_main(self):
+        base = {"ref": "main", "repo": {"full_name": "fazzatti/convee-rust"}}
+        pull = {"merged_at": "2026-12-19T10:00:00Z", "merge_commit_sha": REV, "base": base}
+        self.assertTrue(merged_to_main([pull], REV))
+        self.assertFalse(merged_to_main([pull], OTHER))
+        self.assertFalse(merged_to_main([dict(pull, merged_at=None)], REV))
+        self.assertFalse(merged_to_main([dict(pull, base=dict(base, ref="dev"))], REV))
+        fork = dict(base, repo={"full_name": "someone/convee-rust"})
+        self.assertFalse(merged_to_main([dict(pull, base=fork)], REV))
+
+    def test_direct_push_has_no_release_authorization(self):
+        self.assertFalse(merged_to_main([], REV))
+
+    def test_only_the_current_main_tip_without_an_existing_tag_can_proceed(self):
+        valid = [VERSION, "refs/heads/main", REV, REV, REV, None]
         confirm(*valid)
-        for index, fault in [(1, "refs/heads/dev"), (2, "v1.0.1"), (3, OTHER),
-                             (4, OTHER), (5, OTHER), (6, REV)]:
+        for index, fault in [(1, "refs/heads/dev"), (2, OTHER), (3, OTHER), (4, OTHER), (5, REV)]:
             with self.subTest(index=index):
                 invalid = valid.copy()
                 invalid[index] = fault
                 with self.assertRaises(ValueError):
                     confirm(*invalid)
 
-    def test_macros_first_and_resume_without_republishing(self):
-        for count in range(3):
-            with self.subTest(published=count):
-                plan = pending(VERSION, REV, lambda name, *_: name in PAIR[:count])
-                self.assertEqual(plan, list(PAIR[count:]))
+    def test_first_publication_uses_the_initial_token_for_both_crates(self):
+        missing, initial = publication_plan(VERSION, REV, lambda *_: RegistryState.NEW_CRATE)
+        self.assertEqual(missing, ["convee-macros", "convee"])
+        self.assertTrue(initial)
+
+    def test_first_publication_resumes_with_only_the_missing_sdk(self):
+        state = {"convee-macros": RegistryState.VERIFIED, "convee": RegistryState.NEW_CRATE}
+        missing, initial = publication_plan(VERSION, REV, lambda name, *_: state[name])
+        self.assertEqual(missing, ["convee"])
+        self.assertTrue(initial)
+
+    def test_updates_require_trusted_publishing(self):
+        missing, initial = publication_plan(VERSION, REV, lambda *_: RegistryState.NEW_VERSION)
+        self.assertEqual(missing, list(PAIR))
+        self.assertFalse(initial)
+
+    def test_partial_update_still_uses_trusted_publishing(self):
+        state = {"convee-macros": RegistryState.VERIFIED, "convee": RegistryState.NEW_VERSION}
+        missing, initial = publication_plan(VERSION, REV, lambda name, *_: state[name])
+        self.assertEqual(missing, ["convee"])
+        self.assertFalse(initial)
+
+    def test_already_verified_uploads_need_no_more_registry_writes(self):
+        missing, initial = publication_plan(VERSION, REV, lambda *_: RegistryState.VERIFIED)
+        self.assertEqual(missing, [])
+        self.assertFalse(initial)
+
+    def test_an_unrelated_macro_crate_blocks_initial_publication(self):
+        state = {"convee-macros": RegistryState.NEW_VERSION, "convee": RegistryState.NEW_CRATE}
+        with self.assertRaisesRegex(ValueError, "cannot be resumed"):
+            publication_plan(VERSION, REV, lambda name, *_: state[name])
+
+    def test_sdk_without_matching_macros_blocks_publication(self):
+        state = {"convee-macros": RegistryState.NEW_VERSION, "convee": RegistryState.VERIFIED}
         with self.assertRaisesRegex(ValueError, "without its required macros"):
-            pending(VERSION, REV, lambda name, *_: name == "convee")
+            publication_plan(VERSION, REV, lambda name, *_: state[name])
 
     @staticmethod
     def small_package(name):
         return {"README.md": ROOT / name / "README.md"}
 
     def test_previously_uploaded_packages_must_belong_to_this_release(self):
-        self.assertFalse(previous("convee", VERSION, REV, lambda *a, **k: None))
-        self.assertTrue(previous("convee", VERSION, REV, fixture(), self.small_package))
-        self.assertFalse(previous("convee", "2.0.0", REV, fixture()))
+        self.assertEqual(previous("convee", VERSION, REV, lambda *a, **k: None), RegistryState.NEW_CRATE)
+        self.assertEqual(previous("convee", VERSION, REV, fixture(), self.small_package), RegistryState.VERIFIED)
+        self.assertEqual(previous("convee", "2.0.0", REV, fixture()), RegistryState.NEW_VERSION)
         for opts in [dict(sha=OTHER), dict(dirty=True), dict(path="other"),
                      dict(yanked=True), dict(checksum="wrong")]:
             with self.subTest(opts=opts):
@@ -125,19 +180,38 @@ class Release(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "dependency"):
                 release(root)
 
-    def test_registry_and_tag_writes_require_the_manual_workflow(self):
+    def test_main_only_workflow_requires_quality_and_merge_review_before_writes(self):
         files = ROOT / ".github/workflows"
         workflow = (files / "release.yml").read_text()
-        events = workflow.split("on:\n", 1)[1].split("permissions:", 1)[0]
-        self.assertIn("  workflow_dispatch:", events)
-        for event in ["push:", "workflow_run:", "pull_request:", "schedule:"]:
-            self.assertNotIn(event, events)
+        events = workflow.split("on:\n", 1)[1].split("permissions:", 1)[0].strip()
+        self.assertEqual(events, "push:\n    branches: [main]")
+        self.assertIn("github.repository == 'fazzatti/convee-rust'", workflow)
         self.assertIn("github.ref == 'refs/heads/main'", workflow)
         self.assertIn("uses: ./.github/workflows/ci.yml", workflow)
-        for step in ("publish:\n    needs: quality", "verify:\n    needs: publish",
+        self.assertIn("BEFORE_SHA: ${{ github.event.before }}", workflow)
+        self.assertIn("verification/release.py review", workflow)
+        self.assertIn("if: needs.review.outputs.publish == 'true'", workflow)
+        self.assertNotIn("inputs.", workflow)
+        for step in ("review:\n    needs: quality", "publish:\n    needs: review",
+                     "verify:\n    needs: publish",
                      "announce:\n    needs: [publish, verify]"):
             self.assertIn(step, workflow)
-        ci = (files / "ci.yml").read_text()
+
+    def test_only_publish_can_use_the_release_environment_and_registry_credentials(self):
+        workflow = (ROOT / ".github/workflows/release.yml").read_text()
+        before, rest = workflow.split("\n  publish:\n")
+        publish, after = rest.split("\n  verify:\n")
+        self.assertIn("environment: release", publish)
+        self.assertIn("id-token: write", publish)
+        self.assertIn("steps.plan.outputs.initial == 'false'", publish)
+        self.assertIn("steps.plan.outputs.initial == 'true' && secrets.CARGO_REGISTRY_TOKEN", publish)
+        self.assertNotIn("CARGO_REGISTRY_TOKEN", before + after)
+        self.assertNotIn("contents: write", before + publish)
+
+    def test_regular_ci_has_no_registry_writes_or_duplicate_main_push(self):
+        ci = (ROOT / ".github/workflows/ci.yml").read_text()
+        self.assertIn("branches-ignore: [main]", ci)
+        self.assertIn("  workflow_call:", ci)
         self.assertNotIn("CARGO_REGISTRY_TOKEN", ci)
         self.assertNotIn("contents: write", ci)
         for command in ci.splitlines():

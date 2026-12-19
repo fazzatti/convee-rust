@@ -1,7 +1,7 @@
 //! Place plugins on the caller or the worker
 //!
 //! Follow a batch through a whole-batch hook, caller-side dispatch and worker-side transformation.
-//! From the examples directory run `cargo run --locked --quiet --features threads --bin plugin-scopes`.
+//! From the examples directory run `cargo run --locked --features threads --bin plugin-scopes`.
 
 use convee::prelude::*;
 use std::thread;

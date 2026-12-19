@@ -1,7 +1,7 @@
 //! Recover asynchronously with context
 //!
 //! Consult a fallback value only when a failed request is eligible for recovery.
-//! From the examples directory run `cargo run --locked --quiet --features async --bin async-policy`.
+//! From the examples directory run `cargo run --locked --features async --bin async-policy`.
 
 use convee::prelude::*;
 use std::sync::Arc;

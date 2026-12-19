@@ -1,7 +1,7 @@
 //! Send per-job context and collect failures
 //!
 //! Let the same worker apply different naming rules and report exactly which row failed.
-//! From the examples directory run `cargo run --locked --quiet --features threads --bin worker-context`.
+//! From the examples directory run `cargo run --locked --features threads --bin worker-context`.
 
 use convee::prelude::*;
 

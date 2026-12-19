@@ -1,7 +1,7 @@
 //! Split one document into differently typed jobs
 //!
 //! Borrow one document for both a heading and a reading-time estimate, then join a typed pair.
-//! From the examples directory run `cargo run --locked --quiet --features async --bin shared-document`.
+//! From the examples directory run `cargo run --locked --features async --bin shared-document`.
 
 use convee::prelude::*;
 

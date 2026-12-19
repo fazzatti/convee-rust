@@ -1,9 +1,10 @@
 """Check release identity, resume a partial upload safely and verify public docs.
 
-Network probes are read-only. Cargo and GitHub writes live only in the manual
+Network probes are read-only. Cargo and GitHub writes live only in the release
 workflow. This file never reads registry credentials.
 """
 import argparse
+from enum import Enum, auto
 import hashlib
 import io
 import json
@@ -87,29 +88,42 @@ def check_contents(content, name, version, sha, sources=crate_sources):
     check(seen == set(expected) | metadata, f"incomplete archive for {name}")
 
 
+class RegistryState(Enum):
+    NEW_CRATE = auto()
+    NEW_VERSION = auto()
+    VERIFIED = auto()
+
+
 def previous(name, version, sha, get=fetch, sources=crate_sources):
-    """An already indexed version is resumable only for this exact Git revision."""
+    """Treat a version as published only after verifying its exact source revision."""
     raw = get(f"https://index.crates.io/co/nv/{name}", missing=True)
     if raw is None:
-        return False
+        return RegistryState.NEW_CRATE
     entries = [json.loads(line) for line in raw.splitlines() if line.strip()]
     check(entries and all(row["name"] == name for row in entries), f"wrong index for {name}")
     matches = [row for row in entries if row["vers"] == version]
     if not matches:
-        return False
+        return RegistryState.NEW_VERSION
     row, = matches
     check(not row.get("yanked"), f"{name} {version} was yanked")
     filename = f"{name}-{version}"
     content = get(f"https://static.crates.io/crates/{name}/{filename}.crate")
     check(hashlib.sha256(content).hexdigest() == row["cksum"], f"{name} archive checksum differs")
     check_contents(content, name, version, sha, sources)
-    return True
+    return RegistryState.VERIFIED
 
 
-def pending(version, sha, lookup=previous):
-    done = [lookup(crate, version, sha) for crate in PAIR]
-    check(done != [False, True], "SDK indexed without its required macros, investigate before proceeding")
-    return [crate for crate, present in zip(PAIR, done, strict=True) if not present]
+def publication_plan(version, sha, lookup=previous):
+    macros, sdk = (lookup(crate, version, sha) for crate in PAIR)
+    if sdk == RegistryState.VERIFIED:
+        check(macros == RegistryState.VERIFIED, "SDK indexed without its required macros, investigate before proceeding")
+        return [], False
+    # A partial first upload can leave the matching macros indexed before the SDK.
+    # Never send the initial token to update an existing crate.
+    if macros == RegistryState.VERIFIED:
+        return ["convee"], sdk == RegistryState.NEW_CRATE
+    check(macros == sdk, "only one crate exists and the pair cannot be resumed")
+    return list(PAIR), sdk == RegistryState.NEW_CRATE
 
 
 def docs_ready(name, version, get=fetch):
@@ -145,16 +159,47 @@ def git(*args):
     return subprocess.check_output(["git", *args], cwd=ROOT, text=True).strip()
 
 
-def confirm(version, ref, confirmation, sha, head, remote, tag):
+def merged_to_main(pulls, sha):
+    return any(pr["merged_at"] and pr["merge_commit_sha"] == sha
+               and pr["base"]["ref"] == "main" and pr["base"]["repo"]["full_name"] == "fazzatti/convee-rust"
+               for pr in pulls)
+
+
+def version_increased(version, prior):
+    if prior is None:
+        return True
+    current = tuple(map(int, version.split(".")))
+    previous_version = tuple(map(int, prior.split(".")))
+    check(current >= previous_version, f"workspace version decreased from {prior} to {version}")
+    return current > previous_version
+
+
+def review_merge(version, sha, before):
+    check(re.fullmatch("[0-9a-f]{40}", before) and before != "0" * 40, "missing previous main commit")
+    prior = None
+    if git("ls-tree", "--name-only", before, "--", "Cargo.toml"):
+        prior = tomllib.loads(git("show", f"{before}:Cargo.toml"))["workspace"]["package"]["version"]
+    if not version_increased(version, prior):
+        print(f"Workspace version {version} is unchanged. Skipping publication.")
+        return False
+    pulls = json.loads(subprocess.check_output(
+        ["gh", "api", f"repos/fazzatti/convee-rust/commits/{sha}/pulls"], text=True,
+    ))
+    if not merged_to_main(pulls, sha):
+        print("No merged pull request for this main commit. Skipping publication.")
+        return False
+    return True
+
+
+def confirm(version, ref, sha, head, remote, tag):
     check(ref == "refs/heads/main", "use the main branch")
-    check(confirmation == "v" + version, "type the exact version tag to authorize publishing")
     check(re.fullmatch("[0-9a-f]{40}", sha) and sha == head == remote, "main moved, run again")
     check(not tag, f"tag v{version} already exists")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["check", "plan", "confirm", "docs"])
+    parser.add_argument("mode", choices=["check", "review", "plan", "confirm", "docs"])
     args = parser.parse_args()
     version, notes = release()
     if args.mode == "check":
@@ -164,19 +209,25 @@ def main():
         wait_for_docs(version)
         return
     sha = os.environ["GITHUB_SHA"]
+    if args.mode == "review" and not review_merge(version, sha, os.environ["BEFORE_SHA"]):
+        return
     refs = git("ls-remote", "--refs", "origin", "refs/heads/main", f"refs/tags/v{version}")
     data = {name: value for value, name in (line.split() for line in refs.splitlines())}
-    confirm(version, os.environ["GITHUB_REF"], os.environ["RELEASE_TAG"], sha,
+    confirm(version, os.environ["GITHUB_REF"], sha,
             git("rev-parse", "HEAD"), data.get("refs/heads/main"), data.get(f"refs/tags/v{version}"))
     check(not git("status", "--porcelain", "--untracked-files=normal"), "release requires clean sources")
-    if args.mode == "plan":
-        todo = pending(version, sha)
+    todo, initial = publication_plan(version, sha)
+    if args.mode == "review":
         with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+            print("publish=true", file=output)
+    elif args.mode == "plan":
+        with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+            print(f"initial={str(initial).lower()}", file=output)
             print(f"macros={str(PAIR[0] in todo).lower()}", file=output)
             print(f"sdk={str(PAIR[1] in todo).lower()}", file=output)
             print(f"tag=v{version}", file=output)
     else:
-        check(not pending(version, sha), "the exact package pair must be indexed before tagging")
+        check(not todo, "the exact package pair must be indexed before tagging")
         (Path(os.environ["RUNNER_TEMP"]) / "convee-notes.md").write_text(notes + "\n")
 
 

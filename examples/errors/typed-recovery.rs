@@ -1,7 +1,7 @@
 //! Tell input rejection from a body failure
 //!
 //! Map reservations to two typed errors, then recover only an eligible body failure.
-//! From the examples directory run `cargo run --locked --quiet --bin typed-recovery`.
+//! From the examples directory run `cargo run --locked --bin typed-recovery`.
 
 use convee::prelude::*;
 

@@ -13,7 +13,7 @@ Run these commands from `examples/` with Rust 1.88 or later. Each program is ind
 Reuse a badge printer and trim stray whitespace for just one caller. Follow [`one-plugin.rs`](one-plugin.rs).
 
 ```sh
-cargo run --locked --quiet --bin one-plugin
+cargo run --locked --bin one-plugin
 ```
 
 1. Keep the original definition alive and derive the configured one with `with_plugin`.
@@ -34,7 +34,7 @@ Kiosk [Ada] / original [ Ada ]
 Observe how two policies transform a value, recover a failure and run cleanup. Follow [`hook-order.rs`](hook-order.rs).
 
 ```sh
-cargo run --locked --quiet --bin hook-order
+cargo run --locked --bin hook-order
 ```
 
 1. The first policy trims before the second inspects the input. The body receives exactly what the inspector prints.
@@ -61,7 +61,7 @@ log cleanup
 Share a normalizer, then choose a different validation policy for each label printer. Follow [`configured-plugin.rs`](configured-plugin.rs).
 
 ```sh
-cargo run --locked --quiet --bin configured-plugin
+cargo run --locked --bin configured-plugin
 ```
 
 1. A free input hook changes the label. The two-method plugin reads its own configuration on input and output.

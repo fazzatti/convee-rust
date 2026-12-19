@@ -1,7 +1,7 @@
 //! Drain a cancelled batch after its deadline
 //!
 //! Give a job the batch signal so it can cooperate with a deadline and finish cleanup.
-//! From the examples directory run `cargo run --locked --quiet --features async --bin batch-deadline`.
+//! From the examples directory run `cargo run --locked --features async --bin batch-deadline`.
 
 use convee::prelude::*;
 use std::sync::Arc;

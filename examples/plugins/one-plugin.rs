@@ -1,7 +1,7 @@
 //! Attach a one-off input policy
 //!
 //! Reuse a badge printer and trim stray whitespace for just one caller.
-//! From the examples directory run `cargo run --locked --quiet --bin one-plugin`.
+//! From the examples directory run `cargo run --locked --bin one-plugin`.
 
 use convee::prelude::*;
 

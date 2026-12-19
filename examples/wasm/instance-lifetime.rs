@@ -1,7 +1,7 @@
 //! Distinguish compiled code from guest memory
 //!
 //! Compare fresh and persistent counters and observe the state after a trap and a close.
-//! From the examples directory run `cargo run --locked --quiet --features components --bin instance-lifetime`.
+//! From the examples directory run `cargo run --locked --features components --bin instance-lifetime`.
 
 use convee::{prelude::*, wasm::component::Component};
 

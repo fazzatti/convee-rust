@@ -1,7 +1,7 @@
 //! Retain a version without copying it twice
 //!
 //! Use a shared result when the application and its audit context both need the edited document.
-//! From the examples directory run `cargo run --locked --quiet --bin shared-snapshot`.
+//! From the examples directory run `cargo run --locked --bin shared-snapshot`.
 
 use convee::prelude::*;
 use std::sync::Arc;

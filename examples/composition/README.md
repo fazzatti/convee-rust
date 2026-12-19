@@ -13,7 +13,7 @@ Run these commands from `examples/` with Rust 1.95 or later for component exampl
 Turn raw inventory rows into a typed report using validation, per-row recovery rules and a final summary. Follow [`import-review.rs`](import-review.rs).
 
 ```sh
-cargo run --locked --quiet --features async --bin import-review
+cargo run --locked --features async --bin import-review
 ```
 
 1. A reusable parse step receives a trimming policy. Split keeps all four positions, even the two invalid ones.
@@ -35,7 +35,7 @@ Receipt / 18 units. Repair lines [2, 3].
 Resolve document IDs in order, then distribute their text to two kinds of worker and render one report. Follow [`dispatch-report.rs`](dispatch-report.rs).
 
 ```sh
-cargo run --locked --quiet --features threads --bin dispatch-report
+cargo run --locked --features threads --bin dispatch-report
 ```
 
 1. Start with two asynchronous lookups. The deliberately missing ID in the first run stops the chain before worker startup.
@@ -57,7 +57,7 @@ Ash=2, Oak=3
 Gather measurements concurrently, reuse a native worker and call an isolated component before applying a final policy. Follow [`processing-line.rs`](processing-line.rs).
 
 ```sh
-cargo run --locked --quiet --features threads,components --bin processing-line
+cargo run --locked --features threads,components --bin processing-line
 ```
 
 1. The gather step adds two readings. The persistent worker removes one unit, then a fresh [guest](../wasm/counters.wat) doubles the value.
@@ -79,7 +79,7 @@ First 12. Second capped at 20. Guest returned 28.
 Keep a typed retry policy outside a single read attempt and stop immediately on permanent rejection. Follow [`bounded-retry.rs`](bounded-retry.rs).
 
 ```sh
-cargo run --locked --quiet --features async --bin bounded-retry
+cargo run --locked --features async --bin bounded-retry
 ```
 
 1. The application decides which domain error permits another read. The fixture records how many attempts actually ran.

@@ -13,7 +13,7 @@ Run these commands from `examples/` with Rust 1.88 or later. Each program is ind
 Distribute three tile counts and three names across worker groups and rebuild the input rows. Follow [`independent-groups.rs`](independent-groups.rs).
 
 ```sh
-cargo run --locked --quiet --features threads --bin independent-groups
+cargo run --locked --features threads --bin independent-groups
 ```
 
 1. There are six jobs and three available slots. Counting and labeling have separate budgets. A slot can pick up its next job as soon as it becomes free.
@@ -37,7 +37,7 @@ ELM / 1
 Follow a batch through a whole-batch hook, caller-side dispatch and worker-side transformation. Follow [`plugin-scopes.rs`](plugin-scopes.rs).
 
 ```sh
-cargo run --locked --quiet --features threads --bin plugin-scopes
+cargo run --locked --features threads --bin plugin-scopes
 ```
 
 1. The inner plugin adds one before doubling on a dedicated worker thread.
@@ -59,7 +59,7 @@ Worker replies 4 and 6. Dispatch adds 20. Batch result 90.
 Keep worker-local state across calls, release idle resources and permanently dispose of the owner. Follow [`persistent-owner.rs`](persistent-owner.rs).
 
 ```sh
-cargo run --locked --quiet --features threads --bin persistent-owner
+cargo run --locked --features threads --bin persistent-owner
 ```
 
 1. A single worker owns the counter. Its state is specific to one thread in one generation.
@@ -81,7 +81,7 @@ Warm calls 1, 2. After close 1. Disposed permanently.
 Let the same worker apply different naming rules and report exactly which row failed. Follow [`worker-context.rs`](worker-context.rs).
 
 ```sh
-cargo run --locked --quiet --features threads --bin worker-context
+cargo run --locked --features threads --bin worker-context
 ```
 
 1. The step reads a `String` from its context. Seed each job separately during split.

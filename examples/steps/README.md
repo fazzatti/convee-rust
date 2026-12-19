@@ -13,7 +13,7 @@ Run these commands from `examples/` with Rust 1.88 or later. Each program is ind
 Convert a page count to sheets while keeping the function usable on its own. Follow [`first-step.rs`](first-step.rs).
 
 ```sh
-cargo run --locked --quiet --bin first-step
+cargo run --locked --bin first-step
 ```
 
 1. Start with a pure Rust function so the arithmetic stays independent of the framework.
@@ -34,7 +34,7 @@ Expected output
 One typed input can carry several arguments, including values that make the operation fail. Follow [`typed-input.rs`](typed-input.rs).
 
 ```sh
-cargo run --locked --quiet --bin typed-input
+cargo run --locked --bin typed-input
 ```
 
 1. The attribute generates a callable step. Supply both dimensions in a tuple.
@@ -55,7 +55,7 @@ Expected output
 Keep a single owned String across three steps without making callers work with references. Follow [`borrow-edit.rs`](borrow-edit.rs).
 
 ```sh
-cargo run --locked --quiet --bin borrow-edit
+cargo run --locked --bin borrow-edit
 ```
 
 1. Read `nonempty` first. A successful validator passes its input to the next step through `#[step(pass)]`.
@@ -77,7 +77,7 @@ Rush accepted = true. Blank label rejected.
 Give an application type a stable identity and a fresh, ready-to-run plan for every invocation. Follow [`custom-process.rs`](custom-process.rs).
 
 ```sh
-cargo run --locked --quiet --bin custom-process
+cargo run --locked --bin custom-process
 ```
 
 1. Implement `Unit` to describe the public signature and `Process` to prepare a plan for this invocation.

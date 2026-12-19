@@ -13,7 +13,7 @@ Run these commands from `examples/` with Rust 1.88 or later. Each program is ind
 Run the same postage rule against two different application states. Follow [`capability.rs`](capability.rs).
 
 ```sh
-cargo run --locked --quiet --bin capability
+cargo run --locked --bin capability
 ```
 
 1. Read the trait before the implementations. It specifies the one service the step needs.
@@ -35,7 +35,7 @@ Three items cost 45 to ship and 0 to collect.
 Inspect a child step after its pipeline finishes and compare a fork with history disabled. Follow [`capture-history.rs`](capture-history.rs).
 
 ```sh
-cargo run --locked --quiet --bin capture-history
+cargo run --locked --bin capture-history
 ```
 
 1. Retain a handle to the count definition. A typed lookup returns its intermediate value even after the pipeline returns a string.
@@ -56,7 +56,7 @@ Recorded 3 tokens. Private call returned 2 tokens with no retained count.
 Keep a value across two hooks and deliberately retain only its length after cleanup. Follow [`scoped-state.rs`](scoped-state.rs).
 
 ```sh
-cargo run --locked --quiet --bin scoped-state
+cargo run --locked --bin scoped-state
 ```
 
 1. The input hook saves the raw length in the invocation store. The finalizer removes it and updates a named plugin store.
@@ -77,7 +77,7 @@ Original byte counts 7 then 3. History disabled.
 Use a shared result when the application and its audit context both need the edited document. Follow [`shared-snapshot.rs`](shared-snapshot.rs).
 
 ```sh
-cargo run --locked --quiet --bin shared-snapshot
+cargo run --locked --bin shared-snapshot
 ```
 
 1. Keep a handle to the original. The mutable step detaches to protect it.

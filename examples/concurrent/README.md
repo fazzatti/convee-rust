@@ -13,7 +13,7 @@ Run these commands from `examples/` with Rust 1.88 or later. Each program is ind
 Run four lookups through two slots and prove that join receives request order even when the second finishes first. Follow [`bounded-lookups.rs`](bounded-lookups.rs).
 
 ```sh
-cargo run --locked --quiet --features async --bin bounded-lookups
+cargo run --locked --features async --bin bounded-lookups
 ```
 
 1. The first request needs a signal from the second. A stored notification makes the demonstration independent of timing.
@@ -35,7 +35,7 @@ record-1 / record-2 / record-4 / record-3
 Compare an all-success import with a partial import using the same parser. Follow [`settled-results.rs`](settled-results.rs).
 
 ```sh
-cargo run --locked --quiet --features async --bin settled-results
+cargo run --locked --features async --bin settled-results
 ```
 
 1. Inspect both error paths on the strict batch. They point to the original zero-based row positions.
@@ -57,7 +57,7 @@ Strict rejected 2 rows. Partial sum 12. Repair [1, 3].
 Keep a slot occupied through asynchronous cleanup, reject an overlapping batch and retry after release. Follow [`shared-budget.rs`](shared-budget.rs).
 
 ```sh
-cargo run --locked --quiet --features async --bin shared-budget
+cargo run --locked --features async --bin shared-budget
 ```
 
 1. The first job pauses in its finalizer. A notification tells the caller the slot is still occupied.
@@ -79,7 +79,7 @@ Busy during cleanup. Retry admitted after release.
 Borrow one document for both a heading and a reading-time estimate, then join a typed pair. Follow [`shared-document.rs`](shared-document.rs).
 
 ```sh
-cargo run --locked --quiet --features async --bin shared-document
+cargo run --locked --features async --bin shared-document
 ```
 
 1. A reader can borrow the text even though the outer caller owns a `String`. The returned heading owns only the first line.
@@ -101,7 +101,7 @@ Field notes / 2 min
 Give a job the batch signal so it can cooperate with a deadline and finish cleanup. Follow [`batch-deadline.rs`](batch-deadline.rs).
 
 ```sh
-cargo run --locked --quiet --features async --bin batch-deadline
+cargo run --locked --features async --bin batch-deadline
 ```
 
 1. The split handle provides the invocation’s cancellation signal. The waiting job resolves as soon as that signal fires.
@@ -123,7 +123,7 @@ CNC_TIMEOUT after cooperative cancellation and cleanup.
 Validate an incoming manifest before dispatch and complete aggregation in a fallible async join. Follow [`async-split-join.rs`](async-split-join.rs).
 
 ```sh
-cargo run --locked --quiet --features async --bin async-split-join
+cargo run --locked --features async --bin async-split-join
 ```
 
 1. Await a simulated input lookup. Reject the empty manifest inside split before constructing any descriptors.

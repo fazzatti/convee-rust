@@ -13,7 +13,7 @@ Run these commands from `examples/` with Rust 1.88 or later. Each program is ind
 Fetch local fixture data between two synchronous transformations and await the composed call once. Follow [`mixed-pipeline.rs`](mixed-pipeline.rs).
 
 ```sh
-cargo run --locked --quiet --features async --bin mixed-pipeline
+cargo run --locked --features async --bin mixed-pipeline
 ```
 
 1. Read the three functions in order. The lookup deliberately suspends and uses a local fixture.
@@ -34,7 +34,7 @@ Fern has 12 in stock. Pine is unknown.
 Consult a fallback value only when a failed request is eligible for recovery. Follow [`async-policy.rs`](async-policy.rs).
 
 ```sh
-cargo run --locked --quiet --features async --bin async-policy
+cargo run --locked --features async --bin async-policy
 ```
 
 1. Use `as_async()` before attaching a suspending hook. It keeps the actual source synchronous.
@@ -56,7 +56,7 @@ cache/map recovered. Request 8 propagated its original error.
 Signal a child invocation, await its finalizer and keep its parent context usable. Follow [`cancel-and-drain.rs`](cancel-and-drain.rs).
 
 ```sh
-cargo run --locked --quiet --features async --bin cancel-and-drain
+cargo run --locked --features async --bin cancel-and-drain
 ```
 
 1. The body explicitly observes cancellation. An arbitrary blocking operation can delay shutdown.
@@ -78,7 +78,7 @@ Child stopped. Lease released. Parent still active.
 Run a supervised batch with the Smol adapter while the caller uses a small local executor. Follow [`smol-adapter.rs`](smol-adapter.rs).
 
 ```sh
-cargo run --locked --quiet --features alternate --bin smol-adapter
+cargo run --locked --features alternate --bin smol-adapter
 ```
 
 1. The task body does not depend on an executor. The caller polls its result using `block_on`.
@@ -99,7 +99,7 @@ Metres in request order = [3000, 1000, 4000]
 Observe supervised work without coupling a reusable application step to a particular executor. Follow [`custom-runtime.rs`](custom-runtime.rs).
 
 ```sh
-cargo run --locked --quiet --features async --bin custom-runtime
+cargo run --locked --features async --bin custom-runtime
 ```
 
 1. A small adapter delegates spawning and timers to Tokio. The counter records successful submissions.

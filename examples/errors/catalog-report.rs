@@ -1,7 +1,7 @@
 //! Identify an error and serialize a report
 //!
 //! Match a known failure by catalog identity and log a small, explicit summary.
-//! From the examples directory run `cargo run --locked --quiet --features reports --bin catalog-report`.
+//! From the examples directory run `cargo run --locked --features reports --bin catalog-report`.
 
 use convee::error::{ErrorCatalog, ErrorKind};
 use convee::prelude::*;

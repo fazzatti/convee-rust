@@ -1,7 +1,7 @@
 //! Choose a runtime explicitly
 //!
 //! Run a supervised batch with the Smol adapter while the caller uses a small local executor.
-//! From the examples directory run `cargo run --locked --quiet --features alternate --bin smol-adapter`.
+//! From the examples directory run `cargo run --locked --features alternate --bin smol-adapter`.
 
 use convee::prelude::*;
 use convee::runtime::Smol;

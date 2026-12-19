@@ -1,7 +1,7 @@
 //! Choose what to remember
 //!
 //! Inspect a child step after its pipeline finishes and compare a fork with history disabled.
-//! From the examples directory run `cargo run --locked --quiet --bin capture-history`.
+//! From the examples directory run `cargo run --locked --bin capture-history`.
 
 use convee::prelude::*;
 

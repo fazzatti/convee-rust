@@ -1,7 +1,7 @@
 //! Preserve a primary failure and a cleanup failure
 //!
 //! Inspect a write error and the separate release diagnostic after a transaction fails.
-//! From the examples directory run `cargo run --locked --quiet --bin cleanup-trace`.
+//! From the examples directory run `cargo run --locked --bin cleanup-trace`.
 
 use convee::prelude::*;
 

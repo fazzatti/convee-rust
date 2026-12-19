@@ -1,7 +1,7 @@
 //! Customize one child of a named pipeline
 //!
 //! Add a channel-specific prefix before counting words, then decorate the completed receipt.
-//! From the examples directory run `cargo run --locked --quiet --bin named-child`.
+//! From the examples directory run `cargo run --locked --bin named-child`.
 
 use convee::prelude::*;
 

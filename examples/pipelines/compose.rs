@@ -1,7 +1,7 @@
 //! Build a pipeline from closures
 //!
 //! Turn a line of inventory data into a label, then nest the same conversion in an export.
-//! From the examples directory run `cargo run --locked --quiet --bin compose`.
+//! From the examples directory run `cargo run --locked --bin compose`.
 
 use convee::prelude::*;
 

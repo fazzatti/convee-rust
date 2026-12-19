@@ -1,7 +1,7 @@
 //! Keep a hook between two guest functions
 //!
 //! Prepare a component once and bind its arithmetic exports to two independent steps.
-//! From the examples directory run `cargo run --locked --quiet --features components --bin between-exports`.
+//! From the examples directory run `cargo run --locked --features components --bin between-exports`.
 
 use convee::{prelude::*, wasm::component::Component};
 

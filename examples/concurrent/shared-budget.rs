@@ -1,7 +1,7 @@
 //! Share an admission limit between requests
 //!
 //! Keep a slot occupied through asynchronous cleanup, reject an overlapping batch and retry after release.
-//! From the examples directory run `cargo run --locked --quiet --features async --bin shared-budget`.
+//! From the examples directory run `cargo run --locked --features async --bin shared-budget`.
 
 use convee::prelude::*;
 use std::sync::Arc;

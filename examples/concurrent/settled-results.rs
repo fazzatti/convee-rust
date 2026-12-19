@@ -1,7 +1,7 @@
 //! Choose whether a join sees failures
 //!
 //! Compare an all-success import with a partial import using the same parser.
-//! From the examples directory run `cargo run --locked --quiet --features async --bin settled-results`.
+//! From the examples directory run `cargo run --locked --features async --bin settled-results`.
 
 use convee::prelude::*;
 

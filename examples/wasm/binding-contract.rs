@@ -1,7 +1,7 @@
 //! Implement engine-neutral bindings
 //!
 //! Exercise the adapter contract with an in-memory session that distinguishes a declared error from a retired session.
-//! From the examples directory run `cargo run --locked --quiet --features async,bindings --bin binding-contract`.
+//! From the examples directory run `cargo run --locked --features async,bindings --bin binding-contract`.
 
 use convee::prelude::*;
 use convee::wasm::{Bindings, Fault, Session};

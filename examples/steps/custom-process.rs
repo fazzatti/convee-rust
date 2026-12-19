@@ -1,7 +1,7 @@
 //! Implement a process definition
 //!
 //! Give an application type a stable identity and a fresh, ready-to-run plan for every invocation.
-//! From the examples directory run `cargo run --locked --quiet --bin custom-process`.
+//! From the examples directory run `cargo run --locked --bin custom-process`.
 
 use convee::{Immediate, Plan, Process, Step, Unit};
 use std::convert::Infallible;

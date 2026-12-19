@@ -21,14 +21,14 @@ def main():
     check(paths == actual and len(paths) == len(bins), f"Review lesson files {actual ^ paths}")
     index = (ROOT / "README.md").read_text()
     commands = []
+    groups = {}
     for item in bins:
         name = item["name"]
         path = ROOT / item["path"]
         features = item.get("required-features", [])
-        cmd = ["cargo", "run", "--locked", "--quiet"]
-        if features:
-            cmd.extend(["--features", ",".join(features)])
-        cmd.extend(["--bin", name])
+        flags = ("--features", ",".join(features)) if features else ()
+        cmd = ["cargo", "run", "--locked", *flags, "--bin", name]
+        groups.setdefault(flags, []).extend(["--bin", name])
         command = " ".join(cmd)
         guide = (path.parent / "README.md").read_text()
         anchor = f'<a id="{name}"></a>'
@@ -46,9 +46,6 @@ def main():
     check(len(commands) == len({name for name, *_ in commands}) > 0, "Duplicate or missing examples")
     # Build once for each feature combination and execute the exact documented
     # commands. A slow first compile gets its own budget, separate from the run.
-    groups = {}
-    for name, cmd, _ in commands:
-        groups.setdefault(tuple(cmd[4:-2]), []).extend(["--bin", name])
     for flags, targets in groups.items():
         subprocess.run(["cargo", "build", "--locked", *flags, *targets], cwd=ROOT,
                        check=True, timeout=900)

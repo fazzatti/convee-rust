@@ -1,7 +1,7 @@
 //! Assign different capacities to independent workers
 //!
 //! Distribute three tile counts and three names across worker groups and rebuild the input rows.
-//! From the examples directory run `cargo run --locked --quiet --features threads --bin independent-groups`.
+//! From the examples directory run `cargo run --locked --features threads --bin independent-groups`.
 
 use convee::prelude::*;
 
