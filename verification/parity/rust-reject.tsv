@@ -1,0 +1,29 @@
+source	target	code	expression
+step-callable	sdk	E0277	let _ = step::<u8,u8>(());
+immutable-definition	sdk	E0616	let _ = step(|n: u8|n).definition;
+private-hook-name	sdk	E0616	let mut p = plugin(); p.id = "fake".into();
+input-hook	sdk	E0277	let _ = step(|v:u8|v).with_plugin(plugin().on_input(1u8));
+output-hook	sdk	E0277	let _ = step(|v:u8|v).with_plugin(plugin().on_output(1u8));
+recovery-hook	sdk	E0277	let _ = try_step(|v:u8|Err::<u8,_>(v)).with_plugin(plugin().on_error(1u8));
+finalizer-hook	sdk	E0277	let _ = plugin().on_finally(1u8);
+empty-definition	sdk	E0277	let _ = step(|v:u8|v).with_plugin(());
+borrowed-error-input	sdk	E0596	let _ = plugin().on_error_with_input(|e:u8,x:&Vec<u8>| { x.clear(); Err::<u8,_>(e) });
+owned-plugin-history	sdk	E0616	fn tamper(snapshot: convee::Snapshot) { let _ = snapshot.input; }
+metadata-fields	sdk	E0063	let _ = convee::Frame { phase: Phase::Run };
+metadata-shape	sdk	E0308	fn tamper(f: &mut convee::Frame) { f.plugin = Some(42); }
+metadata-phase	sdk	E0308	fn tamper(f: &mut convee::Frame) { f.phase = "fake"; }
+native-diagnostic	sdk	E0616	fn read(f: &convee::Diagnostic) { let _ = f.source; }
+typed-source	sdk	E0308	fn fake(e:&str){let _: &ConveeError<()> = e;}
+missing-job-target	sdk	E0308	let _ = parallel(worker(step(|v:u8|v))).split(|w,v:u8|w.job((v,v)));
+job-origin	sdk	E0616	let _ = parallel(worker(step(|v:u8|v))).split(|w,v:u8|{let mut j=w.job(v);j.split=0;j});
+job-route	sdk	E0616	let _ = parallel(worker(step(|v:u8|v))).split(|w,v:u8|{let mut j=w.job(v);j.group=1;j});
+owned-job-data	sdk	E0277	let _ = step(|v:std::rc::Rc<u8>|v);
+non-owned-export	abi	E0277	let _ = owner.step("borrow", |guest, _:()| Ok::<_,WasmError>(guest));
+invalid-adapter	sdk	E0277	let _ = wasm(());
+remote-state	sdk	E0277	let shared=std::rc::Rc::new(1); let _ = worker(step(move |v:i32| *shared + v));
+invalid-variant	abi	E0599	let _ = Shade::Invalid;
+reserved-context	sdk	E0616	let _ = Context::new(()).frame;
+invalid-error-frame	sdk	E0308	fn misplaced(e:&mut ConveeError<()>) { e.trace.push("target"); }
+worker-shape	sdk	E0277	let _ = parallel(worker(step(|n:u8|n))).split(|_,_:u8| [()]);
+missing-args	sdk	E0057	let _ = step(|(x,y):(u8,u8)|x+y)(1,2);
+tuple-position	sdk	E0308	let _ = step(|(x,y):(u8,String)|(x,y))((String::new(),1));

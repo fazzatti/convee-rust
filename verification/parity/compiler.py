@@ -99,18 +99,21 @@ def run():
     require(len(rows) == len(expected) == 147, "review negative inventory")
     require({r["source"] for r in rows} == expected, "unpaired compiler case")
     require(all(r["target"] in ("abi", "sdk") for r in rows), "invalid target")
+    native = read_table("rust-reject.tsv")
+    require(len({r["source"] for r in native}) == len(native) == 28, "Rust boundary inventory")
+    cases = rows + native
     with tempfile.NamedTemporaryFile(dir=ABI / "tests", prefix="contract_", suffix="_integration.rs",
                                      delete=False) as stub:
         path = Path(stub.name)
     try:
         check(path, [])
         failures = []
-        for offset in range(0, len(rows), 20):
-            failures.extend(check(path, rows[offset:offset+20]))
+        for offset in range(0, len(cases), 20):
+            failures.extend(check(path, cases[offset:offset+20]))
         require(not failures, "unexpected compiler results\n" + "\n".join(failures))
     finally:
         path.unlink(missing_ok=True)
-    print(f"Verified {len(rows)} compiler rejections, including generated WIT bindings")
+    print(f"Verified {len(rows)} paired + {len(native)} Rust compiler rejections, including generated WIT bindings")
 
 
 if __name__ == "__main__":

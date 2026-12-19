@@ -112,18 +112,21 @@ fn aggregate_oracle_rejects_value_order_shape_tag_and_sign_changes() {
 }
 
 async fn matrix(owner: &convee::wasm::Exports<Component>) {
+    use std::collections::BTreeSet;
+
+    let history = Context::with_capture((), Capture::None);
     macro_rules! scalar {
         ($name:literal,$ty:ty,$cases:expr) => {{
             let echo = owner.unary::<$ty, $ty>(concat!("echo-", $name));
             let reverse = owner.unary::<Vec<$ty>, Vec<$ty>>(concat!("list-", $name));
             let mut cases: Vec<$ty> = $cases.into_iter().collect();
             for item in cases.iter().cloned() {
-                assert_eq!(echo(item.clone()).await.unwrap(), item);
+                assert_eq!(echo.run_with(&history, item.clone()).await.unwrap(), item);
             }
-            let result = reverse(cases.clone()).await.unwrap();
+            let result = reverse.run_with(&history, cases.clone()).await.unwrap();
             cases.reverse();
             assert_eq!(result, cases);
-            assert!(reverse(Vec::new()).await.unwrap().is_empty());
+            assert!(reverse.run_with(&history, Vec::new()).await.unwrap().is_empty());
         }};
     }
     scalar!("bool", bool, [true, false, true, true]);
@@ -173,8 +176,8 @@ async fn matrix(owner: &convee::wasm::Exports<Component>) {
                 <$ty>::NAN,
             ];
             for &x in &values {
-                let v = echo(x).await.unwrap();
-                let b = bits(x).await.unwrap();
+                let v = echo.run_with(&history, x).await.unwrap();
+                let b = bits.run_with(&history, x).await.unwrap();
                 if x.is_nan() {
                     assert!(v.is_nan() && <$ty>::from_bits(b).is_nan());
                 } else {
@@ -182,12 +185,12 @@ async fn matrix(owner: &convee::wasm::Exports<Component>) {
                     assert_eq!(b, x.to_bits());
                 }
             }
-            let out = reverse(values.clone()).await.unwrap();
+            let out = reverse.run_with(&history, values.clone()).await.unwrap();
             assert_eq!(out.len(), values.len());
             for (v, x) in out.iter().zip(values.iter().rev()) {
                 assert!(v.to_bits() == x.to_bits() || (v.is_nan() && x.is_nan()));
             }
-            assert!(reverse(Vec::new()).await.unwrap().is_empty());
+            assert!(reverse.run_with(&history, Vec::new()).await.unwrap().is_empty());
         }};
     }
     floats!("f32", f32, u32);
@@ -197,19 +200,19 @@ async fn matrix(owner: &convee::wasm::Exports<Component>) {
         ($name:literal,$ty:ty,$value:expr) => {{
             let export = owner.unary::<$ty, $ty>($name);
             let value: $ty = $value;
-            assert_eq!(export(value.clone()).await.unwrap(), value);
+            assert_eq!(export.run_with(&history, value.clone()).await.unwrap(), value);
         }};
     }
     macro_rules! flags {
         ($name:literal,$ty:ident,$bits:ident) => {{
             let echo = owner.unary::<$ty, $ty>($name);
             let mut full = $ty::empty();
-            assert_eq!(echo(full).await.unwrap(), full);
+            assert_eq!(echo.run_with(&history, full).await.unwrap(), full);
             for bit in $bits {
-                assert_eq!(echo(bit).await.unwrap(), bit);
+                assert_eq!(echo.run_with(&history, bit).await.unwrap(), bit);
                 full |= bit;
             }
-            assert_eq!(echo(full).await.unwrap(), full);
+            assert_eq!(echo.run_with(&history, full).await.unwrap(), full);
         }};
     }
     flags!("flags-1", Flags1, BITS1);
@@ -226,15 +229,15 @@ async fn matrix(owner: &convee::wasm::Exports<Component>) {
                 flags |= bit;
             }
         }
-        assert_eq!(flags8(flags).await.unwrap(), flags);
+        assert_eq!(flags8.run_with(&history, flags).await.unwrap(), flags);
     }
     let all = owner.unary::<Enum256, Enum256>("enum-256");
     for case in CASES {
-        assert_eq!(all(case).await.unwrap(), case)
+        assert_eq!(all.run_with(&history, case).await.unwrap(), case)
     }
     let wide = owner.unary::<Enum257, Enum257>("enum-257");
     for case in CASES257 {
-        assert_eq!(wide(case).await.unwrap(), case);
+        assert_eq!(wide.run_with(&history, case).await.unwrap(), case);
     }
     for shade in [Shade::Red, Shade::Green, Shade::Blue] {
         same!("echo-shade", Shade, shade);
@@ -263,9 +266,9 @@ async fn matrix(owner: &convee::wasm::Exports<Component>) {
         h: i16::MAX,
         enabled: false,
     };
-    assert!(list(Vec::new()).await.unwrap().is_empty());
+    assert!(list.run_with(&history, Vec::new()).await.unwrap().is_empty());
     assert_eq!(
-        list(vec![aligned, updated]).await.unwrap(),
+        list.run_with(&history, vec![aligned, updated]).await.unwrap(),
         vec![updated, aligned]
     );
 
@@ -283,17 +286,17 @@ async fn matrix(owner: &convee::wasm::Exports<Component>) {
         (ScalarValue::F64Value(1.0), "f64:3ff0000000000000"),
     ] {
         same!("echo-scalar-value", ScalarValue, value);
-        assert_eq!(inspect(value).await.unwrap(), detail);
+        assert_eq!(inspect.run_with(&history, value).await.unwrap(), detail);
     }
     let packet = abi_packet();
     same!("echo-packet", Packet, packet.clone());
     let details = owner.unary::<Packet, String>("inspect-packet");
     assert_eq!(
-        details(packet.clone()).await.unwrap(),
+        details.run_with(&history, packet.clone()).await.unwrap(),
         "18446744073709551615|A\0🌍|true|-123:anchor|2|4|383"
     );
     let observe = owner.unary::<Packet, Packet>("through-host");
-    let echoed = observe(packet.clone()).await.unwrap();
+    let echoed = observe.run_with(&history, packet.clone()).await.unwrap();
     assert_eq!(
         echoed,
         Packet {
@@ -329,52 +332,58 @@ async fn matrix(owner: &convee::wasm::Exports<Component>) {
     let result =
         owner.fallible::<(Result<Option<String>, Choice>,), Option<String>, Choice>("echo-result");
     for x in [None, Some(String::new()), Some("x".to_owned())] {
-        assert_eq!(result((Ok(x.clone()),)).await.unwrap(), x);
+        assert_eq!(result.run_with(&history, (Ok(x.clone()),)).await.unwrap(), x);
     }
     for choice in packet.choices {
         same!("echo-choice", Choice, choice.clone());
         assert_eq!(
-            result((Err(choice.clone()),)).await.unwrap_err().domain(),
+            result.run_with(&history, (Err(choice.clone()),)).await.unwrap_err().domain(),
             Some(&WasmError::Application(choice))
         );
     }
     let ok = owner.fallible::<(bool,), u32, ()>("result-ok");
     let err = owner.fallible::<(bool,), (), String>("result-err");
     let unit = owner.fallible::<(bool,), (), ()>("result-unit");
-    assert_eq!(ok((false,)).await.unwrap(), 42);
+    assert_eq!(ok.run_with(&history, (false,)).await.unwrap(), 42);
     assert_eq!(
-        ok((true,)).await.unwrap_err().domain(),
+        ok.run_with(&history, (true,)).await.unwrap_err().domain(),
         Some(&WasmError::Application(()))
     );
-    err((false,)).await.unwrap();
+    err.run_with(&history, (false,)).await.unwrap();
     assert_eq!(
-        err((true,)).await.unwrap_err().domain(),
+        err.run_with(&history, (true,)).await.unwrap_err().domain(),
         Some(&WasmError::Application("declared".into()))
     );
-    unit((false,)).await.unwrap();
+    unit.run_with(&history, (false,)).await.unwrap();
     assert_eq!(
-        unit((true,)).await.unwrap_err().domain(),
+        unit.run_with(&history, (true,)).await.unwrap_err().domain(),
         Some(&WasmError::Application(()))
     );
     same!("echo-identifier", Identifier, u64::MAX);
     same!("echo-identifier", Identifier, (1 << 53) + 1);
     let code = owner.unary::<char, u32>("char-code");
     for ch in CHARS {
-        assert_eq!(code(ch).await.unwrap(), ch as u32);
+        assert_eq!(code.run_with(&history, ch).await.unwrap(), ch as u32);
     }
     let codes = owner.unary::<String, Vec<u32>>("string-codes");
     for s in strings {
         let expected = s.chars().map(u32::from).collect::<Vec<_>>();
-        assert_eq!(codes(s).await.unwrap(), expected);
+        assert_eq!(codes.run_with(&history, s).await.unwrap(), expected);
     }
     assert_eq!(
-        owner.function::<(), (String,)>("no-args")(())
+        owner
+            .function::<(), (String,)>("no-args")
+            .run_with(&history, ())
             .await
             .unwrap()
             .0,
         "guest"
     );
-    owner.function::<(), ()>("no-result")(()).await.unwrap();
+    owner
+        .function::<(), ()>("no-result")
+        .run_with(&history, ())
+        .await
+        .unwrap();
 
     let flat = owner.step("flat-16", move |guest, _: ()| {
         let (store, instance) = guest.parts();
@@ -382,7 +391,7 @@ async fn matrix(owner: &convee::wasm::Exports<Component>) {
         api.call_flat_16(store, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16)
             .map_err(binding)
     });
-    assert_eq!(flat(()).await.unwrap(), 1496);
+    assert_eq!(flat.run_with(&history, ()).await.unwrap(), 1496);
     let flat = owner.step("flat-17", move |guest, _: ()| {
         let (store, instance) = guest.parts();
         let api = Abi::new(&mut *store, &instance).map_err(binding)?;
@@ -391,7 +400,20 @@ async fn matrix(owner: &convee::wasm::Exports<Component>) {
         )
         .map_err(binding)
     });
-    assert_eq!(flat(()).await.unwrap(), 1785);
+    assert_eq!(flat.run_with(&history, ()).await.unwrap(), 1785);
+
+    // Check the export names that actually completed, including macro expansions.
+    // A second call of an already covered export cannot hide a missing one.
+    let expected: BTreeSet<_> = include_str!(
+        "../../../examples/document/reference/examples/rust-abi/wit/world.wit"
+    )
+    .lines()
+    .filter_map(|s| s.trim().strip_prefix("export ")?.split_once(':').map(|p| p.0))
+    .collect();
+    let snapshots = history.all();
+    let actual: BTreeSet<_> = snapshots.iter().map(|s| s.frame.step.as_ref()).collect();
+    assert_eq!(expected.len(), 59);
+    assert_eq!(actual, expected);
 }
 
 async fn owned_packets(owner: &convee::wasm::Exports<Component>, packet: &Packet) {
