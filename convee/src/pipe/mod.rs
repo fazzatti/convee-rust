@@ -85,7 +85,7 @@ impl<D: Process<S>, S: State> Execute<S> for First<D> {
         ctx: Context<S>,
         input: D::Input,
     ) -> BoxFuture<'static, Outcome<D::Output, D::Error>> {
-        self.0.plan().execute_child(ctx, input)
+        crate::step::execution::child(&self.0, ctx, input)
     }
 }
 
@@ -120,8 +120,7 @@ where
         crate::core::advance(
             async move { first.await.map_err(|e| e.map(Either::Left)) },
             move |value| async move {
-                next.plan()
-                    .execute_child(ctx, value)
+                crate::step::execution::child(&next, ctx, value)
                     .await
                     .map_err(|e| e.map(Either::Right))
             },

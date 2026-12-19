@@ -1,9 +1,13 @@
 //! One driver for synchronous, asynchronous, nested and recovered invocations.
-use super::{Data, State};
+use super::{Data, Process, State};
 use crate::{Cause, Context, ConveeError, Diagnostic, Domain, Outcome, Phase};
 use crate::{Either, plugin::Gates};
 use futures::{FutureExt, future::BoxFuture};
-use std::{panic::AssertUnwindSafe, sync::Arc};
+use std::{
+    any::Any,
+    panic::{AssertUnwindSafe, catch_unwind},
+    sync::Arc,
+};
 
 pub(crate) type Hook<I, O, S> = Box<dyn FnOnce(I, Context<S>) -> BoxFuture<'static, O> + Send>;
 pub(crate) type Transform<T, S, G> = (Arc<str>, Hook<T, Result<T, G>, S>);
@@ -34,14 +38,63 @@ pub(crate) async fn guarded<T, S>(
     ctx: &Context<S>,
     f: impl Future<Output = T>,
 ) -> Result<T, Diagnostic> {
-    AssertUnwindSafe(f).catch_unwind().await.map_err(|payload| {
-        let message = payload
-            .downcast_ref::<String>()
-            .cloned()
-            .or_else(|| payload.downcast_ref::<&str>().map(|s| s.to_string()))
-            .unwrap_or_else(|| "non-string panic".into());
-        Diagnostic::new("RT_PANIC", message, ctx.frame.clone())
-    })
+    AssertUnwindSafe(f)
+        .catch_unwind()
+        .await
+        .map_err(|payload| panic_fault(ctx, payload))
+}
+
+fn panic_fault<S>(ctx: &Context<S>, payload: Box<dyn Any + Send>) -> Diagnostic {
+    let message = payload
+        .downcast_ref::<String>()
+        .cloned()
+        .or_else(|| payload.downcast_ref::<&str>().map(|s| s.to_string()))
+        .unwrap_or_else(|| "non-string panic".into());
+    Diagnostic::new("RT_PANIC", message, ctx.frame.clone())
+}
+
+pub(crate) enum Entry {
+    Root,
+    Supervised,
+    Child,
+}
+
+// Capture exactly once at invocation, before handing a plan to another task.
+// A custom definition or plugin installation can unwind here, before any
+// lifecycle exists. Record that failure without running a partial hook list.
+pub(crate) fn prepare<S: State, D: Process<S>>(
+    definition: &D,
+    input: D::Input,
+    entry: Entry,
+) -> impl FnOnce(Context<S>) -> BoxFuture<'static, Outcome<D::Output, D::Error>> + Send + 'static {
+    let plan = catch_unwind(AssertUnwindSafe(|| definition.plan())).map_err(|payload| {
+        let id = catch_unwind(AssertUnwindSafe(|| definition.id()))
+            .unwrap_or_else(|_| Arc::from("<unknown>"));
+        (id, payload)
+    });
+    move |ctx| match plan {
+        Ok(plan) => match entry {
+            Entry::Root => plan.execute(ctx, input),
+            Entry::Supervised => plan.supervised().execute(ctx, input),
+            Entry::Child => plan.execute_child(ctx, input),
+        },
+        Err((id, payload)) => async move {
+            let frame = ctx.enter(id);
+            let _scope = frame.scope();
+            let fault = panic_fault(&frame, payload);
+            frame.finish(Some(fault.to_string()));
+            Err(ConveeError::fault(fault))
+        }
+        .boxed(),
+    }
+}
+
+pub(crate) fn child<S: State, D: Process<S>>(
+    definition: &D,
+    ctx: Context<S>,
+    input: D::Input,
+) -> BoxFuture<'static, Outcome<D::Output, D::Error>> {
+    prepare(definition, input, Entry::Child)(ctx)
 }
 
 impl<I: Data, O: Data, E: Domain, S: State> Plan<I, O, E, S> {

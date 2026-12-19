@@ -65,4 +65,8 @@ let tagged = step_with(|v: u8, _: &Context<String>| v);
 tagged.run_with(&Context::new(42u32), 1);
 ```
 
+## Custom processes
+
+Implement `Unit` for the signature and `Process<S>` for plan creation. Calling a step captures its plan immediately, even when the call returns a future. Keep `plan()` free of resource acquisition. If it panics, Convee returns `RT_PANIC` with the failing step's identity. No hooks have started on that step. An enclosing pipeline can handle the failure and runs its own finalizers. A native worker retires its slot after a panic. An ordinary `Err` preserves the healthy slot.
+
 For a supervised call, `start(&ctx, input)` immediately submits work and returns a `Running` handle. `supervised(&ctx, input)` starts on the first poll. Dropping the handle requests cancellation while the executor finishes cleanup.

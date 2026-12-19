@@ -39,7 +39,7 @@ def catalog():
     with (ROOT / "verification/runtime-mutants.tsv").open(newline="") as f:
         cases = list(csv.DictReader(f, delimiter="\t", quoting=csv.QUOTE_NONE))
     ids = {r["id"] for r in cases}
-    if len(ids) != len(cases) or len(ids) < 107 or any(not re.fullmatch("[a-z0-9-]+", v) for v in ids):
+    if len(ids) != len(cases) or len(ids) < 108 or any(not re.fullmatch("[a-z0-9-]+", v) for v in ids):
         raise ValueError("invalid or reduced fault inventory")
     return cases
 

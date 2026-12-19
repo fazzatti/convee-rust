@@ -16,6 +16,7 @@ mod contextual;
 pub(crate) mod execution;
 pub use contextual::{Contextual, async_step_with, step_with, try_step_with};
 pub use execution::Plan;
+use execution::{Entry, prepare};
 
 /// Shared application data must be safe to pass between executor threads.
 ///
@@ -69,7 +70,7 @@ impl Mode for Immediate {
             .expect("a synchronous definition cannot suspend")
     }
     fn callable<D: Process<(), Mode = Self>>(d: D) -> Arc<Callable<D>> {
-        Arc::new(move |i| Self::drive(d.plan().execute(Context::new(()), i)))
+        Arc::new(move |i| Self::drive(prepare(&d, i, Entry::Root)(Context::new(()))))
     }
 }
 
@@ -81,7 +82,7 @@ impl Mode for Async {
         future
     }
     fn callable<D: Process<(), Mode = Self>>(d: D) -> Arc<Callable<D>> {
-        Arc::new(move |i| d.plan().execute(Context::new(()), i))
+        Arc::new(move |i| prepare(&d, i, Entry::Root)(Context::new(())))
     }
 }
 
@@ -159,6 +160,9 @@ pub trait Process<S: State>: Unit {
     ///
     /// The result must match the declared unit signature. The driver executes a plan once
     /// with the caller's input and context and applies installed lifecycle hooks.
+    /// If plan construction unwinds, SDK invocation returns `RT_PANIC` without
+    /// starting any part of the incomplete lifecycle. Acquire resources in a hook
+    /// or body after planning succeeds.
     fn plan(&self) -> Plan<Self::Input, Self::Output, Self::BodyError, S, Self::Gates>;
 }
 
@@ -288,7 +292,7 @@ impl<D: Unit> Step<D> {
     where
         D: Process<S>,
     {
-        D::Mode::drive(self.definition.plan().execute(ctx.clone(), input))
+        D::Mode::drive(prepare(&self.definition, input, Entry::Root)(ctx.clone()))
     }
 
     /// Start a supervised execution now. The returned handle owns a private
@@ -310,8 +314,8 @@ impl<D: Unit> Step<D> {
     where
         D: Process<S>,
     {
-        let plan = self.definition.plan();
-        crate::runtime::start(ctx.clone(), move |c| plan.execute_child(c, input))
+        let run = prepare(&self.definition, input, Entry::Child);
+        crate::runtime::start(ctx.clone(), run)
     }
 
     /// Run on the context's executor and drain finalizers if the caller drops its future.
@@ -333,10 +337,7 @@ impl<D: Unit> Step<D> {
     where
         D: Process<S>,
     {
-        self.definition
-            .plan()
-            .supervised()
-            .execute(ctx.clone(), input)
+        prepare(&self.definition, input, Entry::Supervised)(ctx.clone())
     }
 
     /// Execute with a fresh context when no application state is required.

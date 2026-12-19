@@ -106,3 +106,4 @@ task-slot-zero	concurrent/mod.rs	self.limit = limit;	self.limit = 0;	admission_a
 catalog-code	core.rs	actual.0 == expected.0	true	catalog_identity_uses_exact_code_source_and_domain
 catalog-domain	core.rs	actual.1 == expected.1	true	catalog_identity_uses_exact_code_source_and_domain
 catalog-source	core.rs	actual.2 == expected.2	true	catalog_identity_uses_exact_code_source_and_domain
+planning-frame	step/execution.rs	frame.finish(Some(fault.to_string()));	frame.finish(None);	direct_and_context_calls_isolate_plan_failures_and_capture_each_attempt_once

@@ -159,7 +159,7 @@ pub fn worker_in<X: Data + Default, D: Process<X>>(
                 // This dedicated thread drains the job even if its waiter
                 // disappears. Keep nested batches on this thread as well.
                 ctx.supervised = true;
-                let future = body.definition.plan().execute_child(ctx, input);
+                let future = crate::step::execution::child(&body.definition, ctx, input);
                 let (tx, rx) = std::sync::mpsc::sync_channel(1);
                 rt.block_on(Box::pin(async move {
                     let _ = tx.send(future.await);
@@ -382,10 +382,8 @@ impl<
             name: format!("@worker/{}", self.config.name).into(),
             marker: PhantomData,
         };
-        (self.wrap)(Step::new(remote))
-            .definition
-            .plan()
-            .execute_child(ctx, input)
+        let step = (self.wrap)(Step::new(remote));
+        crate::step::execution::child(&step.definition, ctx, input)
     }
 }
 
