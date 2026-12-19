@@ -368,3 +368,33 @@ async fn source_policy_precedes_digest_and_guest_startup() {
         owner.dispose().await.unwrap();
     }
 }
+
+#[tokio::test]
+async fn custom_loader_keeps_source_errors_and_bad_exports_retire_the_guest() {
+    let unavailable = wasm(Component::loader(|| {
+        Err(Fault::new("HTTP", "503 unavailable"))
+    }));
+    let error = unavailable.preload().await.unwrap_err();
+    assert_eq!(error.code, "HTTP");
+    assert_eq!(&*error.message, "503 unavailable");
+
+    let ended = Arc::new(AtomicUsize::new(0));
+    let count = ended.clone();
+    let binding = Component::bytes(MATH.as_bytes()).on_dispose(move |_| {
+        count.fetch_add(1, Ordering::SeqCst);
+        Ok(())
+    });
+    let owner = wasm(binding).persistent(Policy::default());
+    let inc = owner.function::<(), (u32,)>("increment");
+    let missing = owner.function::<(), (u32,)>("absent");
+    let signature = owner.function::<(), (u32,)>("double");
+    for (index, invalid) in [missing, signature].into_iter().enumerate() {
+        assert_eq!(inc(()).await.unwrap(), (1,));
+        let fault = invalid(()).await.unwrap_err();
+        assert_eq!(fault.domain().unwrap().code(), "WASM_BINDING");
+        assert_eq!(ended.load(Ordering::SeqCst), index + 1);
+    }
+    assert_eq!(inc(()).await.unwrap(), (1,));
+    owner.dispose().await.unwrap();
+    assert_eq!(ended.load(Ordering::SeqCst), 3);
+}

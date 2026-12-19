@@ -17,6 +17,7 @@ struct Counts {
     disposals: Arc<AtomicUsize>,
     fail_load: Arc<AtomicBool>,
     during_load: Option<Arc<dyn Fn() + Send + Sync>>,
+    during_start: Option<Arc<dyn Fn() + Send + Sync>>,
     fail_begin: Arc<AtomicBool>,
     fail_cleanup: Arc<AtomicBool>,
     fail_start: Arc<AtomicBool>,
@@ -43,6 +44,9 @@ impl Bindings for Counts {
     }
     fn instantiate(&self, _: &()) -> Result<Instance, Fault> {
         self.starts.fetch_add(1, SeqCst);
+        if let Some(f) = &self.during_start {
+            f()
+        }
         if self.fail_cleanup.swap(false, SeqCst) {
             return Err(Fault::cleanup(
                 Fault::new("START", "init"),
@@ -638,4 +642,103 @@ async fn guest_idle_retirement_waits_for_output_then_cleanup_and_terminal_dispos
         "WASM_CLOSED"
     );
     assert_eq!(c.disposals.load(SeqCst), 2);
+}
+
+#[tokio::test]
+async fn close_during_guest_startup_drains_warmup_and_all_admitted_calls() {
+    use std::{sync::mpsc, time::Duration};
+
+    let (entered, active) = mpsc::sync_channel(1);
+    let (release, released) = mpsc::sync_channel(1);
+    let released = std::sync::Mutex::new(released);
+    let c = Counts {
+        during_start: Some(Arc::new(move || {
+            entered.send(()).unwrap();
+            released
+                .lock()
+                .unwrap()
+                .recv_timeout(Duration::from_secs(5))
+                .unwrap();
+        })),
+        ..Counts::default()
+    };
+    let owner = Arc::new(wasm(c.clone()).persistent(Policy::default()));
+    let warm = owner.clone();
+    let thread = std::thread::spawn(move || warm.ready().now_or_never().unwrap());
+    active.recv_timeout(Duration::from_secs(5)).unwrap();
+    let inc = owner.step("counter", add);
+    let mut run = Box::pin(inc(1));
+    assert!(futures::poll!(&mut run).is_pending());
+    assert_eq!(owner.status().active, 2);
+    let mut close = Box::pin(owner.close());
+    assert!(futures::poll!(&mut close).is_pending());
+    assert_eq!(owner.ready().await.unwrap_err().code, "WASM_CLOSED");
+    assert_eq!(c.disposals.load(SeqCst), 0);
+    release.send(()).unwrap();
+    thread.join().unwrap().unwrap();
+    assert_eq!(run.await.unwrap(), 1);
+    close.await.unwrap();
+    owner.close().await.unwrap();
+    assert_eq!(owner.status().active, 0);
+    assert_eq!(c.starts.load(SeqCst), 1);
+    assert_eq!(c.disposals.load(SeqCst), 1);
+    assert_eq!(
+        inc(1).await.unwrap_err().domain().unwrap().code(),
+        "WASM_CLOSED"
+    );
+}
+
+#[cfg(feature = "tokio")]
+#[tokio::test(start_paused = true)]
+async fn idle_close_defaults_to_terminal_and_failed_disposal_is_sticky() {
+    use std::time::Duration;
+
+    for fails in [false, true] {
+        let c = Counts::default();
+        c.fail_release.store(fails, SeqCst);
+        let owner = wasm(c.clone()).persistent(
+            Policy::default()
+                .idle_timeout(Duration::from_millis(5))
+                .reopen_on_use(fails),
+        );
+        owner.ready().await.unwrap();
+        tokio::task::yield_now().await;
+        tokio::time::advance(Duration::from_millis(6)).await;
+        for _ in 0..100 {
+            if c.disposals.load(SeqCst) == 1 {
+                break;
+            }
+            tokio::task::yield_now().await;
+        }
+        assert_eq!(c.disposals.load(SeqCst), 1);
+        let expected = if fails { "WASM_CLEANUP" } else { "WASM_CLOSED" };
+        assert_eq!(owner.ready().await.unwrap_err().code, expected);
+        if fails {
+            assert_eq!(owner.close().await.unwrap_err().code, expected);
+            assert_eq!(owner.dispose().await.unwrap_err().code, expected);
+        } else {
+            owner.close().await.unwrap();
+            owner.dispose().await.unwrap();
+        }
+        assert_eq!(c.starts.load(SeqCst), 1);
+        assert_eq!(c.disposals.load(SeqCst), 1);
+    }
+}
+
+#[tokio::test]
+async fn eager_and_cold_shutdown_never_allocate_a_session() {
+    let counts = Counts::default();
+    let module = wasm(counts.clone()).eager().await.unwrap();
+    module.preload().await.unwrap();
+    assert_eq!(counts.loads.load(SeqCst), 1);
+    let owner = module.persistent(Policy::default().reopen_on_use(true));
+    owner.close().await.unwrap();
+    owner.dispose().await.unwrap();
+    assert_eq!(owner.ready().await.unwrap_err().code, "WASM_CLOSED");
+    let cold = wasm(counts.clone()).persistent(Policy::default());
+    cold.dispose().await.unwrap();
+    assert_eq!(cold.preload().await.unwrap_err().code, "WASM_CLOSED");
+    assert_eq!(counts.loads.load(SeqCst), 1);
+    assert_eq!(counts.starts.load(SeqCst), 0);
+    assert_eq!(counts.disposals.load(SeqCst), 0);
 }

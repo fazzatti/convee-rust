@@ -65,6 +65,52 @@ const CHARS: [char; 10] = [
 ];
 const NAMES: [&str; 6] = ["", "\0", "a\0b", "Olá 世界 🌍", "e\u{301}", "\u{feff}start"];
 
+// Numeric equality on f64 alone loses the sign of zero. WIT permits NaN
+// canonicalization, so accept another NaN but never a finite replacement.
+fn same_packet(a: &Packet, b: &Packet) -> bool {
+    let x = a.pair.0;
+    let y = b.pair.0;
+    if !(x.to_bits() == y.to_bits() || (x.is_nan() && y.is_nan())) {
+        return false;
+    }
+    let mut left = a.clone();
+    let mut right = b.clone();
+    left.pair.0 = 0.;
+    right.pair.0 = 0.;
+    left == right
+}
+
+#[test]
+fn aggregate_oracle_rejects_value_order_shape_tag_and_sign_changes() {
+    let original = abi_packet();
+    let changes: [fn(&mut Packet); 12] = [
+        |p| p.pair.0 = 0.,
+        |p| p.pair.0 = f64::NAN,
+        |p| p.anchor.x = -p.anchor.x,
+        |p| p.values.swap(0, 1),
+        |p| p.values.truncate(1),
+        |p| p.choices[0] = Choice::Text(String::new()),
+        |p| p.optional = None,
+        |p| p.verdicts[0] = Err(String::new()),
+        |p| p.bytes[2] ^= 1,
+        |p| p.id ^= 1 << 63,
+        |p| p.values[0].label.push('!'),
+        |p| p.shade = Shade::Green,
+    ];
+    for change in changes {
+        let mut other = original.clone();
+        change(&mut other);
+        assert!(!same_packet(&original, &other));
+        assert!(!same_packet(&other, &original));
+    }
+    assert!(same_packet(&original, &original.clone()));
+    let mut nan = original;
+    nan.pair.0 = f64::NAN;
+    let mut canonical = nan.clone();
+    canonical.pair.0 = f64::from_bits(0x7ff8_0000_0000_0001);
+    assert!(same_packet(&nan, &canonical));
+}
+
 async fn matrix(owner: &convee::wasm::Exports<Component>) {
     macro_rules! scalar {
         ($name:literal,$ty:ty,$cases:expr) => {{
@@ -356,7 +402,7 @@ async fn owned_packets(owner: &convee::wasm::Exports<Component>, packet: &Packet
     input.values[0].label = "caller mutation".into();
     let grow = owner.unary::<Vec<u8>, Vec<u8>>("list-u8");
     assert_eq!(grow(vec![4; 2_000_000]).await.unwrap(), vec![4; 2_000_000]);
-    assert_eq!(&output, packet);
+    assert!(same_packet(&output, packet));
     assert_eq!(output.pair.0.to_bits(), (-0.0f64).to_bits());
     output.bytes.fill(27);
     assert_eq!(&echo(packet.clone()).await.unwrap(), packet);
@@ -382,7 +428,10 @@ async fn owned_packets(owner: &convee::wasm::Exports<Component>, packet: &Packet
         value.choices.truncate(next() as usize % 5);
         value.bytes = (0..next() % 64).map(|_| next() as u8).collect();
         value.optional = (next() & 1 == 0).then(|| (n % 2 == 0).then(|| value.name.clone()));
-        assert_eq!(echo(value.clone()).await.unwrap(), value, "packet {n}");
+        assert!(
+            same_packet(&echo(value.clone()).await.unwrap(), &value),
+            "packet {n}"
+        );
     }
 }
 
@@ -465,4 +514,45 @@ async fn a_failing_host_import_retires_the_guest_and_never_replays_the_packet() 
     assert_eq!(created.load(Ordering::SeqCst), 2);
     assert_eq!(disposed.load(Ordering::SeqCst), 2);
     assert_eq!(calls.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn incorrect_aggregate_signature_releases_imports_before_a_clean_retry() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let calls = Arc::new(AtomicUsize::new(0));
+    let disposed = Arc::new(AtomicUsize::new(0));
+    let (seen, ends) = (calls.clone(), disposed.clone());
+    let source = Component::file("../../examples/document/generated/abi.component.wasm")
+        .host(
+            || Ok(()),
+            move |linker| {
+                let counter = seen.clone();
+                linker
+                    .root()
+                    .func_wrap("observe", move |_, (p,): (Packet,)| {
+                        counter.fetch_add(1, Ordering::SeqCst);
+                        Ok((p,))
+                    })
+                    .map_err(|e| Fault::new("WASM_IMPORT", e.to_string()))
+            },
+        )
+        .on_dispose(move |_| {
+            ends.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        });
+    let fresh = wasm(source).fresh();
+    let wrong = fresh.unary::<String, Packet>("through-host");
+    let error = wrong("invalid".into()).await.unwrap_err();
+    assert_eq!(error.domain().unwrap().code(), "WASM_BINDING");
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+    assert_eq!(disposed.load(Ordering::SeqCst), 1);
+    let right = fresh.unary::<Packet, Packet>("through-host");
+    assert!(same_packet(
+        &right(abi_packet()).await.unwrap(),
+        &abi_packet()
+    ));
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    assert_eq!(disposed.load(Ordering::SeqCst), 2);
 }
