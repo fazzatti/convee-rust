@@ -492,3 +492,135 @@ async fn persistent_exports_release_all_owned_results_before_shutdown() {
     owner.dispose().await.unwrap();
     assert_eq!(counts.disposals.load(SeqCst), 1);
 }
+
+#[tokio::test]
+async fn blank_names_fail_before_loading_imports_or_claiming_an_owner() {
+    let c = Counts::default();
+    let module = wasm(c.clone());
+    let owner = module.persistent(Policy::default());
+    for name in ["", " ", "\n\t", "\u{2003}"] {
+        let err = owner.step(name, add)(1).await.unwrap_err();
+        assert_eq!(err.domain().unwrap().code(), "WASM_CONFIG");
+        assert_eq!(owner.status().active, 0);
+        assert_eq!(owner.status().generation, 0);
+        let err = module.fresh().step(name, add)(1).await.unwrap_err();
+        assert_eq!(err.domain().unwrap().code(), "WASM_CONFIG");
+    }
+    assert_eq!(c.loads.load(SeqCst), 0);
+    assert_eq!(c.starts.load(SeqCst), 0);
+    assert_eq!(owner.step("works", add)(2).await.unwrap(), 2);
+    owner.dispose().await.unwrap();
+}
+
+#[tokio::test]
+async fn caller_gate_failures_release_admission_without_retiring_a_healthy_guest() {
+    let c = Counts::default();
+    let owner = wasm(c.clone()).max_pending(1).persistent(Policy::default());
+    let inc = owner.step("counter", add);
+    let rejected = inc.with_plugin(plugin().try_input(|_: u8| Err::<u8, _>("input")));
+    assert_eq!(rejected(1).await.unwrap_err().domain(), Some(&Either::Left("input")));
+    assert_eq!(owner.status().active, 0);
+    assert_eq!(c.loads.load(SeqCst), 0);
+    assert_eq!(inc(1).await.unwrap(), 1);
+    let output = inc.with_plugin(plugin().try_output(|_: u8| Err::<u8, _>("output")));
+    assert_eq!(output(2).await.unwrap_err().domain(), Some(&Either::Left("output")));
+    let release = inc.with_plugin(plugin().try_finally(|_: Context| Err("hook")));
+    assert_eq!(release(3).await.unwrap_err().code(), "RT_000");
+    assert_eq!(inc(1).await.unwrap(), 7);
+    assert_eq!(c.disposals.load(SeqCst), 0);
+    assert_eq!(c.starts.load(SeqCst), 1);
+    let fallback = inc.with_plugin(plugin().recover(|e: WasmError<u8>| {
+        assert_eq!(e, WasmError::Application(0));
+        41
+    }));
+    assert_eq!(fallback(0).await.unwrap(), 41);
+    assert_eq!(inc(1).await.unwrap(), 8);
+    assert_eq!(owner.status().active, 0);
+    owner.dispose().await.unwrap();
+    assert_eq!(c.disposals.load(SeqCst), 1);
+}
+
+#[tokio::test]
+async fn fresh_session_cleanup_retains_the_application_failure_and_all_hook_failures() {
+    let c = Counts::default();
+    c.fail_release.store(true, SeqCst);
+    let fresh = wasm(c.clone()).fresh();
+    let call = fresh.step("counter", add)
+        .with_plugin(plugin().named("outer").try_finally(|_: Context| Err(42u16)));
+    let error = call(0).await.unwrap_err();
+    assert_eq!(error.domain(), Some(&WasmError::Application(0)));
+    assert_eq!(error.code(), "RT_000");
+    assert_eq!(error.cleanup.len(), 2);
+    assert_eq!(error.cleanup[0].cause::<u16>(), Some(&42));
+    assert_eq!(error.cleanup[1].code, "RT_RELEASE");
+    assert_eq!(c.disposals.load(SeqCst), 1);
+}
+
+#[cfg(feature = "tokio")]
+#[tokio::test(start_paused = true)]
+async fn guest_idle_retirement_waits_for_output_then_cleanup_and_terminal_disposal_wins() {
+    use std::time::Duration;
+    use tokio::sync::Notify;
+    use tokio::time::advance;
+
+    let c = Counts::default();
+    let owner = wasm(c.clone()).max_pending(1).persistent(
+        Policy::default()
+            .idle_timeout(Duration::from_secs(5))
+            .reopen_on_use(true),
+    );
+    let inc = owner.step("counter", add);
+    owner.ready().await.unwrap();
+    let output = Arc::new(Notify::new());
+    let cleanup = Arc::new(Notify::new());
+    let first = output.clone();
+    let second = cleanup.clone();
+    let held = inc.with_plugin(
+        plugin()
+            .async_output(move |n: u8, _: Context| {
+                let gate = first.clone();
+                async move {
+                    gate.notified().await;
+                    Ok::<_, ()>(n)
+                }
+            })
+            .async_finally(move |_: Context| {
+                let gate = second.clone();
+                async move {
+                    gate.notified().await;
+                    Ok::<_, ()>(())
+                }
+            }),
+    );
+    let mut run = Box::pin(held(1));
+    for gate in [&output, &cleanup] {
+        assert!(futures::poll!(&mut run).is_pending());
+        advance(Duration::from_secs(10)).await;
+        assert_eq!(c.disposals.load(SeqCst), 0);
+        assert_eq!(inc(1).await.unwrap_err().domain().unwrap().code(), "WASM_CAPACITY");
+        gate.notify_one();
+    }
+    assert_eq!(run.await.unwrap(), 1);
+    tokio::task::yield_now().await;
+    advance(Duration::from_secs(6)).await;
+    for _ in 0..100 {
+        if c.disposals.load(SeqCst) == 1 { break; }
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(c.disposals.load(SeqCst), 1);
+    owner.close().await.unwrap();
+    assert_eq!(inc(1).await.unwrap(), 1);
+    let mut active = Box::pin(held(1));
+    assert!(futures::poll!(&mut active).is_pending());
+    let mut close = Box::pin(owner.close());
+    assert!(futures::poll!(&mut close).is_pending());
+    let mut dispose = Box::pin(owner.dispose());
+    assert!(futures::poll!(&mut dispose).is_pending());
+    output.notify_one();
+    cleanup.notify_one();
+    active.await.unwrap();
+    close.await.unwrap();
+    dispose.await.unwrap();
+    assert_eq!(inc(1).await.unwrap_err().domain().unwrap().code(), "WASM_CLOSED");
+    assert_eq!(c.disposals.load(SeqCst), 2);
+}

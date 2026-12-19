@@ -54,7 +54,7 @@ A compiled `.wasm` file still needs host preparation. Reusing the module avoids 
 | `fallible::<(A, B), O, E>("name")` | Top-level WIT `result<O, E>` lifted into `WasmError::Application(E)` on failure |
 | `step("name", callback)` | Custom typed binding, including generated WIT functions using `Guest::parts` |
 
-Names and signatures are checked against the loaded component on use. Use generated WIT types for records, variants, flags and other structured values. Each call returns owned data. The host reports `WasmError::Fault` for binding errors, traps, startup or resource failures. The source must be a component when using `Component`. See the repository's document example for conversion from a Rust core module.
+An empty or whitespace-only export name returns `WASM_CONFIG` on use before guest preparation. Other names and signatures are checked against the loaded component on use. Use generated WIT types for records, variants, flags and other structured values. Each call returns owned data. The host reports `WasmError::Fault` for binding errors, traps, startup or resource failures. The source must be a component when using `Component`. See the repository's document example for conversion from a Rust core module.
 
 ## Resource controls and adapters
 

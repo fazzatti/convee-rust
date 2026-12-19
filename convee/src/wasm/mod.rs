@@ -560,6 +560,11 @@ impl<B: Bindings, I: Data, O: Data, E: Domain> Unit for Export<B, I, O, E> {
 impl<B: Bindings, I: Data, O: Data, E: Domain> crate::step::Base for Export<B, I, O, E> {}
 impl<B: Bindings, I: Data, O: Data, E: Domain, S: State> Process<S> for Export<B, I, O, E> {
     fn plan(&self) -> Plan<I, O, WasmError<E>, S> {
+        if self.name.trim().is_empty() {
+            return Plan::domain(self.name.clone(), |_, _| {
+                std::future::ready(Err(Fault::new("WASM_CONFIG", "empty export name").into()))
+            });
+        }
         let call = self.call.clone();
         Plan::leased(
             self.name.clone(),
@@ -597,7 +602,8 @@ impl<B: Bindings> Exports<B> {
     ///
     /// The callback borrows the guest exclusively and takes an owned input. Return an
     /// output, a declared application failure or a fault. Faults retire the session before
-    /// caller recovery. The name identifies this step in run history.
+    /// caller recovery. The name identifies this step in run history. An empty or
+    /// whitespace-only name yields `WASM_CONFIG` before admission or guest initialization.
     pub fn step<I: Data, O: Data, E: Domain>(
         &self,
         name: impl Into<Arc<str>>,
