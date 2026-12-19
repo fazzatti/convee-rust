@@ -148,7 +148,7 @@ def build(data, files, functions):
 def publish(report, output):
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(report, indent=2) + "\n")
-    headline = {k: v for k, v in report.items() if k not in ("functions", "rows", "methodology")}
+    headline = {k: v for k, v in report.items() if k not in ("functions", "rows", "methodology", "imports")}
     print(json.dumps(headline), flush=True)
     rows = ["## Rust source complexity and coverage", "",
             f"Highest complexity **{report['maxComplexity']}** · budget **{LIMIT}** · "

@@ -111,6 +111,26 @@ def compile_suite(temp, env):
     return tests
 
 
+def report(records, directory):
+    killed = sum(row["status"] == "killed" for row in records)
+    total = len(records)
+    summary = {
+        "score": 100 * killed / total, "killed": killed, "total": total,
+        "methodology": "A passing baseline and a failed assertion in exactly the targeted test "
+                       "are required. Build errors, aborts and timeouts are invalid.",
+        "results": records,
+    }
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "report.json").write_text(json.dumps(summary, indent=2) + "\n")
+    if path := os.getenv("GITHUB_STEP_SUMMARY"):
+        with open(path, "a") as out:
+            print(f"## Rust mutations\n\nDetected {killed} of {total} changes.\n", file=out)
+            for row in records:
+                if row["status"] != "killed":
+                    print(f"- {row['id']} ({row['status']})", file=out)
+    return summary
+
+
 def run():
     cases = catalog()
     env = {**os.environ, "CARGO_TARGET_DIR": str(ROOT / "target/runtime-mutants"),
@@ -131,6 +151,9 @@ def run():
                 raise RuntimeError(f"bad baseline for {name}\n{result.stdout}")
         print(f"All {len(required)} independent baselines passed", flush=True)
         failures = []
+        records = []
+        directory = ROOT / "target/mutation"
+        directory.mkdir(parents=True, exist_ok=True)
         for case in cases:
             exe, name = tests[case["test"]]
             try:
@@ -145,9 +168,12 @@ def run():
                 status = "timeout"
                 output = ""
             print(status, case["id"], "by", name, flush=True)
+            records.append(dict(case, status=status))
+            (directory / (case["id"] + ".log")).write_text(output or status)
             if status != "killed":
                 print(output[-1500:])
                 failures.append((case["id"], status))
+        report(records, directory)
         if failures:
             raise RuntimeError(f"undetected or invalid faults: {failures}")
         print(f"Detected all {len(cases)} Rust runtime mutations across {len({c['file'] for c in cases})} files")

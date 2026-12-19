@@ -109,6 +109,14 @@ jobs:
       - run: python3 -B verification/parity/compiler.py
       - run: cargo clippy --locked --manifest-path examples/document/Cargo.toml --all-targets -- -D warnings
       - run: cargo clippy --locked --manifest-path verification/abi/Cargo.toml --target-dir target --all-targets -- -D warnings
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: rebuilt-wasm
+          path: |
+            examples/document/generated/*.wasm
+            examples/document/generated/*.js
+            examples/document/generated/*.d.ts
+          if-no-files-found: error
   compatibility:
     strategy:
       fail-fast: false
@@ -166,6 +174,45 @@ jobs:
       - run: cargo test --locked --workspace --no-default-features --features parallel,smol,wasm,serde
       - run: python3 -B verification/architecture.py
       - run: python3 -B verification/consumer.py
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: package-consumer-and-type-depth
+          path: |
+            target/consumer/depth.json
+            target/consumer/packages.json
+          if-no-files-found: error
+  benchmarks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: fazzatti/convee
+          ref: 8309494b229c7e74bc932cfe20e8bf6e3bc59e59
+          path: examples/document/reference
+          persist-credentials: false
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
+        with:
+          deno-version: "2.9.6"
+      - run: cargo bench --locked -p convee --bench runtime
+      - run: deno task bench
+        working-directory: examples/document/reference
+      - name: Compare workload names and publish trends
+        run: |
+          cp examples/document/reference/.artifacts/bench.json target/typescript-bench.json
+          python3 -B verification/benchmarks.py
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: benchmark-trends
+          path: |
+            target/bench.json
+            target/typescript-bench.json
+            target/trends.json
+          if-no-files-found: error
   branch-coverage:
     runs-on: ubuntu-latest
     timeout-minutes: 35
@@ -252,6 +299,13 @@ jobs:
         run: |
           deno task test:mutation
           jq -e '.total == 80 and .killed == .total and (.results | length) == .total and all(.results[]; .status == "killed")' .artifacts/mutation/report.json
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: typescript-mutations
+          path: .artifacts/mutation/
+          include-hidden-files: true
+          if-no-files-found: error
   runtime-mutations:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -266,6 +320,12 @@ jobs:
           cache-on-failure: true
       - run: python3 -B verification/runtime_mutations_unit_test.py
       - run: python3 -B verification/runtime_mutations.py
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: runtime-mutations
+          path: target/mutation/
+          if-no-files-found: error
   coverage:
     runs-on: ubuntu-latest
     timeout-minutes: 30

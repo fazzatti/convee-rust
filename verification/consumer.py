@@ -1,11 +1,13 @@
 """Exercise the actual packaged crates through an independent application."""
 
+import hashlib
 import json
 import os
 import re
 import subprocess
 import tarfile
 import tempfile
+from time import perf_counter
 import tomllib
 from pathlib import Path
 
@@ -75,10 +77,14 @@ def depth():
                 cases.append("}")
     cases.append("fn main() {}")
     Path("src/main.rs").write_text("\n".join(cases))
+    start = perf_counter()
     run("cargo", "check", "--offline", "--quiet", env={
         **os.environ, "RUST_MIN_STACK": "33554432", "RUSTFLAGS": "-A dead_code",
     })
-    print("Checked 16 external consumer graphs through depth 100", flush=True)
+    summary = dict(passed=True, elapsedMs=(perf_counter() - start) * 1000, sizes=[10, 25, 50, 100],
+                   shapes=["flat", "nested"], modes=["sync", "async"])
+    (TARGET / "depth.json").write_text(json.dumps(summary, indent=2) + "\n")
+    print("Checked 16 external consumer graphs through depth 100", summary, flush=True)
 
 
 if __name__ == "__main__":
@@ -150,3 +156,14 @@ convee-macros = {{ path = "../{macros.name}" }}
         ]:
             results.append(rejected("use convee::prelude::*;\nfn main() { " + source + " }\n", code))
         assert all(results), "compile-fail diagnostic mismatch"
+        archives = {}
+        for folder in [sdk, macros]:
+            pack = ROOT / "target/package" / (folder.name + ".crate")
+            archives[folder.name] = {
+                "sha256": hashlib.sha256(pack.read_bytes()).hexdigest(),
+                "bytes": pack.stat().st_size,
+                "files": sorted(str(p.relative_to(folder)) for p in folder.rglob("*") if p.is_file()),
+            }
+        summary = dict(version=VERSION, archives=archives, examples=["quickstart", "attributes"],
+                       compilerRejections=len(results), passed=True)
+        (TARGET / "packages.json").write_text(json.dumps(summary, indent=2) + "\n")
