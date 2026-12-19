@@ -26,16 +26,18 @@ jobs:
         with:
           deno-version: "2.9.6"
       - run: python3 -B verification/parity/evidence.py reference
-      - name: Run the pinned TypeScript test inventory, consumers and stress tests
-        run: python3 verification/parity/reference.py
-      - name: Verify the reference contracts, models and negative controls
+      - name: Set up the pinned formal toolchain
+        working-directory: examples/document/reference
+        run: deno task formal:setup
+      - name: Prove shared decisions against the checked-in TypeScript translations
+        run: python3 -B verification/parity/bridge.py
+      - name: Reproduce the translations and verify the original contracts and negative controls
         working-directory: examples/document/reference
         run: |
-          deno task formal:setup
           deno task test:formal
           test -z "$(git status --porcelain --untracked-files=all -- verification)"
-      - name: Prove shared decisions against the translated TypeScript sources
-        run: python3 -B verification/parity/bridge.py
+      - name: Run the pinned TypeScript test inventory, consumers and stress tests
+        run: python3 verification/parity/reference.py
   interop:
     runs-on: ubuntu-latest
     timeout-minutes: 30

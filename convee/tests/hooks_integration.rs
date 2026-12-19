@@ -51,7 +51,27 @@ fn panicked_recovery_cannot_be_recovered_by_another_hook_of_same_unit() {
     let unit = try_step(|v: u32| Err::<u32, _>(v))
         .with_plugin(plugin().on_error(|_: u32| -> Result<u32, u32> { panic!("abort this lane") }))
         .with_plugin(plugin().recover(|_: u32| 5));
-    let e = unit(8).unwrap_err();
+    // A typed recovery cannot consume framework failures anyway. A sibling
+    // with access to the whole failure *could* recover this panic, so check
+    // directly that the engine never even enters it.
+    let calls = Arc::new(AtomicUsize::new(0));
+    let observed = calls.clone();
+    let unit = unit.with_plugin(plugin().named("sibling").on_failure(
+        move |_: ConveeError<Infallible>, _: &u32| {
+            observed.fetch_add(1, Ordering::SeqCst);
+            Ok::<_, ConveeError<()>>(17)
+        },
+    ));
+    let ctx = Context::with_capture((), Capture::All);
+    let e = unit.run_with(&ctx, 8).unwrap_err();
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+    assert!(ctx.plugin("sibling").is_none());
+    let parent = pipe(unit).with_plugin(plugin().on_failure(|e: ConveeError<()>, n: &u32| {
+        assert_eq!(e.code(), "RT_PANIC");
+        Ok::<_, ConveeError<()>>(n + 10)
+    }));
+    assert_eq!(parent(8).unwrap(), 18);
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
     assert_eq!(e.code(), "RT_PANIC");
     assert_eq!(e.trace.first().unwrap().phase, Phase::Error);
     let bad = try_step(|_: u32| -> Result<u32, u32> { std::panic::panic_any(0u8) })

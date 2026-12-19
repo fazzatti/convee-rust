@@ -18,3 +18,4 @@ curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --loca
 unzip -q "$scratch/dafny.zip" -d "$scratch"
 "$scratch/dafny/dafny" --version
 "$scratch/dafny/dafny" verify models/*.dfy --verification-time-limit 30
+python3 -B model_mutations.py "$scratch/dafny/dafny"

@@ -3,7 +3,7 @@
 Each reference suite has its own global declarations (including different
 Option types). Preserve the original equations and proofs inside distinct
 namespaces and replace only their relative includes with the exact sources.
-Run after the pinned checkout's test:formal revalidated the translations.
+The same job requires test:formal to reproduce and verify every translation.
 """
 from pathlib import Path
 import re

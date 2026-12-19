@@ -41,6 +41,7 @@ module Composition {
   method Run(edges: seq<int -> Out>, input: int) returns (last: Out, visited: nat)
     ensures visited <= |edges|
     ensures last == Chain(edges, Value(input))
+    ensures last == Chain(edges[..visited], Value(input))
     ensures last.Value? ==> visited == |edges|
     ensures last.Failed? ==> visited > 0 && Chain(edges[..visited-1],Value(input)).Value?
   {

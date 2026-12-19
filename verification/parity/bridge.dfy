@@ -135,6 +135,70 @@ module Agreement {
     assert (log == []) == (true !in failures);
   }
 
+  // Both logs are strictly increasing and select exactly the failed
+  // occurrences. Equality must preserve repetitions of the same hook.
+  lemma SamePositions(x: seq<int>, y: seq<int>)
+    requires forall i, j :: 0 <= i < j < |x| ==> x[i] < x[j]
+    requires forall i, j :: 0 <= i < j < |y| ==> y[i] < y[j]
+    requires forall v :: (v in x) == (v in y)
+    ensures x == y
+    decreases |x|
+  {
+    if |x| == 0 {
+      if |y| > 0 { assert y[0] in y; }
+      assert x == [] && y == [];
+    } else {
+      assert x[0] in x && x[0] in y;
+      var a :| 0 <= a < |y| && y[a] == x[0];
+      assert y[0] in y && y[0] in x;
+      var b :| 0 <= b < |x| && x[b] == y[0];
+      if a > 0 { assert y[0] < y[a]; }
+      if b > 0 { assert x[0] < x[b]; }
+      assert x[0] == y[0];
+      assert x == [x[0]] + x[1..];
+      assert y == [y[0]] + y[1..];
+      forall i,j | 0 <= i < j < |x[1..]| ensures x[1..][i] < x[1..][j] {
+        assert x[i+1] < x[j+1];
+      }
+      forall i,j | 0 <= i < j < |y[1..]| ensures y[1..][i] < y[1..][j] {
+        assert y[i+1] < y[j+1];
+      }
+      if x[0] in x[1..] {
+        var i :| 0 <= i < |x[1..]| && x[1..][i] == x[0];
+        assert x[0] < x[i+1];
+      }
+      if y[0] in y[1..] {
+        var i :| 0 <= i < |y[1..]| && y[1..][i] == y[0];
+        assert y[0] < y[i+1];
+      }
+      forall v: int ensures (v in x[1..]) == (v in y[1..]) {
+        assert (v in x) == (v in y);
+      }
+      SamePositions(x[1..],y[1..]);
+    }
+  }
+
+  method FinalizerLog(primary: L.Exit, faults: seq<bool>)
+      returns (ts: seq<int>, rust: seq<nat>, rejected: bool)
+    ensures ts == rust
+    ensures rejected == (primary != L.Exit.Success || true in faults)
+  {
+    ts := I.VisitFinalizers(faults,(fails: bool) => fails);
+    var original: L.Exit;
+    rust, original, rejected := L.Finalize(primary,faults);
+    L.FailureOrder(faults,0);
+    forall v: int ensures (v in ts) == (v in rust) {
+      if v in ts {
+        var k :| 0 <= k < |ts| && ts[k] == v;
+        assert 0 <= v < |faults| && faults[v];
+      }
+      if v in rust {
+        assert 0 <= v < |faults| && faults[v];
+      }
+    }
+    SamePositions(ts,rust);
+  }
+
   lemma Selection(regs: seq<P.Hook>, removed: set<nat>)
     ensures R.Select(regs,(h: P.Hook) => h.id !in removed) == P.Keep(regs,removed)
     decreases |regs|
@@ -154,6 +218,123 @@ module Agreement {
     ensures I.inputAction(false,1).wrap? && D.Transport(D.Outcome.Scalar(x)) == [x]
     ensures I.inputAction(true,|xs|).spread? && D.Transport(D.Outcome.Tuple(xs)) == xs
   {}
+
+  // Compare the complete scalar fold. Rust retains a typed error while
+  // the reference method records only that the child failed.
+  function Encode(outcome: P.Out): D.Outcome<int> {
+    if outcome.Failed? then D.Outcome.Failure else D.Outcome.Scalar(outcome.v)
+  }
+
+  function Lift(f: int -> P.Out): seq<int> -> D.Outcome<int> {
+    (args: seq<int>) => if |args| == 1 then Encode(f(args[0])) else D.Outcome.Failure
+  }
+
+  function Adapters(edges: seq<int -> P.Out>): seq<seq<int> -> D.Outcome<int>> {
+    seq(|edges|, i requires 0 <= i < |edges| => Lift(edges[i]))
+  }
+
+  lemma Prefix(edges: seq<int -> P.Out>, input: int,
+               calls: seq<seq<int>>, results: seq<D.Outcome<int>>)
+    requires D.Chained(calls,results) && 0 < |calls| <= |edges|
+    requires calls[0] == [input]
+    requires forall i :: 0 <= i < |calls| ==> results[i] == Adapters(edges)[i](calls[i])
+    ensures P.Chain(edges[..|calls|-1],P.Out.Value(input)).Value?
+    ensures Encode(P.Chain(edges[..|calls|],P.Out.Value(input))) == results[|calls|-1]
+    decreases |calls|
+  {
+    var k := |calls|-1;
+    var initial := P.Out.Value(input);
+    var prior := P.Chain(edges[..k],initial);
+    if k == 0 {
+      assert edges[..k] == [];
+    } else {
+      assert D.Chained(calls[..k],results[..k]);
+      assert calls[..k][0] == calls[0];
+      forall i | 0 <= i < k ensures results[..k][i] == Adapters(edges)[i](calls[..k][i]) {
+        assert calls[..k][i] == calls[i] && results[..k][i] == results[i];
+      }
+      Prefix(edges,input,calls[..k],results[..k]);
+      assert Encode(prior) == results[k-1];
+      assert !results[k-1].Failure?;
+      assert calls[k] == D.Transport(results[k-1]);
+    }
+    assert prior.Value? && calls[k] == [prior.v];
+    assert edges[..k+1] == edges[..k]+[edges[k]];
+    P.Append(edges[..k],[edges[k]],initial);
+    assert P.Chain([edges[k]],prior) == edges[k](prior.v);
+    assert results[k] == Lift(edges[k])(calls[k]);
+  }
+
+  lemma EarliestStop(edges: seq<int -> P.Out>, x: P.Out, a: nat, b: nat)
+    requires a <= |edges| && 0 < b <= |edges|
+    requires a < |edges| ==> P.Chain(edges[..a],x).Failed?
+    requires P.Chain(edges[..b-1],x).Value?
+    ensures b <= a
+  {
+    if a < b {
+      assert edges[..b-1] == edges[..a] + edges[a..b-1];
+      P.Append(edges[..a],edges[a..b-1],x);
+      assert P.Chain(edges[a..b-1],P.Chain(edges[..a],x)) == P.Chain(edges[..a],x);
+    }
+  }
+
+  method Pipeline(edges: seq<int -> P.Out>, input: int)
+      returns (calls: seq<seq<int>>, results: seq<D.Outcome<int>>, last: P.Out, visited: nat)
+    requires |edges| > 0
+    ensures |calls| == |results| == visited && visited > 0
+    ensures results[visited-1] == Encode(last)
+    ensures D.Chained(calls,results)
+    ensures forall i :: 0 <= i < visited ==> |calls[i]| == 1 &&
+        results[i] == Encode(edges[i](calls[i][0]))
+  {
+    calls, results := D.RunChildren(Adapters(edges),[input]);
+    last, visited := P.Run(edges,input);
+    assert |calls| > 0;
+    Prefix(edges,input,calls,results);
+    var initial := P.Out.Value(input);
+    var n := |calls|;
+    if n < |edges| {
+      assert results[n-1].Failure?;
+      assert P.Chain(edges[..n],initial).Failed?;
+    }
+    if visited < n {
+      assert last.Failed?;
+      assert edges == edges[..visited]+edges[visited..];
+      P.Append(edges[..visited],edges[visited..],initial);
+      // The native driver exposes its exact stopping prefix.
+      assert last == P.Chain(edges[..visited],initial);
+      EarliestStop(edges,initial,visited,n);
+    }
+    if n < visited {
+      if last.Value? {
+        P.Append(edges[..n],edges[n..],initial);
+        assert edges == edges[..n]+edges[n..];
+        assert P.Chain(edges[n..],P.Chain(edges[..n],initial)).Failed?;
+      } else {
+        EarliestStop(edges,initial,n,visited);
+      }
+    }
+    forall i | 0 <= i < n
+      ensures |calls[i]| == 1 && results[i] == Encode(edges[i](calls[i][0]))
+    {
+      if i > 0 {
+        ChainedAt(calls,results,i);
+        assert results[i-1] == Lift(edges[i-1])(calls[i-1]);
+        assert results[i-1].Scalar?;
+      }
+      assert results[i] == Lift(edges[i])(calls[i]);
+    }
+  }
+
+  lemma ChainedAt(calls: seq<seq<int>>, results: seq<D.Outcome<int>>, i: nat)
+    requires D.Chained(calls,results) && 0 < i < |calls|
+    ensures !results[i-1].Failure? && calls[i] == D.Transport(results[i-1])
+    decreases |calls|
+  {
+    if i+1 < |calls| {
+      ChainedAt(calls[..|calls|-1],results[..|results|-1],i);
+    }
+  }
 
   lemma Target(addressed: bool, target: string, id: string, owner: bool)
     ensures var direct := T.matchesPluginTarget(if addressed then T.Some(target) else T.None,id);
