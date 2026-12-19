@@ -356,7 +356,8 @@ impl<D: Unit> Step<D> {
     where
         D: Process<()>,
     {
-        D::Mode::drive(prepare(&self.definition, input, Entry::Root)(Context::new(())))
+        let run = prepare(&self.definition, input, Entry::Root);
+        D::Mode::drive(run(Context::new(())))
     }
 }
 

@@ -41,22 +41,21 @@ fn live_observers_see_effective_payloads_even_without_history() {
     });
     assert_eq!(inspect.run_with(&ctx, 4).unwrap(), 5);
 
-    let recover = try_step(|_: u8| Err::<u8, _>("invalid")).with_plugin(
-        plugin().on_error_with(|_: &str, v: &u8, c: &Context| {
+    let recover = try_step(|_: u8| Err::<u8, _>("invalid")).with_plugin(plugin().on_error_with(
+        |_: &str, v: &u8, c: &Context| {
             assert_eq!(c.current().input::<u8>(), Some(v));
             Ok::<_, ()>(*v + 1)
-        }),
-    );
+        },
+    ));
     assert_eq!(recover.run_with(&ctx, 8).unwrap(), 9);
 
-    let transform = step(|v: u8| v + 1).with_plugin(
-        plugin().on_output_with(|v: u8, c: &Context| {
+    let transform =
+        step(|v: u8| v + 1).with_plugin(plugin().on_output_with(|v: u8, c: &Context| {
             let live = c.current();
             assert_eq!(live.input::<u8>(), Some(&10));
             assert_eq!(live.output::<u8>(), Some(&v));
             v * 2
-        }),
-    );
+        }));
     assert_eq!(transform.run_with(&ctx, 10).unwrap(), 22);
     for saved in ctx.all().into_iter().chain(ctx.plugins()) {
         assert!(saved.input::<u8>().is_none());

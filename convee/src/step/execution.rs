@@ -460,18 +460,19 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
                 )));
             }
             let _scope = ctx.scope();
+            let finalizers = self.finally.len();
+            let (read, write) = crate::core::snapshot_needs(
+                ctx.capture() as u8,
+                self.isolated,
+                self.inputs.len(),
+                self.outputs.len(),
+                finalizers,
+            );
             let lifecycle = async {
                 if let Some(enter) = self.enter {
                     enter(&ctx)
                 }
                 let view = &ctx;
-                let (read, write) = crate::core::snapshot_needs(
-                    ctx.capture() as u8,
-                    self.isolated,
-                    self.inputs.len(),
-                    self.outputs.len(),
-                    self.finally.len(),
-                );
                 crate::core::run_gates(
                     transform::<_, _, E, _>(view, Phase::Input, input, self.inputs, read),
                     |input| async move {

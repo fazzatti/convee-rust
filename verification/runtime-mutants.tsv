@@ -121,7 +121,7 @@ skip-session-retirement	wasm/mod.rs	crate::core::settle_guest(result, || state.r
 retire-application-result	wasm/mod.rs	Ok(Err(domain))	Err(Fault::new("WASM_TRAP", "misclassified application failure"))	persistent_guest_uses_typed_application_errors_and_finite_restart_budget
 guest-capacity	ownership/mod.rs	core::admitted(life.status.active, 1, self.limit)	Some(life.status.active + 1)	shared_capacity_spans_outer_hooks_and_close_waits_for_finalizers
 ignore-worker-occupancy	batch/scheduler.rs	crate::core::room(\n            queue.waiting.len(),\n            queue.running.len(),\n            leaves.len(),\n            self.limits.pending,\n        )	crate::core::room(queue.waiting.len(), 0, leaves.len(), self.limits.pending)	reservation_checks_close_before_capacity_and_group_availability
-skip-finalizers	step/execution.rs	\n                self.finally	\n                self.finally.into_iter().take(0).collect::<Vec<_>>()	cleanup_keeps_the_first_error_and_runs_skipped_registrations
+skip-finalizers	step/execution.rs	                self.finally	                self.finally.into_iter().take(0).collect::<Vec<_>>()	cleanup_keeps_the_first_error_and_runs_skipped_registrations
 stop-after-finalizer-error	core.rs	failure(e)	failure(e); break	duplicate_rejecting_finalizers_drain_in_registration_then_enclosing_order
 discard-primary-error	core.rs	attach(result.err(), failures)	attach(None, failures)	duplicate_rejecting_finalizers_drain_in_registration_then_enclosing_order
 stop-after-transform	step/execution.rs	value = result?;	value = result?; break;	tuple_plugins_transform_each_effective_value_and_one_off_derivations_are_local
