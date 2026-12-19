@@ -74,7 +74,7 @@ The [TypeScript SDK](https://github.com/fazzatti/convee) and this crate share th
 | Persistent workers or WASM instances | `.persistent(policy)`, then explicit `close` or `dispose` |
 | Generated WIT bindings | `wasm(component).fresh()` with typed exports, or bind a custom engine |
 
-Rust threads exchange owned values and can share explicit handles such as `Arc`. Worker cancellation requests cooperation from the running code. A task blocked in native code can delay cleanup. See the [runtime guide](convee/src/runtime/README.md) before choosing a deadline.
+Rust threads can exchange owned values or share an input through `split_shared` and `job_shared`. Readers borrow `&T`. Editors receive `&mut T` and detach when an earlier version is still shared. See [shared inputs](convee/src/batch/README.md#one-input-for-several-jobs) and [snapshot ownership](convee/src/context/README.md#share-versions-of-a-large-value). Worker cancellation requests cooperation from the running code. A task blocked in native code can delay cleanup. See the [runtime guide](convee/src/runtime/README.md) before choosing a deadline.
 
 The [SDK map](verification/README.md#sdk-parity) links TypeScript exports, errors and tests to their Rust counterparts. The [verification guide](verification/README.md) covers [CRAP and coverage](verification/README.md#complexity-and-crap), benchmarks, cross-language tests and the limits of the formal proofs.
 

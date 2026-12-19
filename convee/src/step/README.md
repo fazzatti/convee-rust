@@ -25,6 +25,8 @@ Keep the returned step when adding a plugin. `with_plugin` derives a local defin
 | --- | --- | --- |
 | `step` | `I -> O` | `unit(input)` |
 | `try_step` | `I -> Result<O, E>` | `unit(input)` |
+| `step_ref`, `try_step_ref` | `&I -> O` or `&I -> Result<O, E>` | `unit(input)` |
+| `step_mut`, `try_step_mut` | `&mut I -> ()` or `&mut I -> Result<(), E>` | `unit(input)` returns the edited input on success |
 | `async_step` | `I -> Future<Output = Result<O, E>>` | `unit(input).await` |
 | `step_with`, `try_step_with` | Also accepts `&Context<S>` | `unit.run_with(&ctx, input)` |
 | `async_step_with` | Also accepts an owned `Context<S>` | `unit.run_with(&ctx, input).await` |
@@ -61,7 +63,53 @@ mod example {
 assert_eq!(example::total((7, 6)).unwrap(), 42);
 ```
 
-Inputs and outputs satisfy `Clone + Send + Sync + 'static` for snapshots and cross-thread use. Use `Arc` around large immutable values. State and domain errors can be non-cloneable. The context type is checked before execution.
+## Read, edit or forward
+
+Use `&T` to read the current version. A single `&mut T` with no return annotation forwards the edited value. **Migration note** — older definitions with this signature discarded the value. Write `-> ()` explicitly to keep that behavior. A typed return such as `-> usize` always supplies the next value.
+
+Use `#[step(pass)]` to forward a borrowed input after validation or a fallible edit. It accepts `()` or `Result<(), E>`. A failure skips the next step. Recovery receives the effective input from before the edit.
+
+```rust
+#[cfg(feature = "macros")]
+mod document {
+    use convee::prelude::*;
+
+    #[step(pass)]
+    pub fn validate(text: &str) -> Result<(), &'static str> {
+        if text.is_empty() { Err("empty document") } else { Ok(()) }
+    }
+
+    #[step]
+    pub fn normalize(text: &mut String) { text.make_ascii_lowercase(); }
+
+    #[step]
+    pub fn words(text: &str) -> usize { text.split_whitespace().count() }
+
+    #[pipe]
+    pub fn analyze() {
+        validate;
+        normalize;
+        words;
+    }
+}
+#[cfg(feature = "macros")]
+assert_eq!(document::analyze("Read Me".into()).unwrap(), 2);
+```
+
+With macros disabled, the same borrowed and edited parameters work in closures.
+
+```rust
+use convee::prelude::*;
+
+let normalize = step_mut(|text: &mut String| text.make_ascii_lowercase());
+let check = try_step_ref(|text: &String| text.parse::<u32>());
+let parse = pipe(normalize).then(check);
+assert_eq!(parse("42".into()).unwrap(), 42);
+```
+
+The caller still supplies owned inputs. Convee borrows the entire tuple if all data parameters are references. A parameter taken by value requires an owned tuple. Context injection is independent of this decision. See [shared results and capture](../context/README.md) when retaining large values.
+
+Inputs and outputs satisfy `Clone + Send + Sync + 'static` for snapshots and cross-thread use. State and domain errors can be non-cloneable. The context type is checked before execution.
 
 ```compile_fail
 use convee::prelude::*;

@@ -42,6 +42,33 @@ let _ = concurrent(step(|n: u32| n + 1))
     .split(|inc, _: ()| inc.job("wrong input"));
 ```
 
+## One input for several jobs
+
+Use `split_shared` when multiple jobs read the same document. The outer step still takes a plain `String`. The split receives a reference to an `Arc<String>`. Each `job_shared` keeps one handle until that job releases it. Readers borrow the same allocation. An editor detaches if a sibling, retained snapshot or caller still owns the input.
+
+```rust
+use convee::prelude::*;
+
+async fn summarize() {
+    let count = step_ref(|s: &String| s.split_whitespace().count());
+    let title = step_ref(|s: &String| s.lines().next().unwrap_or_default().to_owned());
+    let analyze = concurrent((count, title))
+        .split_shared(|(words, heading), text| {
+            (words.job_shared(text), heading.job_shared(text))
+        })
+        .join_values();
+
+    let result = analyze("First line\nMore".into()).await.unwrap();
+    assert_eq!(result, (3, "First line".into()));
+}
+
+#[cfg(feature = "tokio")]
+tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap()
+    .block_on(summarize());
+```
+
+For native threads, start with `parallel((worker(count), worker(title)))` and use the same split and join. A job that consumes its input by value may copy it. Distinct job payloads still use `split` and `job`. Mix both descriptor types freely in the same split. Capacity, admission, ordering and error rules stay the same.
+
 ## Failure policy
 
 Default mode waits for all admitted work and its finalizers. Any job failure skips join and produces a `BatchError` with ordered `failures`. Each reports a group and zero-based path through the split tree. `failure.downcast::<E>()` retrieves the original child error when its type matches.

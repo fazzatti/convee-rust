@@ -23,10 +23,22 @@ assert!(parse(" 107 ".into()).is_err());
 
 | Phase | Methods | What happens |
 | --- | --- | --- |
-| Input | `on_input`, `on_input_with`, `try_input`, `async_input` | Each registration transforms the previous effective input. A rejection skips the body |
+| Input | `inspect_input`, `edit_input`, `on_input`, `on_input_with`, `try_input`, `async_input` | Each registration transforms the previous effective input. A rejection skips the body |
 | Error | `on_error`, `on_error_with_input`, `on_error_with`, `recover`, `async_error`, `async_error_with` | A failed body supplies its typed error. Return `Err(next)` to continue or `Ok(output)` to recover |
-| Output | `on_output`, `on_output_with`, `try_output`, `async_output` | Transform the successful or recovered output |
+| Output | `inspect_output`, `edit_output`, `on_output`, `on_output_with`, `try_output`, `async_output` | Transform the successful or recovered output |
 | Finally | `on_finally`, `on_finally_with`, `try_finally`, `async_finally` | Run all cleanup handlers, including those whose earlier hooks were skipped |
+
+An inspector takes `&T` and returns unit. An editor takes `&mut T` and forwards the edited value. Neither changes the error type. A borrowed hook can reuse its argument across readers. An edit preserves versions that a live context or retained snapshot can still observe. For a replacement value, use `on_input` or `on_output`.
+
+```rust
+use convee::prelude::*;
+
+let policy = plugin()
+    .edit_input(|s: &mut String| s.make_ascii_lowercase())
+    .inspect_output(|n: &usize| assert_eq!(*n, 2));
+let count = step_ref(|s: &String| s.matches("ok").count());
+assert_eq!(count.with_plugin(policy)("OK ok".into()).unwrap(), 2);
+```
 
 The finalizer builder checks the callback signature immediately. Use `on_finally` for a synchronous callback returning `()`, `try_finally` for a synchronous `Result<(), H>`, or `async_finally` for a future resolving to `Result<(), H>`.
 

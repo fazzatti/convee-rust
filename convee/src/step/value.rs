@@ -12,6 +12,12 @@ pub enum Payload<T> {
     Shared(Arc<T>),
 }
 
+impl<T> From<T> for Payload<T> {
+    fn from(value: T) -> Self {
+        Self::Owned(value)
+    }
+}
+
 impl<T> Payload<T> {
     pub fn view(&self) -> &T {
         match self {

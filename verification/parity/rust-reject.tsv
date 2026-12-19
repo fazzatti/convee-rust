@@ -36,3 +36,7 @@ join-values-output	sdk	E0308	let _: Vec<u8> = concurrent(step(|n:u8|n)).collect(
 shared-job-type	sdk	E0308	let _ = concurrent(step(|n:u8| n)).split_shared(|h, v:&std::sync::Arc<u16>| h.job_shared(v)).join_values();
 shared-worker-type	sdk	E0308	let _ = parallel(worker(step(|n:u8| n))).split_shared(|h, v:&std::sync::Arc<u16>| h.job_shared(v)).join_values();
 shared-job-needs-handle	sdk	E0308	let _ = concurrent(step(|s:String| s)).split(|h, v:String| h.job_shared(&v)).join_values();
+shared-wrong-input	sdk	E0277	let _ = step_ref(|n:&u8|*n).run_shared(std::sync::Arc::new(1u16));
+shared-return-ownership	sdk	E0308	let _: u8 = step_ref(|n:&u8|*n).run_shared(1u8).unwrap();
+edit-input-type	sdk	E0631	let _ = step_mut(|n:&mut u8| *n += 1).with_plugin(plugin().edit_input(|_: &mut u16| {}));
+inspect-output-type	sdk	E0631	let _ = step_ref(|n:&u8|*n).with_plugin(plugin().inspect_output(|_: &u16|{}));

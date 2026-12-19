@@ -49,6 +49,10 @@ let _ = parallel(worker(step(|s: String| s.len())))
     .split(|w, s: String| w.job(s)).join(|n| n);
 let many = concurrent(step(|n: u8| n)).split(|w, v: Vec<u8>| w.jobs(v)).join_values();
 let _: Vec<u8> = many(vec![1, 2]).await.unwrap();
+let shared = step_mut(|n:&mut u8| *n += 1).with_plugin(plugin().edit_input(|n:&mut u8| *n += 1));
+let _: std::sync::Arc<u8> = shared.run_shared(1u8).unwrap();
+let read = step_ref(|n:&u8| *n).with_plugin(plugin().inspect_output(|_:&u8| {}));
+let _: std::sync::Arc<u8> = read.run_shared(std::sync::Arc::new(1u8)).unwrap();
 """
 
 
@@ -102,7 +106,7 @@ def run():
     require({r["source"] for r in rows} == expected, "unpaired compiler case")
     require(all(r["target"] in ("abi", "sdk") for r in rows), "invalid target")
     native = read_table("rust-reject.tsv")
-    require(len({r["source"] for r in native}) == len(native) == 37, "Rust boundary inventory")
+    require(len({r["source"] for r in native}) == len(native) == 41, "Rust boundary inventory")
     cases = rows + native
     with tempfile.NamedTemporaryFile(dir=ABI / "tests", prefix="contract_", suffix="_integration.rs",
                                      delete=False) as stub:

@@ -158,7 +158,7 @@ fn inspect_result(bytes: &[u8]) {
 
 // Exactly the same public API on both revisions. Include the one caller-side
 // allocation in both measurements whenever the terminal step consumes the input.
-fn readers_and_editors() {
+fn readers_and_editors(label: &str, capture: Capture) {
     let observe = read_first
         .with_plugin(inspect_bytes)
         .with_plugin(inspect_bytes)
@@ -172,21 +172,110 @@ fn readers_and_editors() {
         .with_plugin(inspect_result);
     let flow = pipe(pipe(inspect)).then(observe.clone());
     let source = vec![7; 65536];
-    for (capture, label) in [
-        (Capture::None, "none"),
-        (Capture::Outputs, "outputs"),
-        (Capture::All, "all"),
-    ] {
-        let ctx = Context::with_capture((), capture);
-        measure(&format!("64 KiB readers {label}"), 7, || {
-            observe.run_with(&ctx, black_box(source.clone())).unwrap()
-        });
-        measure(&format!("64 KiB editors {label}"), 10, || {
-            edit.run_with(&ctx, black_box(source.clone())).unwrap()
-        });
-        measure(&format!("64 KiB nested readers {label}"), 7, || {
+    let ctx = Context::with_capture((), capture);
+    if label.contains("nested readers") {
+        measure(label, 7, || {
             flow.run_with(&ctx, black_box(source.clone())).unwrap()
         });
+    } else if label.contains("editors") {
+        measure(label, 10, || {
+            edit.run_with(&ctx, black_box(source.clone())).unwrap()
+        });
+    } else {
+        measure(label, 7, || {
+            observe.run_with(&ctx, black_box(source.clone())).unwrap()
+        });
+    }
+}
+
+// The owned version moves the last buffer directly into its job. The candidate
+// shares the same buffer among readers. Neither build copies the source for free.
+macro_rules! fanout {
+    ($builder:expr) => {{
+        #[cfg(feature = "baseline")]
+        let split = $builder.split(|group, bytes: Vec<u8>| {
+            let mut jobs = Vec::with_capacity(8);
+            for _ in 1..8 {
+                jobs.push(group.job(bytes.clone()));
+            }
+            jobs.push(group.job(bytes));
+            jobs
+        });
+        #[cfg(not(feature = "baseline"))]
+        let split = $builder.split_shared(|group, bytes| {
+            (0..8).map(|_| group.job_shared(bytes)).collect::<Vec<_>>()
+        });
+        split.join(|rows| rows.into_iter().sum::<u32>())
+    }};
+}
+
+// A second comparison keeps Arc explicit in the public signature on both sides.
+macro_rules! manual {
+    ($builder:expr) => {{
+        $builder
+            .split(|group, bytes: Vec<u8>| {
+                let bytes = Arc::new(bytes);
+                (0..8)
+                    .map(|_| group.job(Arc::clone(&bytes)))
+                    .collect::<Vec<_>>()
+            })
+            .join(|rows| rows.into_iter().sum::<u32>())
+    }};
+}
+
+fn shared_workloads(label: &str) {
+    let source = vec![7; 65536];
+    let ctx = Context::with_capture((), Capture::None);
+    let explicit = step(|bytes: Arc<Vec<u8>>| u32::from(bytes[0]));
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .build()
+        .unwrap();
+    macro_rules! on_workers {
+        ($batch:expr) => {{
+            let owner = $batch.persistent(Policy::default());
+            runtime.block_on(owner.ready()).unwrap();
+            let batch = owner.step();
+            measure(label, 56, || {
+                runtime
+                    .block_on(batch.run_with(&ctx, black_box(source.clone())))
+                    .unwrap()
+            });
+            runtime.block_on(owner.close()).unwrap();
+        }};
+    }
+    match label {
+        "adoption shared return" => {
+            let history = Context::with_capture((), Capture::Outputs);
+            let echo = step(std::convert::identity::<Vec<u8>>);
+            measure(label, 7, || {
+                let input = black_box(source.clone());
+                #[cfg(feature = "baseline")]
+                let out = Arc::new(echo.run_with(&history, input).unwrap());
+                #[cfg(not(feature = "baseline"))]
+                let out = echo.run_shared_with(&history, input).unwrap();
+                u32::from(black_box(out)[0])
+            });
+        }
+        "adoption 8 async readers" => {
+            let batch = fanout!(concurrent(read_first).supervision(false).concurrency(8));
+            measure(label, 56, || {
+                block_on(batch.run_with(&ctx, black_box(source.clone()))).unwrap()
+            });
+        }
+        "adoption 8 native readers" => {
+            on_workers!(fanout!(parallel(worker(read_first).count(2))));
+        }
+        "manual Arc 8 async readers" => {
+            let batch = manual!(concurrent(explicit).supervision(false).concurrency(8));
+            measure(label, 56, || {
+                block_on(batch.run_with(&ctx, black_box(source.clone()))).unwrap()
+            });
+        }
+        "manual Arc 8 native readers" => {
+            on_workers!(manual!(parallel(worker(explicit).count(2))));
+        }
+        _ => panic!("unknown workload {label}"),
     }
 }
 
@@ -326,6 +415,18 @@ fn workers() {
 
 fn main() {
     if let Some(label) = std::env::args().nth(1) {
+        if label.starts_with("adoption ") || label.starts_with("manual Arc ") {
+            return shared_workloads(&label);
+        }
+        if label.contains("readers") || label.contains("editors") {
+            let capture = match label.split_whitespace().last() {
+                Some("outputs") => Capture::Outputs,
+                Some("all") => Capture::All,
+                Some("none") => Capture::None,
+                _ => panic!("unknown policy {label}"),
+            };
+            return readers_and_editors(&label, capture);
+        }
         let (policy, size) = match label.as_str() {
             "isolated 64 KiB none" => (Capture::None, 65536),
             "isolated 64 KiB outputs" => (Capture::Outputs, 65536),
@@ -340,5 +441,13 @@ fn main() {
     pipelines();
     bridge();
     workers();
-    readers_and_editors();
+    for (capture, label) in [
+        (Capture::None, "none"),
+        (Capture::Outputs, "outputs"),
+        (Capture::All, "all"),
+    ] {
+        for kind in ["readers", "editors", "nested readers"] {
+            readers_and_editors(&format!("64 KiB {kind} {label}"), capture);
+        }
+    }
 }

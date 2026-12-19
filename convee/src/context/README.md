@@ -61,29 +61,39 @@ A pipe's context must meet all child and plugin bounds. `fork` starts a new run 
 
 `Capture::None` retains metadata. `Capture::Outputs` is the default. `Capture::All` also retains effective inputs and error text. Retained snapshots and caller-held `Arc` values can extend data lifetimes. Choose the least capture needed and avoid sharing a long-lived context across unrelated requests.
 
-For a plain function step without a context or plugins, `unit(input)` and `unit.run(input)` move the values without keeping a private history. Pass a context with `run_with` to inspect results. Its default policy copies only the output and `Capture::None` copies neither value. A hook-free WASM export follows the same rules. Pipelines and batches also honor the run’s capture policy on direct calls, since a child can retain the shared history. Each child has its own capture decision. Context-aware bodies and hooks still see live values under every policy. Keep `Clone` free of side effects.
+For a plain function step without a context or plugins, `unit(input)` and `unit.run(input)` move the values without keeping a private history. Pass a context with `run_with` to inspect results. Its default policy keeps only the output and `Capture::None` retains neither value. A hook-free WASM export follows the same rules. Pipelines and batches also honor the run’s capture policy on direct calls, since a child can retain the shared history. Each child has its own capture decision. Context-aware bodies and hooks still see live values under every policy. Keep `Clone` free of side effects.
 
 With `Capture::All`, a recovered step can have both an output and an error. Its error records the last failure, including a caught panic. A failed hook's snapshot records the hook's own diagnostic. Every finalizer sees the outcome from before cleanup, even if an earlier finalizer failed. Check the returned error's `cleanup` list for every cleanup failure.
 
-## Keep full history for large immutable inputs
+## Share versions of a large value
 
-With `Capture::All`, an owned `Vec<u8>` copies its contents for each input and output snapshot. When several steps read the same bytes, use `Arc<[u8]>` to share one buffer across calls and snapshots.
+A reader can use the same allocation as a live view, a completed snapshot or another reader. Public types stay the same. An owned call returns `T` and `snapshot.output::<T>()` still borrows `&T`.
+
+| Operation | When a payload copy is needed |
+| --- | --- |
+| Read via `&T` | No copy to borrow from a shared version |
+| Edit via `&mut T` | On taking mutable access if another handle still owns that version |
+| Consume or return `T` | When a retained version must coexist with the owned value |
+| Return through `run_shared_with` | The caller and retained output use the same `Arc<T>` |
 
 ```rust
 use convee::prelude::*;
 use std::sync::Arc;
 
-let bytes: Arc<[u8]> = vec![7; 65_536].into();
-let check = step(|data: Arc<[u8]>| {
-    assert_eq!(data[0], 7);
-    data
-});
-let size = step(|data: Arc<[u8]>| data.len());
-let inspect = pipe(check.clone()).then(size);
+let normalize = step_mut(|s: &mut String| s.make_ascii_lowercase());
 let ctx = Context::with_capture((), Capture::All);
-assert_eq!(inspect.run_with(&ctx, bytes.clone()).unwrap(), 65_536);
-let saved = ctx.get(&check.id()).unwrap();
-assert!(Arc::ptr_eq(&bytes, saved.output::<Arc<[u8]>>().unwrap()));
+let original = Arc::new(String::from("ONE"));
+let result = normalize.run_shared_with(&ctx, original.clone()).unwrap();
+assert_eq!(original.as_str(), "ONE");
+assert_eq!(result.as_str(), "one");
+assert!(Arc::ptr_eq(&result, &ctx.output_of(&normalize).unwrap()));
+
+let size = step_ref(String::len);
+assert_eq!(*size.run_shared(result).unwrap(), 3);
 ```
 
-If one stage needs to edit the buffer, `Arc::make_mut` copies it when other handles still exist. Shared interior mutability can change what earlier snapshots see.
+Use `run_shared` for a fresh invocation or `run_shared_with` for a caller-supplied context. Each accepts a value or an existing `Arc<T>` and returns an `Outcome<Arc<O>, E>` in the step's normal execution mode. A new shared handle can require an allocation. For an ordinary scalar, use a normal call.
+
+An editor gets exclusive access to its version. With full history, an earlier version can remain live through many steps. `Capture::None` limits retention after completion. Context-aware callbacks and recovery can still require a live snapshot. Dropping the last strong handle releases its value. No global payload cache is involved.
+
+Keep values immutable behind shared references. Interior mutation, including through a nested `Arc<Mutex<_>>`, can affect other readers and older snapshots. Use a value with an independent `Clone` for isolated edits. If a step already accepts `Arc<[u8]>`, keep using its normal call to avoid an extra layer of handles.

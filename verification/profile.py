@@ -23,10 +23,14 @@ EXPECTED = {
 ISOLATED = (
     "isolated 64 KiB none", "isolated 64 KiB outputs", "isolated 64 KiB all",
     "isolated 16 KiB all", "isolated 256 KiB all",
+    *(f"isolated 64 KiB {kind} {policy}" for kind in ("readers", "editors", "nested readers")
+      for policy in ("none", "outputs", "all")),
+    "adoption shared return", "adoption 8 async readers", "adoption 8 native readers",
+    "manual Arc 8 async readers", "manual Arc 8 native readers",
 )
 
 
-def build(source, scratch):
+def build(source, scratch, *, baseline):
     """Compile in isolation, using the same locked dependencies for both checkouts."""
     profile = scratch / "verification/profile"
     for path in ("Cargo.toml", "convee", "convee-macros"):
@@ -37,9 +41,10 @@ def build(source, scratch):
             shutil.copy2(item, scratch / path)
     shutil.copytree(ROOT / "verification/profile", profile, ignore=shutil.ignore_patterns("target"))
     binaries = {}
+    api = ["--features", "baseline"] if baseline else []
     for mode, args in (("time", []), ("alloc", ["--features", "allocations"])):
         out = scratch / "target"
-        subprocess.run(["cargo", "build", "--release", "--locked", "--target-dir", out, *args],
+        subprocess.run(["cargo", "build", "--release", "--locked", "--target-dir", out, *api, *args],
                        cwd=profile, check=True)
         suffix = ".exe" if os.name == "nt" else ""
         binaries[mode] = scratch / (mode + suffix)
@@ -102,7 +107,9 @@ def report(data):
              f"Baseline `{data['before'][:10]}` and candidate `{data['after'][:10]}` on one runner. "
              "Times are medians of six process medians, each with nine uninstrumented samples. "
              "Faster pairs count adjacent before/after comparisons in either order. "
-             "Allocation traffic is measured separately.",
+             "Allocation traffic is measured separately. Rows marked adoption use new APIs in the "
+             "candidate and equivalent owned operations in the baseline. Manual Arc rows use "
+             "explicit shared inputs in both revisions.",
              "", "| Workload | ns/op | Time change | Faster pairs | Allocations/op | Resizes/op | Bytes/op |",
              "| --- | ---: | ---: | ---: | ---: | ---: | ---: |"]
     for name, row in data["summary"].items():
@@ -128,7 +135,7 @@ def main(baseline):
         for side, src in sources.items():
             scratch = Path(temp) / side
             scratch.mkdir()
-            binaries[side] = build(src, scratch)
+            binaries[side] = build(src, scratch, baseline=side == "before")
         timings = [run_all(binaries[side]["time"], 9) for side in ORDER]
         allocations = {side: run_all(exe["alloc"], 3) for side, exe in binaries.items()}
     info.update(timings=timings, allocations=allocations, summary=summarize(timings, allocations))

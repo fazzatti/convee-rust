@@ -45,4 +45,6 @@ The core targets Rust 1.88 and edition 2024. `default-features = false` removes 
 
 A step returns `Outcome<O, E>`, which is `Result<O, ConveeError<E>>`. Inspect `domain()`, `runtime_cause()`, `trace` and `cleanup` independently. Use `.with_plugin(...)` on the definition for local policies. `.steps()` selects a child of a pipeline. `concurrent` and `parallel` use the same `.split(...).join(...)` shape and supervise execution by default.
 
+For a large input, use `step_ref` for readers and `step_mut` for editors. Both keep the usual owned call signature. `run_shared_with` can return the same `Arc` as a retained output. With `split_shared`, multiple tasks or workers can use `job_shared` on one input.
+
 See the [capability guides and examples](https://github.com/fazzatti/convee-rust) for complete workflows.

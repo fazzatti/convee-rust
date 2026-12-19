@@ -224,7 +224,7 @@ impl<I: Data, O: Data, E: Domain, S: State> Plan<I, O, E, S> {
             id,
             true,
             move |input, ctx| f(input, ctx.clone()),
-            |out, _| out,
+            Self::nested,
         )
     }
 
@@ -240,8 +240,13 @@ impl<I: Data, O: Data, E: Domain, S: State> Plan<I, O, E, S> {
             id,
             false,
             move |input, ctx| f(input.take(), ctx.clone()),
-            |out, _| out.map(Payload::Owned),
+            Self::nested,
         )
+    }
+
+    // Built-in chains already forward payloads. Custom plans still return plain O.
+    fn nested<T: Into<Payload<O>>>(out: Outcome<T, E>, _: &Context<S>) -> Outcome<Payload<O>, E> {
+        out.map(Into::into)
     }
 
     // Borrow the invocation across polling and recovery. Only a callback taking an

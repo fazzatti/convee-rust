@@ -7,6 +7,7 @@ publish = false
 [workspace]
 
 [features]
+baseline = []
 allocations = ["dep:stats_alloc"]
 
 [dependencies]

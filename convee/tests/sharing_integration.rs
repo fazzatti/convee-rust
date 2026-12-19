@@ -464,7 +464,10 @@ async fn inline_and_deferred_gates_widen_without_changing_order_or_leaking_faile
         .with_plugin(delayed_editor)
         .with_plugin(validate_input);
     let ctx = Context::with_capture((), Capture::All);
-    let result = config.run_shared_with(&ctx, Document::new(6)).await.unwrap();
+    let result = config
+        .run_shared_with(&ctx, Document::new(6))
+        .await
+        .unwrap();
     assert_eq!(result.bytes[0], 8);
     let saved = ctx.plugin("delayed_editor").unwrap();
     assert_eq!(saved.output::<Document>().unwrap().bytes[0], 7);
@@ -493,4 +496,51 @@ fn context_free_hooks_still_capture_their_frames_and_type_panics() {
     assert_eq!(frame.phase, Phase::Input);
     let hook = ctx.plugin("read").unwrap();
     assert_eq!(hook.input::<Document>().unwrap().bytes[0], 1);
+}
+
+#[step(pass)]
+async fn wait_document(doc: &Document) {
+    std::future::pending::<()>().await;
+    std::hint::black_box(doc.address());
+}
+
+#[tokio::test]
+async fn dropping_a_pending_reader_releases_an_uncaptured_input() {
+    let input = Arc::new(Document::new(7));
+    let weak = Arc::downgrade(&input);
+    let ctx = Context::with_capture((), Capture::None);
+    let mut call = wait_document.run_shared_with(&ctx, input);
+    assert!(futures::poll!(&mut call).is_pending());
+    assert!(weak.upgrade().is_some());
+    drop(call);
+    assert!(weak.upgrade().is_none());
+}
+
+#[test]
+fn old_shared_results_outlive_history_replacement_and_release_independently() {
+    let ctx = Context::with_capture((), Capture::Outputs);
+    let first = inspect_document
+        .run_shared_with(&ctx, Document::new(1))
+        .unwrap();
+    let weak = Arc::downgrade(&first);
+    let second = inspect_document
+        .run_shared_with(&ctx, Document::new(2))
+        .unwrap();
+    assert_eq!(first.bytes[0], 1);
+    assert_eq!(second.bytes[0], 2);
+    assert!(Arc::ptr_eq(&second, &ctx.output_of(&inspect_document).unwrap()));
+    drop(first);
+    assert!(weak.upgrade().is_none());
+}
+
+#[test]
+fn a_weak_observer_cannot_recover_an_in_place_edit() {
+    let original = Arc::new(Document::new(5));
+    let weak = Arc::downgrade(&original);
+    let address = original.address();
+    let edited = increment_document.run_shared(original).unwrap();
+    assert!(weak.upgrade().is_none());
+    assert_eq!(edited.address(), address);
+    assert_eq!(edited.bytes[0], 6);
+    assert_eq!(edited.copies.load(SeqCst), 0);
 }
