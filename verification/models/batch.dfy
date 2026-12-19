@@ -71,15 +71,8 @@ module Batch {
     requires offset+Width(t) <= |tape|
     ensures var result := Rebuild(t,tape[offset..offset+Width(t)]);
       Outline(result) == Outline(t) && Order(result) == tape[offset..offset+Width(t)]
-    ensures forall i :: 0 <= i < Width(t) ==>
-      Order(Rebuild(t,tape[offset..offset+Width(t)]))[i] == tape[offset+i]
   {
     var chosen := tape[offset..offset+Width(t)];
     ExactJoin(t,chosen);
-    forall i | 0 <= i < Width(t)
-      ensures Order(Rebuild(t,chosen))[i] == tape[offset+i]
-    {
-      assert chosen[i] == tape[offset+i];
-    }
   }
 }

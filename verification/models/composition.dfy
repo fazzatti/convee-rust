@@ -211,57 +211,44 @@ module Composition {
     }
   }
 
-  // Characterize retained positions even when the same ID occurs several times.
-  function Ordinals(regs: seq<Hook>, removed: set<nat>, start: nat): seq<nat>
-    decreases |regs|
+  // The number of previous retained occurrences is the index of each
+  // surviving occurrence. This distinguishes repeated hooks with the same ID.
+  function Rank(regs: seq<Hook>, removed: set<nat>, i: nat): nat
+    requires i <= |regs|
   {
-    if regs == [] then []
-    else (if regs[0].id in removed then [] else [start]) +
-      Ordinals(regs[1..],removed,start+1)
+    |Keep(regs[..i],removed)|
   }
 
-  lemma ExactSelection(regs: seq<Hook>, removed: set<nat>, start: nat)
-    ensures var positions := Ordinals(regs,removed,start);
-      |positions| == |Keep(regs,removed)| &&
-      (forall i :: 0 <= i < |positions| ==>
-        start <= positions[i] < start+|regs| &&
-        Keep(regs,removed)[i] == regs[positions[i]-start]) &&
-      (forall i,j :: 0 <= i < j < |positions| ==> positions[i] < positions[j]) &&
-      (forall i :: 0 <= i < |regs| ==> (start+i in positions <==> regs[i].id !in removed))
-    decreases |regs|
+  lemma ExactSelection(regs: seq<Hook>, removed: set<nat>, i: nat)
+    requires i < |regs|
+    ensures regs[i].id in removed ==> Rank(regs,removed,i+1) == Rank(regs,removed,i)
+    ensures regs[i].id !in removed ==>
+      Rank(regs,removed,i+1) == Rank(regs,removed,i)+1 &&
+      Rank(regs,removed,i) < |Keep(regs,removed)| &&
+      Keep(regs,removed)[Rank(regs,removed,i)] == regs[i]
   {
-    if |regs| > 0 {
-      var r := regs[1..];
-      var suffix := Ordinals(r,removed,start+1);
-      var pos := Ordinals(regs,removed,start);
-      var kept := Keep(regs,removed);
-      var skip := if regs[0].id in removed then 0 else 1;
-      ExactSelection(r,removed,start+1);
-      assert |pos| == skip+|suffix|;
-      assert |kept| == skip+|Keep(r,removed)|;
-      assert start !in suffix;
-      forall i | 0 <= i < |pos|
-        ensures start <= pos[i] < start+|regs| && kept[i] == regs[pos[i]-start]
-      {
-        if i >= skip {
-          assert pos[i] == suffix[i-skip];
-          assert kept[i] == Keep(r,removed)[i-skip];
-          assert r[pos[i]-start-1] == regs[pos[i]-start];
-        }
-      }
-      forall i,j | 0 <= i < j < |pos| ensures pos[i] < pos[j] {
-        assert pos[j] == suffix[j-skip];
-        if i >= skip { assert pos[i] == suffix[i-skip]; }
-        else { assert pos[i] == start; }
-      }
-      forall i | 0 <= i < |regs|
-        ensures (start+i in pos <==> regs[i].id !in removed)
-      {
-        if i > 0 {
-          assert r[i-1] == regs[i];
-          assert (start+1+(i-1) in suffix <==> r[i-1].id !in removed);
-        }
-      }
+    var head := regs[..i];
+    var before := Keep(head,removed);
+    var next := regs[i];
+    var first := regs[..i+1];
+    assert first == head+[next];
+    assert regs == first+regs[i+1..];
+    StableConcatenation(head,[next],removed);
+    StableConcatenation(first,regs[i+1..],removed);
+    assert [next][1..] == [];
+    assert Keep([next],removed) == (if next.id in removed then [] else [next]);
+    if next.id !in removed {
+      assert Keep(first,removed) == before+[next];
+      assert Keep(first,removed)[|before|] == next;
     }
+  }
+
+  lemma StrictOrder(regs: seq<Hook>, removed: set<nat>, i: nat, j: nat)
+    requires i < j <= |regs| && regs[i].id !in removed
+    ensures Rank(regs,removed,i) < Rank(regs,removed,j)
+  {
+    ExactSelection(regs,removed,i);
+    StableConcatenation(regs[..i+1],regs[i+1..j],removed);
+    assert regs[..j] == regs[..i+1]+regs[i+1..j];
   }
 }
