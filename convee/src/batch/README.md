@@ -108,3 +108,14 @@ Use `try_split` or `try_join` for application-level `Result<_, BatchError>`. `sp
 A positive `timeout` covers split, queue wait, jobs and join, starting after the outer input hooks. `Context::with_timeout` overrides it. There is no default batch deadline. `handle.signal()` provides the invocation's cancellation signal. Queued work is skipped on cancellation. Started work must cooperate and is drained before the outer failure and finalizers. If a split or join callback is already running and returns its own error, the caller receives that error. A successful callback or a task outcome yields to cancellation. Long-running synchronous code can delay the deadline.
 
 Supervision is on by default and propagates through enclosing pipes. Run inside a configured executor. `.supervision(false)` leaves polling to the caller and can interrupt asynchronous cleanup if the future is abandoned.
+
+## Where the configuration belongs
+
+Set `named`, `max_pending`, `timeout`, `supervision` and `collect` before `split`. Use the split callback to describe jobs. After `join` the result is callable and accepts ordinary lifecycle plugins. The [import application](https://github.com/fazzatti/convee-rust/blob/main/examples/composition/import-review.rs) shows all three stages.
+
+## Run a complete example
+
+- [Choose whether a join sees failures](https://github.com/fazzatti/convee-rust/blob/main/examples/concurrent/settled-results.rs) — Compare an all-success import with a partial import using the same parser.
+- [Suspend while planning and reducing a batch](https://github.com/fazzatti/convee-rust/blob/main/examples/concurrent/async-split-join.rs) — Validate an incoming manifest before dispatch and complete aggregation in a fallible async join.
+
+See the [commands and expected results](https://github.com/fazzatti/convee-rust/tree/main/examples/concurrent) or the [complete lesson index](https://github.com/fazzatti/convee-rust/tree/main/examples).

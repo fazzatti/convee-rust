@@ -66,3 +66,11 @@ Load bytes, a local file or a custom source with `Component::bytes`, `file` or `
 For fuel limits, provide an `Engine` configured with `Config::consume_fuel(true)` and call `fuel_per_call`. The host replenishes the budget before each call. Size and fuel limits are opt-in. Host imports need separate safeguards. Loading, compilation and guest code are synchronous while polled. Use a dedicated worker to isolate expensive calls from latency-sensitive executor tasks.
 
 A custom engine implements `Bindings::prepare`, `Bindings::instantiate` and `Session`. Clean up partial initialization in the adapter. Implement `begin_call` to reset budgets and `dispose` to release resources. Report only declared, recoverable application failures as `WasmError::Application`.
+
+## Run a complete example
+
+- [Keep a hook between two guest functions](https://github.com/fazzatti/convee-rust/blob/main/examples/wasm/between-exports.rs) — Prepare a component once and bind its arithmetic exports to two independent steps.
+- [Distinguish compiled code from guest memory](https://github.com/fazzatti/convee-rust/blob/main/examples/wasm/instance-lifetime.rs) — Compare fresh and persistent counters and observe the state after a trap and a close.
+- [Reject oversized input and bound guest execution](https://github.com/fazzatti/convee-rust/blob/main/examples/wasm/component-limits.rs) — Configure source limits and a fuel budget, then exercise success and rejection independently.
+
+See the [commands and expected results](https://github.com/fazzatti/convee-rust/tree/main/examples/wasm) or the [complete lesson index](https://github.com/fazzatti/convee-rust/tree/main/examples).

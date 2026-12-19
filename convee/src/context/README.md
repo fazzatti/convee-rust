@@ -97,3 +97,11 @@ Use `run_shared` for a fresh invocation or `run_shared_with` for a caller-suppli
 An editor gets exclusive access to its version. With full history, an earlier version can remain live through many steps. `Capture::None` limits retention after completion. A context-aware callback or a recovery handler taking the effective input can still require a live snapshot. An error-only handler or a finalizer without context adds no such requirement. Dropping the last strong handle releases its value. No global payload cache is involved.
 
 Keep values immutable behind shared references. Interior mutation, including through a nested `Arc<Mutex<_>>`, can affect other readers and older snapshots. Use a value with an independent `Clone` for isolated edits. If a step already accepts `Arc<[u8]>`, keep using its normal call to avoid an extra layer of handles.
+
+## Run a complete example
+
+- [Supply a capability through a trait](https://github.com/fazzatti/convee-rust/blob/main/examples/context/capability.rs) — Run the same postage rule against two different application states.
+- [Choose what to remember](https://github.com/fazzatti/convee-rust/blob/main/examples/context/capture-history.rs) — Inspect a child step after its pipeline finishes and compare a fork with history disabled.
+- [Separate invocation data from plugin state](https://github.com/fazzatti/convee-rust/blob/main/examples/context/scoped-state.rs) — Keep a value across two hooks and deliberately retain only its length after cleanup.
+
+See the [commands and expected results](https://github.com/fazzatti/convee-rust/tree/main/examples/context) or the [complete lesson index](https://github.com/fazzatti/convee-rust/tree/main/examples).

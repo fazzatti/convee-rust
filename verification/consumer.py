@@ -106,9 +106,10 @@ edition = "2024"
 [profile.dev]
 debug = 0
 [features]
-runtime = ["dep:tokio", "convee/serde", "convee/wasmtime", "convee/parallel", "convee/tokio", "convee/smol"]
+async-guide = ["dep:tokio", "convee/tokio"]
+runtime = ["async-guide", "convee/serde", "convee/wasmtime", "convee/parallel", "convee/smol"]
 [dependencies]
-tokio = {{ version = "1", features = ["rt-multi-thread", "time"], optional = true }}
+tokio = {{ version = "1", features = ["macros", "rt-multi-thread", "time"], optional = true }}
 convee = {{ path = "../{sdk.name}" }}
 [patch.crates-io]
 convee-macros = {{ path = "../{macros.name}" }}
@@ -116,10 +117,17 @@ convee-macros = {{ path = "../{macros.name}" }}
         (app / "src/main.rs").write_text("fn main() {}\n")
         os.chdir(app)
         os.environ["CARGO_TARGET_DIR"] = str(TARGET)
-        for name, source in [("quickstart", ROOT / "README.md"), ("attributes", macros / "README.md")]:
-            (example,) = snippets(source)
+        quickstart, batch = snippets(ROOT / "README.md")
+        (attributes,) = snippets(macros / "README.md")
+        for name, example, flags, output in [
+            ("quickstart", quickstart, [], "Plain 2 / headline 3"),
+            ("attributes", attributes, [], ""),
+            ("batch", batch, ["--features", "async-guide"], "Rust steps / 4 words"),
+        ]:
             (app / "examples" / f"{name}.rs").write_text(example)
-            run("cargo", "run", "--offline", "--example", name)
+            result = run("cargo", "run", "--offline", "--example", name, *flags, stdout=subprocess.PIPE)
+            if result.stdout.strip() != output:
+                raise ValueError(f"incorrect {name} output {result.stdout!r}")
         run("cargo", "check", "--offline")
         depth()
         results = []
@@ -183,6 +191,6 @@ convee-macros = {{ path = "../{macros.name}" }}
                 "bytes": pack.stat().st_size,
                 "files": sorted(str(p.relative_to(folder)) for p in folder.rglob("*") if p.is_file()),
             }
-        summary = dict(version=VERSION, archives=archives, examples=["quickstart", "attributes", "package_integration"],
+        summary = dict(version=VERSION, archives=archives, examples=["quickstart", "attributes", "batch", "package_integration"],
                        compilerRejections=len(results), passed=True)
         (TARGET / "packages.json").write_text(json.dumps(summary, indent=2) + "\n")

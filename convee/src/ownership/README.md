@@ -54,3 +54,10 @@ By default a successful close leaves the owner `Closed`. With `reopen_on_use(tru
 ```
 
 Prefer explicit shutdown while the executor is alive, so the caller can await completion and inspect any release errors. Never await shutdown of an owner from inside a call that the owner must drain.
+
+## Run a complete example
+
+- [Reuse a worker and reopen it deliberately](https://github.com/fazzatti/convee-rust/blob/main/examples/workers/persistent-owner.rs) — Keep worker-local state across calls, release idle resources and permanently dispose of the owner.
+- [Distinguish compiled code from guest memory](https://github.com/fazzatti/convee-rust/blob/main/examples/wasm/instance-lifetime.rs) — Compare fresh and persistent counters and observe the state after a trap and a close.
+
+See the [worker commands and expected results](https://github.com/fazzatti/convee-rust/tree/main/examples/workers) and [guest commands](https://github.com/fazzatti/convee-rust/tree/main/examples/wasm) or the [complete lesson index](https://github.com/fazzatti/convee-rust/tree/main/examples).

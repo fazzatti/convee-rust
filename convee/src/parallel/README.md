@@ -93,3 +93,11 @@ Choose 1 to 1,024 slots per group. Each group defaults to one thread, ten second
 For expensive initialization use `worker_with_signal(|cancel| { ... })` and check `cancel.check()` between units of work. The signal covers shutdown and startup timeout. A custom thread factory must return a handle promptly. If initialization exceeds its deadline or the timer fails during startup, Convee disconnects the worker, disables the group and reports unconfirmed cleanup. The initializer can still finish on its thread, but it can never receive a job. Closing an owner with unconfirmed cleanup fails permanently, even with automatic restart enabled. Shutdown attempts every slot and reports the affected groups together.
 
 `WRK_STARTUP` covers initialization errors and startup deadlines. Match `WorkerError::StartupTimeout` for the precise case. Initial startup failure disables that group. A crash or timeout may permit a replacement for later work. A failed replacement consumes budget. The failed job is never replayed. Application errors leave healthy workers available. The common `max_pending` bound covers all jobs through caller-side cleanup.
+
+## Run a complete example
+
+- [Assign different capacities to independent workers](https://github.com/fazzatti/convee-rust/blob/main/examples/workers/independent-groups.rs) — Distribute three tile counts and three names across worker groups and rebuild the input rows.
+- [Place plugins on the caller or the worker](https://github.com/fazzatti/convee-rust/blob/main/examples/workers/plugin-scopes.rs) — Follow a batch through a whole-batch hook, caller-side dispatch and worker-side transformation.
+- [Reuse a worker and reopen it deliberately](https://github.com/fazzatti/convee-rust/blob/main/examples/workers/persistent-owner.rs) — Keep worker-local state across calls, release idle resources and permanently dispose of the owner.
+
+See the [commands and expected results](https://github.com/fazzatti/convee-rust/tree/main/examples/workers) or the [complete lesson index](https://github.com/fazzatti/convee-rust/tree/main/examples).

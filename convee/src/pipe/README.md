@@ -80,3 +80,11 @@ A derived child must still fit the enclosing plugins. If the changed error type 
 ## Identity
 
 Use `.named(...)` for stable names in manual chains. `children()` lists direct IDs and `validate()` checks them without running. Reuse of one definition is allowed. Two different definitions with the same direct ID, or a child sharing its parent's ID, produce `PIP_DUPLICATE` before any lifecycle hooks run. Context history keeps the last completion per ID.
+
+## Run a complete example
+
+- [Build a pipeline from closures](https://github.com/fazzatti/convee-rust/blob/main/examples/pipelines/compose.rs) — Turn a line of inventory data into a label, then nest the same conversion in an export.
+- [Customize one child of a named pipeline](https://github.com/fazzatti/convee-rust/blob/main/examples/pipelines/named-child.rs) — Add a channel-specific prefix before counting words, then decorate the completed receipt.
+- [Edit one use of a repeated step](https://github.com/fazzatti/convee-rust/blob/main/examples/pipelines/selected-occurrence.rs) — Apply a correction after the second of three identical increments, then undo it.
+
+See the [commands and expected results](https://github.com/fazzatti/convee-rust/tree/main/examples/pipelines) or the [complete lesson index](https://github.com/fazzatti/convee-rust/tree/main/examples).

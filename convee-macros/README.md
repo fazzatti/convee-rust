@@ -46,3 +46,27 @@ A single `pipe(first).then(next)` expression also works as the entire body. Mixi
 Generated child selectors retain the rest of the pipeline after each edit. Repeated occurrences get numbered selectors. Use `.edit(|child| ...)` at a selector to change the selected definition and rebuild its parent. Use `.without_plugin(id)` there to omit type-preserving registrations. For closures or values assembled at runtime, compose with `pipe` or `chain!` directly.
 
 The examples in this guide are checked against the packaged SDK. The proc macro crate itself has no runtime dependency on it.
+
+## Choose a declaration
+
+| Goal | Write | Caller provides |
+| --- | --- | --- |
+| A reader | `#[step] fn words(s: &str) -> usize` | An owned `String` |
+| A validator | `#[step(pass)] fn check(s: &str) -> Result<(), E>` | The input again becomes the output on success |
+| An editor | `#[step] fn trim(s: &mut String)` | An owned string, returned after editing |
+| An explicit sink | `#[step] fn consume(s: &mut String) -> ()` | An owned string, then observes a unit result |
+| A service | `#[step] fn load(key: u64, ctx: &Context<App>) -> String` | A key through `run_with(&context, key)` |
+| A reusable policy | `#[plugin] impl Limit` | A cloneable configuration with annotated hook methods |
+| A selector | `#[pipe] fn process() { read; render; }` | The first child's input |
+
+An async child makes the complete pipeline awaitable. A synchronous target can accept an async plugin after `.as_async()`. A pure computation lifted this way still runs on the polling thread. For CPU work, choose a dedicated worker.
+
+## Debug a composition
+
+1. Compile each child independently. Check whether the caller needs to own a string, a vector or a tuple.
+2. If inference fails after adding a hook, annotate its input and its error type. An input validation error and a body error can have different types. Keep the returned definition.
+3. When applying a plugin to a child, check the child’s value at that boundary. A hook on the whole pipeline sees only the outer signature.
+4. For repeated steps use the numbered selectors. If distinct definitions have identical IDs, assign unambiguous names before composition.
+5. If an application renames the dependency in Cargo, expose the generated path with `extern crate my_alias as convee;` at the crate root. Prefer the published name for ordinary use.
+
+Run [the three plugin lessons](https://github.com/fazzatti/convee-rust/tree/main/examples/plugins), [named pipelines](https://github.com/fazzatti/convee-rust/tree/main/examples/pipelines) and [trait-based context](https://github.com/fazzatti/convee-rust/blob/main/examples/context/capability.rs) for complete examples.

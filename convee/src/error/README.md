@@ -71,3 +71,11 @@ Convee errors implement `std::error::Error`, so you can use `?` in a function re
 Every frame keeps `root_run_id` across child contexts and native worker calls. Use `run_id` for one context and `invocation_id` for one call. `FrameKind` distinguishes a root, step, pipe or plugin. A plugin frame includes both the plugin ID and the ID of the unit it wraps.
 
 `report()` produces a logging projection. It caps each list at 100 entries and limits diagnostic strings to 1,024 characters. `omitted` counts additional entries. The `serde` feature makes reports serializable. Debug output can contain sensitive data, so redact application values before forwarding reports.
+
+## Run a complete example
+
+- [Tell input rejection from a body failure](https://github.com/fazzatti/convee-rust/blob/main/examples/errors/typed-recovery.rs) — Map reservations to two typed errors, then recover only an eligible body failure.
+- [Preserve a primary failure and a cleanup failure](https://github.com/fazzatti/convee-rust/blob/main/examples/errors/cleanup-trace.rs) — Inspect a write error and the separate release diagnostic after a transaction fails.
+- [Identify an error and serialize a report](https://github.com/fazzatti/convee-rust/blob/main/examples/errors/catalog-report.rs) — Match a known failure by catalog identity and log a small, explicit summary.
+
+See the [commands and expected results](https://github.com/fazzatti/convee-rust/tree/main/examples/errors) or the [complete lesson index](https://github.com/fazzatti/convee-rust/tree/main/examples).

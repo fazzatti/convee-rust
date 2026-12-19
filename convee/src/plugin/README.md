@@ -130,3 +130,11 @@ use convee::prelude::*;
 let delayed = plugin().async_output(|n: u8, _: Context| async move { Ok::<_, ()>(n) });
 let _ = step(|n: u8| n).with_plugin(delayed);
 ```
+
+## Run a complete example
+
+- [Attach a one-off input policy](https://github.com/fazzatti/convee-rust/blob/main/examples/plugins/one-plugin.rs) — Reuse a badge printer and trim stray whitespace for just one caller.
+- [Follow the four hook phases](https://github.com/fazzatti/convee-rust/blob/main/examples/plugins/hook-order.rs) — Observe how two policies transform a value, recover a failure and run cleanup.
+- [Compose reusable plugin types](https://github.com/fazzatti/convee-rust/blob/main/examples/plugins/configured-plugin.rs) — Share a normalizer, then choose a different validation policy for each label printer.
+
+See the [commands and expected results](https://github.com/fazzatti/convee-rust/tree/main/examples/plugins) or the [complete lesson index](https://github.com/fazzatti/convee-rust/tree/main/examples).
