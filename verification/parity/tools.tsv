@@ -1,7 +1,6 @@
 source	task	rust
 bench/runtime.bench.ts	bench	convee/benches/runtime.rs,verification/benchmarks.py
 tools/docs-examples.ts	docs:examples	verification/consumer.py
-tools/docs-examples.unit.test.ts	test:tooling	verification/consumer.py
 tools/formal-audit.ts	formal:audit	verification/audit.py,verification/parity/bridge.py
 tools/formal-domains.ts	verify:formal	verification/parity/proofs.tsv,verification/models
 tools/formal-faults.ts	test:formal	verification/mutations.py,verification/model_mutations.py
@@ -10,7 +9,6 @@ tools/formal/install.sh	formal:setup	verification/verify.sh,.github/workflows/ci
 tools/formal/package.json	formal:setup	verification/Cargo.toml
 tools/formal/package-lock.json	formal:setup	verification/Cargo.lock
 tools/mutation-result.ts	test:mutation	verification/runtime_mutations.py
-tools/mutation-result.unit.test.ts	test:tooling	verification/runtime_mutations_unit_test.py
 tools/mutation.ts	test:mutation	verification/runtime_mutations.py,verification/runtime-mutants.tsv
 tools/package-consumer.ts	test:consumer	verification/consumer.py,verification/package_integration.rs
 tools/package-release.ts	package:check	verification/architecture.py,verification/consumer.py
