@@ -331,7 +331,6 @@ pub struct Remote<I: Data, O: Data, E: Domain, X: Data + Default> {
     threads: Arc<Threads<I, O, E, X>>,
     seed: X,
     capture: Capture,
-    name: Arc<str>,
     marker: PhantomData<fn(I) -> (O, E)>,
 }
 
@@ -341,7 +340,6 @@ impl<I: Data, O: Data, E: Domain, X: Data + Default> Clone for Remote<I, O, E, X
             threads: self.threads.clone(),
             seed: self.seed.clone(),
             capture: self.capture,
-            name: self.name.clone(),
             marker: PhantomData,
         }
     }
@@ -356,7 +354,7 @@ impl<I: Data, O: Data, E: Domain, X: Data + Default> Unit for Remote<I, O, E, X>
     type Error = WorkerError<E>;
     type Mode = Async;
     fn id(&self) -> Arc<str> {
-        self.name.clone()
+        self.threads.step_id()
     }
 }
 impl<I: Data, O: Data, E: Domain, X: Data + Default, S: State> Process<S> for Remote<I, O, E, X> {
@@ -412,7 +410,6 @@ impl<
             threads: self.pool.clone().expect("registered group"),
             seed,
             capture,
-            name: format!("@worker/{}", self.config.name).into(),
             marker: PhantomData,
         };
         let step = (self.wrap)(Step::new(remote));

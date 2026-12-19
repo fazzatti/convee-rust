@@ -91,6 +91,7 @@ struct Budget {
 
 struct Inner<I, O, E, X> {
     config: Config,
+    step_id: Arc<str>,
     factory: Factory<I, O, E, X>,
     slots: Vec<AsyncMutex<Slot<I, O, E, X>>>,
     budget: Mutex<Budget>,
@@ -114,12 +115,17 @@ impl<I: Data, O: Data, E: Domain, X: Data + Default> Threads<I, O, E, X> {
             })
             .collect();
         Self(Arc::new(Inner {
+            step_id: format!("@worker/{}", config.name).into(),
             config,
             factory,
             slots,
             budget: Mutex::default(),
             stop: Cancellation::default(),
         }))
+    }
+
+    pub fn step_id(&self) -> Arc<str> {
+        self.0.step_id.clone()
     }
 
     pub fn available(&self) -> bool {

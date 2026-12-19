@@ -30,3 +30,6 @@ tuple-position	sdk	E0308	let _ = step(|(x,y):(u8,String)|(x,y))((String::new(),1
 catalog-meta	sdk	E0308	let kind = convee::error::ErrorCatalog::new("order", "app").define::<u32>("ORDER", "Order rejected"); let _ = kind.create("wrong");
 catalog-identity	sdk	E0616	let mut err = convee::error::CatalogError::unexpected("x"); err.kind.code = "wrong";
 catalog-guard	sdk	E0308	let k = convee::error::ErrorCatalog::new("app","s").define::<u8>("A","msg"); let _ = k.matches(&convee::error::CatalogError::unexpected("x"));
+jobs-element-type	sdk	E0271	let _ = concurrent(step(|n:u8|n)).split(|h, data:Vec<u16>| h.jobs(data)).join_values();
+worker-jobs-element-type	sdk	E0271	let _ = parallel(worker(step(|n:u8|n))).split(|h, data:Vec<u16>| h.jobs(data)).join_values();
+join-values-output	sdk	E0308	let _: Vec<u8> = concurrent(step(|n:u8|n)).collect().split(|h, ()| h.jobs([1,2])).join_values()(()).await.unwrap();

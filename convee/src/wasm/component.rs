@@ -4,14 +4,27 @@
 use super::{Bindings, Export, Exports, Fault, Session, WasmError};
 use crate::{Data, Domain, State, Step};
 use sha2::{Digest, Sha256};
-use std::{convert::Infallible, io::Read, path::PathBuf, sync::Arc};
+use std::{borrow::Cow, convert::Infallible, io::Read, path::PathBuf, sync::Arc};
 pub use wasmtime;
 use wasmtime::{
     Engine, Store,
     component::{Component as Prepared, ComponentNamedList, Instance, Lift, Linker, Lower},
 };
 
-type Source = Arc<dyn Fn(usize) -> Result<Arc<[u8]>, Fault> + Send + Sync>;
+enum Source {
+    Bytes(Arc<[u8]>),
+    Load(Box<dyn Fn(usize) -> Result<Vec<u8>, Fault> + Send + Sync>),
+}
+
+impl Source {
+    fn read(&self, limit: usize) -> Result<Cow<'_, [u8]>, Fault> {
+        match self {
+            Self::Bytes(bytes) => Ok(Cow::Borrowed(bytes)),
+            Self::Load(load) => load(limit).map(Cow::Owned),
+        }
+    }
+}
+
 type Configure<T> = Arc<dyn Fn(&mut Store<T>) -> Result<(), Fault> + Send + Sync>;
 type Imports<T> = Arc<dyn Fn(&mut Linker<T>) -> Result<(), Fault> + Send + Sync>;
 type Dispose<T> = Arc<dyn Fn(&mut T) -> Result<(), Fault> + Send + Sync>;
@@ -39,8 +52,7 @@ impl Component {
     /// Pass component bytes or component text accepted by Wasmtime. The descriptor holds a
     /// shared buffer. Invalid code is reported as `WASM_LOAD` during preparation.
     pub fn bytes(bytes: impl Into<Arc<[u8]>>) -> Self {
-        let bytes = bytes.into();
-        Self::from_source(move |_| Ok(bytes.clone()))
+        Self::from_source(Source::Bytes(bytes.into()))
     }
 
     /// Read a local component lazily. I/O failures carry WASM_LOAD.
@@ -50,10 +62,10 @@ impl Component {
     /// the file later changes.
     pub fn file(path: impl Into<PathBuf>) -> Self {
         let path = path.into();
-        Self::from_source(move |limit| {
+        Self::from_source(Source::Load(Box::new(move |limit| {
             let mut file = std::fs::File::open(&path).map_err(load_error)?;
             read_source(&mut file, limit)
-        })
+        })))
     }
 
     /// Supply a fallible byte source. Failed preparations may call this again.
@@ -61,13 +73,13 @@ impl Component {
     /// The callback returns owned component bytes or a `Fault`. Its allocations occur
     /// before size validation. Use `file` for a bounded local file read.
     pub fn loader(load: impl Fn() -> Result<Vec<u8>, Fault> + State) -> Self {
-        Self::from_source(move |_| load().map(Into::into))
+        Self::from_source(Source::Load(Box::new(move |_| load())))
     }
 
-    fn from_source(load: impl Fn(usize) -> Result<Arc<[u8]>, Fault> + State) -> Self {
+    fn from_source(source: Source) -> Self {
         Self {
             engine: Engine::default(),
-            source: Arc::new(load),
+            source,
             digest: None,
             max_bytes: usize::MAX,
             fuel: None,
@@ -107,13 +119,13 @@ fn load_error(e: std::io::Error) -> Fault {
     Fault::new("WASM_LOAD", e.to_string())
 }
 
-fn read_source(source: &mut dyn Read, limit: usize) -> Result<Arc<[u8]>, Fault> {
+fn read_source(source: &mut dyn Read, limit: usize) -> Result<Vec<u8>, Fault> {
     let mut bytes = Vec::new();
     source
         .take((limit as u64).saturating_add(1))
         .read_to_end(&mut bytes)
         .map_err(load_error)?;
-    Ok(bytes.into())
+    Ok(bytes)
 }
 
 impl<T: 'static> Component<T> {
@@ -232,7 +244,7 @@ impl<T: Send + 'static> Bindings for Component<T> {
     fn prepare(&self) -> Result<Prepared, Fault> {
         use crate::core::{SourceRejection, validate_source};
 
-        let bytes = (self.source)(self.max_bytes)?;
+        let bytes = self.source.read(self.max_bytes)?;
         validate_source(bytes.len(), self.max_bytes, self.digest, || {
             Sha256::digest(&bytes).into()
         })

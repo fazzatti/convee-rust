@@ -1,13 +1,43 @@
 use super::*;
 
+#[tokio::test]
+async fn a_missed_cache_hit_is_rechecked_before_another_preparation() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let calls = Arc::new(AtomicUsize::new(0));
+    let count = calls.clone();
+    let module = crate::wasm(Component::loader(move || {
+        count.fetch_add(1, Ordering::SeqCst);
+        Ok(b"(component)".to_vec())
+    }));
+    module.preload().await.unwrap();
+    // Simulate a second caller that saw an empty cache and waited on the mutex.
+    module.code.prepare_shared().await.unwrap();
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn preparation_borrows_static_bytes_and_moves_loaded_buffers() {
+    let shared: Arc<[u8]> = Arc::from([3u8; 32]);
+    let component = Component::bytes(shared.clone());
+    let read = component.source.read(32).unwrap();
+    assert!(matches!(read, Cow::Borrowed(_)));
+    assert_eq!(read.as_ptr(), shared.as_ptr());
+
+    let bytes = vec![4u8; 65536];
+    let ptr = bytes.as_ptr();
+    let once = std::sync::Mutex::new(Some(bytes));
+    let component = Component::loader(move || Ok(once.lock().unwrap().take().unwrap()));
+    let read = component.source.read(65536).unwrap();
+    assert!(matches!(read, Cow::Owned(_)));
+    assert_eq!(read.as_ptr(), ptr);
+}
+
 #[test]
 fn file_reads_are_bounded_even_when_size_is_unknown() {
     let bytes = read_source(&mut std::io::repeat(7), 30).unwrap();
-    assert_eq!(bytes.as_ref(), [7; 31]);
-    assert_eq!(
-        read_source(&mut &b"ok"[..], usize::MAX).unwrap().as_ref(),
-        b"ok"
-    );
+    assert_eq!(bytes, [7; 31]);
+    assert_eq!(read_source(&mut &b"ok"[..], usize::MAX).unwrap(), b"ok");
     struct Broken;
     impl Read for Broken {
         fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {

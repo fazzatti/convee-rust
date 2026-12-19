@@ -15,7 +15,8 @@ pub(crate) type Finalizer<S> = (Arc<str>, Hook<(), Result<(), Diagnostic>, S>);
 type Release<S> = Hook<(), Result<(), Diagnostic>, S>;
 type Admission<S> = Box<dyn FnOnce(&Context<S>) + Send>;
 type RecoveryHook<I, O, E, N, S> = Hook<(ConveeError<E>, Arc<I>), Outcome<O, N>, S>;
-type Body<I, O, E, S> = Hook<I, Outcome<O, E>, S>;
+type Body<I, O, E, S> =
+    Box<dyn for<'a> FnOnce(I, &'a Context<S>) -> BoxFuture<'a, Outcome<O, E>> + Send>;
 
 /// A single invocation's private lifecycle. The runtime consumes the plan exactly once.
 ///
@@ -32,7 +33,7 @@ pub struct Plan<I, O, E, S, G = std::convert::Infallible> {
     pub(crate) kind: crate::FrameKind,
     pub(crate) supervised: bool,
     pub(crate) invalid: Option<Arc<str>>,
-    pub(crate) body: Body<I, O, E, S>,
+    body: Body<I, O, E, S>,
     pub(crate) id: Arc<str>,
 }
 
@@ -113,7 +114,7 @@ impl<I: Data, O: Data, E: Domain, S: State> Plan<I, O, E, S> {
         id: impl Into<Arc<str>>,
         f: impl FnOnce(I) -> F + Send + 'static,
     ) -> Self {
-        let mut plan = Self::domain(id, move |input, _| f(input));
+        let mut plan = Self::build(id, move |input, _| f(input), Self::application);
         plan.isolated = true;
         plan
     }
@@ -126,12 +127,11 @@ impl<I: Data, O: Data, E: Domain, S: State> Plan<I, O, E, S> {
         id: impl Into<Arc<str>>,
         f: impl FnOnce(I, Context<S>) -> F + Send + 'static,
     ) -> Self {
-        Self::new(id, move |input, ctx| async move {
-            let frame = ctx.frame.clone();
-            f(input, ctx)
-                .await
-                .map_err(|e| ConveeError::application(e, frame))
-        })
+        Self::build(id, move |input, ctx| f(input, ctx.clone()), Self::application)
+    }
+
+    fn application(result: Result<O, E>, ctx: &Context<S>) -> Outcome<O, E> {
+        result.map_err(|e| ConveeError::application(e, ctx.frame.clone()))
     }
 
     /// Build a plan whose callback produces a complete outcome.
@@ -141,6 +141,16 @@ impl<I: Data, O: Data, E: Domain, S: State> Plan<I, O, E, S> {
     pub fn new<F: Future<Output = Outcome<O, E>> + Send + 'static>(
         id: impl Into<Arc<str>>,
         f: impl FnOnce(I, Context<S>) -> F + Send + 'static,
+    ) -> Self {
+        Self::build(id, move |input, ctx| f(input, ctx.clone()), |out, _| out)
+    }
+
+    // Borrow the invocation across polling and recovery. Only a callback taking an
+    // owned Context needs a clone, and only an application error needs a frame copy.
+    fn build<T: Send + 'static, F: Future<Output = T> + Send + 'static>(
+        id: impl Into<Arc<str>>,
+        f: impl FnOnce(I, &Context<S>) -> F + Send + 'static,
+        finish: fn(T, &Context<S>) -> Outcome<O, E>,
     ) -> Self {
         Self {
             isolated: false,
@@ -155,8 +165,8 @@ impl<I: Data, O: Data, E: Domain, S: State> Plan<I, O, E, S> {
             id: id.into(),
             body: Box::new(move |v, ctx| {
                 async move {
-                    let task = async { f(v, ctx.clone()).await };
-                    let result = guarded(&ctx, task)
+                    let task = async { finish(f(v, ctx).await, ctx) };
+                    let result = guarded(ctx, task)
                         .await
                         .unwrap_or_else(|d| Err(ConveeError::fault(d)));
                     if let Err(e) = &result {
@@ -238,7 +248,7 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
             id: step,
             body: Box::new(move |v, ctx| {
                 async move {
-                    let result = body(v, ctx.clone()).await;
+                    let result = body(v, ctx).await;
                     let hook_failed = result.is_err() && ctx.recovery_failed();
                     if !crate::core::recoverable(result.is_err(), hook_failed) {
                         return result.map_err(|e| ConveeError {
@@ -476,7 +486,7 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
                 crate::core::run_gates(
                     transform::<_, _, E, _>(view, Phase::Input, input, self.inputs, read),
                     |input| async move {
-                        (self.body)(input, view.clone())
+                        (self.body)(input, view)
                             .await
                             .map_err(|e| e.map(|v| G::combine(Ok(v))))
                     },

@@ -58,7 +58,7 @@ forget-target	context/mod.rs	ctx.frame.plugin = Some(id.clone());	ctx.frame.plug
 progress-history	context/mod.rs	h.last.replace(self.frame.step.clone())	None	plugin_inspection_and_snapshots
 missing-frame	context/mod.rs	h.steps.insert(self.frame.step.clone(), snap)	None	plugin_inspection_and_snapshots
 plugin-history	context/mod.rs	h.plugins.insert(id.clone(), snap)	None	plugin_inspection_and_snapshots
-forget-lease	context/mod.rs	ctx.active.store(false, Ordering::Release);	();	retained_views_and_abandoned_calls_release_payloads
+forget-lease	context/mod.rs	ctx.active().store(false, Ordering::Release);	();	retained_views_and_abandoned_calls_release_payloads
 skip-clean-invocation	context/mod.rs	scoped.clear();	();	retained_views_and_abandoned_calls_release_payloads
 no-failure-retention	context/mod.rs	lock(&self.live.values).error = Some(e);	();	hook_history_records_its_own_failure_without_leaking_it_to_sibling_finalizers
 diagnostic-source	error/report.rs	extra_trace + extra_cleanup	extra_trace	diagnostic_limits_are_inclusive_per_list_even_with_large_siblings
@@ -73,7 +73,7 @@ missing-ownership	batch/job.rs	occurrence(v.split, self.split, v.leaves.len(), v
 rollback-unsafe	core.rs	SetupFailure::Rollback	SetupFailure::Initial	failed_startup_rollback_prevents_every_future_generation
 empty-admission	core.rs	fits(queued, running, bound)	false	admission_and_join_include_empty_overflow_and_partial_failure
 restart-zero	core.rs	used < limit	used + 1 < limit	persistent_guest_uses_typed_application_errors_and_finite_restart_budget
-session-cold-cache	wasm/mod.rs	self.prepared.set(code.clone())	Ok(())	code_preparation_is_shared_but_fresh_guests_are_not
+session-cold-cache	wasm/mod.rs	code.prepared.set(prepared)	Err(prepared)	code_preparation_is_shared_but_fresh_guests_are_not
 export-metering	wasm/mod.rs	session.begin_call()?;	();	a_failed_call_budget_retires_before_entering_the_guest
 guest-blank	wasm/mod.rs	self.name.trim().is_empty() || self.binding.trim().is_empty()	false	blank_names_fail_before_loading_imports_or_claiming_an_owner
 guest-replacement-count	wasm/mod.rs	state.used = next;	state.used = next + 1;	persistent_guest_uses_typed_application_errors_and_finite_restart_budget
@@ -128,7 +128,7 @@ stop-after-transform	step/execution.rs	value = result?;	value = result?; break;	
 omit-snapshot-entry	context/store.rs	*kind == id	false	store_membership_and_snapshots_preserve_typed_identity
 lose-step-lookup	context/mod.rs	lock(&self.root.history).steps.get(id).cloned()	None	effective_input_recovery_and_order
 lose-plugin-lookup	context/mod.rs	lock(&self.root.history).plugins.get(id).cloned()	None	repeated_plugin_id_shares_state_without_redirecting_active_frames
-always-no-current	context/mod.rs	self.active.load(Ordering::Acquire).then(|| self.current())	None	repeated_plugin_id_shares_state_without_redirecting_active_frames
+always-no-current	context/mod.rs	self.active().load(Ordering::Acquire).then(|| self.current())	None	repeated_plugin_id_shares_state_without_redirecting_active_frames
 reset-plugin-store	context/mod.rs	lock(&self.root.history)\n            .plugin_stores\n            .entry(id)\n            .or_default()\n            .clone()	Store::default()	repeated_plugin_id_shares_state_without_redirecting_active_frames
 stale-gate-record	step/execution.rs	        record(&value);	        ();	effective_input_recovery_and_order
 skip-output-plugins	core.rs	output(result).await	Ok(result)	all_six_builder_orders_keep_the_same_effective_input_and_output

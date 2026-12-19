@@ -15,6 +15,8 @@ assert!(parse("x".into()).unwrap_err().domain().is_some());
 assert_eq!(pipe(parse).then(double)("21".into()).unwrap(), 42);
 ```
 
+Keep the returned step when adding a plugin. `with_plugin` derives a local definition, so Rust warns if you discard it. Cloning a definition keeps its identity and starts with a fresh call cache.
+
 ## Choose a constructor
 
 | Function | Signature of the body | Call |

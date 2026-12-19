@@ -10,6 +10,16 @@ use std::sync::{
     atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst},
 };
 
+#[test]
+fn adapter_faults_limit_characters_without_splitting_unicode() {
+    for count in [0, 1023, 1024, 1025, 5000] {
+        let detail = "界".repeat(count);
+        let fault = Fault::new("WASM_LOAD", &detail);
+        assert_eq!(fault.message.as_ref(), "界".repeat(count.min(1024)));
+        assert!(fault.causes.is_empty());
+    }
+}
+
 #[derive(Clone, Default)]
 struct Counts {
     loads: Arc<AtomicUsize>,

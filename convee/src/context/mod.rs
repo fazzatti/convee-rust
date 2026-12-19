@@ -85,6 +85,7 @@ impl Snapshot {
 // Most calls never ask for an invocation store.
 #[derive(Default)]
 struct Invocation {
+    active: AtomicBool,
     values: Mutex<Live>,
     scoped: OnceLock<Store>,
 }
@@ -122,7 +123,7 @@ pub struct Context<S = ()> {
     root: Arc<Root<S>>,
     pub(crate) frame: Frame,
     live: Arc<Invocation>,
-    active: Arc<AtomicBool>,
+    hook_active: Option<Arc<AtomicBool>>,
     pub(crate) cancel: crate::runtime::Cancellation,
     pub(crate) supervised: bool,
     pub(crate) timeout: Option<std::time::Duration>,
@@ -141,7 +142,7 @@ impl<S> Clone for Context<S> {
             root: self.root.clone(),
             frame: self.frame.clone(),
             live: self.live.clone(),
-            active: self.active.clone(),
+            hook_active: self.hook_active.clone(),
             cancel: self.cancel.clone(),
             supervised: self.supervised,
             timeout: self.timeout,
@@ -192,7 +193,7 @@ impl<S> Context<S> {
                 root: origin,
                 history: Mutex::default(),
             }),
-            active: Arc::new(AtomicBool::new(false)),
+            hook_active: None,
             live: Arc::default(),
             frame,
             cancel,
@@ -297,13 +298,17 @@ impl<S> Context<S> {
         self.live.scoped.get_or_init(Store::default)
     }
 
+    fn active(&self) -> &AtomicBool {
+        self.hook_active.as_deref().unwrap_or(&self.live.active)
+    }
+
     /// Live frame of an executing body or hook. Returns None for a root view
     /// or after this callback or invocation has completed.
     ///
     /// Use the snapshot for observation while the callback runs. A retained context returns
     /// `None` after its scope ends, including on an abandoned future.
     pub fn try_current(&self) -> Option<Snapshot> {
-        self.active.load(Ordering::Acquire).then(|| self.current())
+        self.active().load(Ordering::Acquire).then(|| self.current())
     }
 
     /// Current metadata. Outside execution, data obeys the run capture policy.
@@ -319,7 +324,7 @@ impl<S> Context<S> {
             error: live.error.clone(),
         };
         drop(live);
-        if !self.active.load(Ordering::Acquire) {
+        if !self.active().load(Ordering::Acquire) {
             snap.retain(self.capture(), None);
         }
         snap
@@ -474,8 +479,11 @@ impl<S> Context<S> {
             plugin: None,
         };
         Self {
-            active: Arc::new(AtomicBool::new(true)),
-            live: Arc::default(),
+            hook_active: None,
+            live: Arc::new(Invocation {
+                active: AtomicBool::new(true),
+                ..Default::default()
+            }),
             frame,
             ..self
         }
@@ -483,7 +491,7 @@ impl<S> Context<S> {
 
     pub(crate) fn hook(&self, id: &Arc<str>, phase: Phase) -> Self {
         let mut ctx = self.clone();
-        ctx.active = Arc::new(AtomicBool::new(true));
+        ctx.hook_active = Some(Arc::new(AtomicBool::new(true)));
         ctx.frame.kind = FrameKind::Plugin;
         ctx.frame.phase = phase;
         ctx.frame.plugin = Some(id.clone());
@@ -544,7 +552,7 @@ pub(crate) struct Scope<'a, S>(&'a Context<S>);
 impl<S> Drop for Scope<'_, S> {
     fn drop(&mut self) {
         let ctx = self.0;
-        ctx.active.store(false, Ordering::Release);
+        ctx.active().store(false, Ordering::Release);
         if ctx.frame.plugin.is_none() {
             let old = std::mem::take(&mut *lock(&ctx.live.values));
             if let Some(scoped) = ctx.live.scoped.get() {

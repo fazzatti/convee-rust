@@ -40,14 +40,14 @@ impl Fault {
     /// Supply a static code and message. The returned fault keeps up to 1,024 characters of
     /// the message and starts with no nested causes.
     pub fn new(code: &'static str, message: impl AsRef<str>) -> Self {
+        let message = message.as_ref();
+        let end = message
+            .char_indices()
+            .nth(1024)
+            .map_or(message.len(), |(index, _)| index);
         Self {
             code,
-            message: message
-                .as_ref()
-                .chars()
-                .take(1024)
-                .collect::<String>()
-                .into(),
+            message: Arc::from(&message[..end]),
             causes: vec![],
         }
     }
@@ -192,22 +192,31 @@ pub trait Bindings: State {
     fn instantiate(&self, prepared: &Self::Prepared) -> Result<Self::Guest, Fault>;
 }
 
-type Load<P> = Shared<BoxFuture<'static, Result<Arc<P>, Fault>>>;
+type Load = Shared<BoxFuture<'static, Result<(), Fault>>>;
 
 struct Code<B: Bindings> {
     id: u64,
     binding: B,
-    prepared: OnceLock<Arc<B::Prepared>>,
-    pending: Mutex<Option<(u64, Load<B::Prepared>)>>,
+    prepared: OnceLock<B::Prepared>,
+    pending: Mutex<Option<(u64, Load)>>,
 }
 
 impl<B: Bindings> Code<B> {
-    async fn load(self: &Arc<Self>) -> Result<Arc<B::Prepared>, Fault> {
+    async fn load(self: &Arc<Self>) -> Result<&B::Prepared, Fault> {
         Active::check(self.id)?;
+        if let Some(code) = self.prepared.get() {
+            return Ok(code);
+        }
+        self.prepare_shared().await?;
+        Ok(self.prepared.get().expect("successful preparation"))
+    }
+
+    async fn prepare_shared(self: &Arc<Self>) -> Result<(), Fault> {
         let (id, future) = {
             let mut pending = lock(&self.pending);
-            if let Some(prepared) = self.prepared.get() {
-                return Ok(prepared.clone());
+            // A concurrent load may have published while we waited for the lock.
+            if self.prepared.get().is_some() {
+                return Ok(());
             }
             pending
                 .get_or_insert_with(|| {
@@ -216,7 +225,8 @@ impl<B: Bindings> Code<B> {
                         let code = weak.upgrade().expect("active preload");
                         let _active = Active::mark(code.id);
                         let prepared = boundary(|| code.binding.prepare())?;
-                        Ok(Arc::new(prepared))
+                        let _ = code.prepared.set(prepared);
+                        Ok(())
                     }
                     .boxed()
                     .shared();
@@ -228,9 +238,6 @@ impl<B: Bindings> Code<B> {
         let mut pending = lock(&self.pending);
         if pending.as_ref().is_some_and(|p| p.0 == id) {
             *pending = None;
-            if let Ok(code) = &result {
-                let _ = self.prepared.set(code.clone());
-            }
         }
         result
     }
@@ -364,7 +371,7 @@ impl<B: Bindings> Generation<B> {
         let code = self.code.load().await?;
         let mut state = self.state.lock().await;
         let _active = Active::mark(self.owner);
-        self.ensure(&mut state, &code)?;
+        self.ensure(&mut state, code)?;
         let guest = state.current.as_mut().expect("initialized session");
         let result = boundary(|| match run(guest) {
             Ok(value) => Ok(Ok(value)),
@@ -460,7 +467,7 @@ impl<B: Bindings> Module<B> {
     /// A failed preparation returns its fault. The next request can try again. Recursive
     /// loading on the same thread returns `WASM_REENTRANT`.
     pub async fn preload(&self) -> Result<(), Fault> {
-        self.code.load().await.map(drop)
+        self.code.load().await.map(|_| ())
     }
     /// Bind exports to independent, invocation-owned sessions with one shared admission
     /// budget.
@@ -614,7 +621,7 @@ impl<B: Bindings> Exports<B> {
     pub async fn preload(&self) -> Result<(), Fault> {
         Active::check(self.owner)?;
         self.pool.check()?;
-        self.code.load().await.map(drop)
+        self.code.load().await.map(|_| ())
     }
 
     /// Bind a typed function or adapter closure. Input and result types are

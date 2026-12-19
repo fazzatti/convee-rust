@@ -47,6 +47,8 @@ let flow = concurrent(step(|s: String| s.len()))
 let _: usize = flow(String::new()).await.unwrap();
 let _ = parallel(worker(step(|s: String| s.len())))
     .split(|w, s: String| w.job(s)).join(|n| n);
+let many = concurrent(step(|n: u8| n)).split(|w, v: Vec<u8>| w.jobs(v)).join_values();
+let _: Vec<u8> = many(vec![1, 2]).await.unwrap();
 """
 
 
@@ -100,7 +102,7 @@ def run():
     require({r["source"] for r in rows} == expected, "unpaired compiler case")
     require(all(r["target"] in ("abi", "sdk") for r in rows), "invalid target")
     native = read_table("rust-reject.tsv")
-    require(len({r["source"] for r in native}) == len(native) == 31, "Rust boundary inventory")
+    require(len({r["source"] for r in native}) == len(native) == 34, "Rust boundary inventory")
     cases = rows + native
     with tempfile.NamedTemporaryFile(dir=ABI / "tests", prefix="contract_", suffix="_integration.rs",
                                      delete=False) as stub:

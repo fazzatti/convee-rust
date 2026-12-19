@@ -175,8 +175,26 @@ fn bridge() {
     block_on(owner.close()).unwrap();
 }
 
+fn workers() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .build()
+        .unwrap();
+    let owner = parallel(worker(step(inc)).count(2))
+        .split(|h, n: u32| (0..n).map(|v| h.job(v)).collect::<Vec<_>>())
+        .join(|values| values.into_iter().sum::<u32>())
+        .persistent(Policy::default());
+    runtime.block_on(owner.ready()).unwrap();
+    let batch = owner.step();
+    measure("8 jobs on 2 warm workers", 36, || {
+        runtime.block_on(batch(black_box(8))).unwrap()
+    });
+    runtime.block_on(owner.close()).unwrap();
+}
+
 fn main() {
     payloads();
     pipelines();
     bridge();
+    workers();
 }
