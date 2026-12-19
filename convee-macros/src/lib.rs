@@ -299,7 +299,11 @@ fn expand_step(attr: Tokens, mut item: ItemFn) -> syn::Result<Tokens> {
             }
         ))
     } else {
-        let invoke = if fallible { invoke } else { quote!(Ok(#invoke)) };
+        let invoke = if fallible {
+            invoke
+        } else {
+            quote!(Ok(#invoke))
+        };
         if state.is_some() {
             quote!(::convee::Plan::domain(::convee::Unit::id(self), |(#(#vars),*):Self::Input, __ctx| async move { #invoke }))
         } else {

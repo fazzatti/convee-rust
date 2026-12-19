@@ -133,7 +133,7 @@ reset-plugin-store	context/mod.rs	lock(&self.root.history)\n            .plugin_
 stale-gate-record	step/execution.rs	Ok(value.record(ctx, phase, exposure(record, borrows)))	Ok(value)	effective_input_recovery_and_order
 skip-output-plugins	core.rs	output(result).await	Ok(result)	all_six_builder_orders_keep_the_same_effective_input_and_output
 skip-worker-middleware	parallel/worker.rs	crate::step::execution::child(&step.definition, ctx, input)	let mut plan = <D as crate::Process<S>>::plan(&step.definition); plan.inputs.clear(); plan.outputs.clear(); plan.execute(ctx, input.take())	groups_preserve_order_and_apply_three_separate_plugin_layers
-invert-gate-order	step/execution.rs	transform::<_, _, E, _>(view, Phase::Input, input, self.inputs, read, self.borrows)	transform::<_, _, E, _>(view, Phase::Input, input, self.inputs.into_iter().rev().collect(), read, self.borrows)	tuple_plugins_transform_each_effective_value_and_one_off_derivations_are_local
+invert-gate-order	step/execution.rs	                        self.inputs	                        self.inputs.into_iter().rev().collect()	tuple_plugins_transform_each_effective_value_and_one_off_derivations_are_local
 reset-step-store	context/mod.rs	lock(&self.root.history)\n            .step_stores\n            .entry(id)\n            .or_default()\n            .clone()	Store::default()	typed_orders_share_request_metadata_between_independent_steps
 unneeded-clone	step/execution.rs	plan.access = Access::None;	plan.access = Access::Live;	isolated_steps_copy_only_the_payloads_selected_for_history
 skip-output-observer	step/execution.rs	self.outputs.len()	0	live_observers_see_effective_payloads_even_without_history
@@ -146,3 +146,8 @@ copy-guest-input	wasm/mod.rs	plan.access = crate::core::Access::None;	plan.acces
 copy-private-output	step/mod.rs	prepare(&self.definition, input, Entry::Fresh)	prepare(&self.definition, input, Entry::Root)	direct_calls_skip_private_history_but_caller_owned_contexts_keep_it
 forget-child-history	core.rs	observed || !fresh || access != Access::None	observed || !fresh	fresh_pipelines_and_batches_preserve_history_reachable_from_children
 forget-caller-history	core.rs	observed || input && history	observed	direct_calls_skip_private_history_but_caller_owned_contexts_keep_it
+clone-at-read	step/value.rs	let saved = value.share();	let saved = Arc::new(value.view().clone());	borrowed_nested_readers_and_gates_share_one_original_across_suspension
+discard-shared-job	batch/job.rs	self.describe(Payload::Shared(input.clone()))	self.job(input.as_ref().clone())	shared_fanout_clones_handles_and_isolates_mutating_siblings
+discard-input-handoff	step/execution.rs	prepare_value::<S, D, Forward>(definition, input, Entry::Child)(ctx)	prepare_value::<S, D, Forward>(definition, Payload::Owned(input.take()), Entry::Child)(ctx)	borrowed_nested_readers_and_gates_share_one_original_across_suspension
+worker-clones-reader	parallel/worker.rs	remote.threads.call(i, ctx, rt).await	remote.threads.call(Payload::Owned(i.take()), ctx, rt).await	shared_native_workers_receive_one_buffer_through_both_plugin_layers
+duplicate-edit	step/value.rs	Arc::make_mut(value)	{ *value = Arc::new(value.as_ref().clone()); let original = value.clone(); let next = Arc::make_mut(value); drop(original); next }	a_mutable_step_detaches_exactly_when_an_earlier_snapshot_survives

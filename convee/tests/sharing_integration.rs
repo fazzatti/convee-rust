@@ -13,9 +13,9 @@ struct Document {
 }
 
 impl Document {
-    fn new(marker: u8) -> Self {
+    fn new(byte: u8) -> Self {
         Self {
-            bytes: vec![marker; 65536],
+            bytes: vec![byte; 65536],
             copies: Arc::default(),
         }
     }
@@ -67,23 +67,37 @@ fn marker(doc: &Document) -> u8 {
 
 #[plugin(input)]
 fn observe_input(doc: &Document, c: &Context) {
-    assert_eq!(doc.address(), c.current().input::<Document>().unwrap().address());
+    assert_eq!(
+        doc.address(),
+        c.current().input::<Document>().unwrap().address()
+    );
 }
 
 #[plugin(output)]
 fn observe_output(doc: &Document, c: &Context) {
-    assert_eq!(doc.address(), c.current().output::<Document>().unwrap().address());
+    assert_eq!(
+        doc.address(),
+        c.current().output::<Document>().unwrap().address()
+    );
 }
 
 #[plugin(input)]
 fn validate_input(doc: &Document) -> Result<(), &'static str> {
-    if doc.bytes[0] == 0 { Err("input") } else { Ok(()) }
+    if doc.bytes[0] == 0 {
+        Err("input")
+    } else {
+        Ok(())
+    }
 }
 
 #[plugin(output)]
 async fn validate_output(doc: &Document) -> Result<(), &'static str> {
     tokio::task::yield_now().await;
-    if doc.bytes[0] == 1 { Err("output") } else { Ok(()) }
+    if doc.bytes[0] == 1 {
+        Err("output")
+    } else {
+        Ok(())
+    }
 }
 
 #[pipe]
@@ -110,9 +124,17 @@ async fn borrowed_nested_readers_and_gates_share_one_original_across_suspension(
         assert_eq!(copies.load(SeqCst), 0);
         let hook = ctx.plugin("observe_output").unwrap();
         assert_eq!(hook.input::<Document>().is_some(), capture == Capture::All);
-        assert_eq!(hook.output::<Document>().is_some(), capture != Capture::None);
+        assert_eq!(
+            hook.output::<Document>().is_some(),
+            capture != Capture::None
+        );
         if capture == Capture::All {
-            for id in [flow.id(), inspect_document.id(), verify_document.id(), locate.id()] {
+            for id in [
+                flow.id(),
+                inspect_document.id(),
+                verify_document.id(),
+                locate.id(),
+            ] {
                 let frame = ctx.get(&id).unwrap();
                 assert_eq!(frame.input::<Document>().unwrap().address(), address);
             }
@@ -143,7 +165,10 @@ fn a_mutable_step_detaches_exactly_when_an_earlier_snapshot_survives() {
     let input = Document::new(3);
     let address = input.address();
     let out = increment_document(input).unwrap();
-    assert_eq!((out.bytes[0], out.address(), out.copies.load(SeqCst)), (4, address, 0));
+    assert_eq!(
+        (out.bytes[0], out.address(), out.copies.load(SeqCst)),
+        (4, address, 0)
+    );
 }
 
 #[plugin(input)]
@@ -170,9 +195,18 @@ fn hook_history_owns_each_pre_edit_version_and_outer_return_is_independent() {
     value.bytes[0] = 99;
     let hook = |id: &str| ctx.plugin(id).unwrap();
     assert_eq!(hook("edit_input").input::<Document>().unwrap().bytes[0], 2);
-    assert_eq!(hook("observe_input").input::<Document>().unwrap().bytes[0], 3);
-    assert_eq!(hook("edit_output").output::<Document>().unwrap().bytes[0], 3);
-    assert_eq!(hook("observe_output").output::<Document>().unwrap().bytes[0], 13);
+    assert_eq!(
+        hook("observe_input").input::<Document>().unwrap().bytes[0],
+        3
+    );
+    assert_eq!(
+        hook("edit_output").output::<Document>().unwrap().bytes[0],
+        3
+    );
+    assert_eq!(
+        hook("observe_output").output::<Document>().unwrap().bytes[0],
+        13
+    );
     let latest = ctx.previous().unwrap();
     assert_eq!(latest.input::<Document>().unwrap().bytes[0], 3);
     assert_eq!(latest.output::<Document>().unwrap().bytes[0], 13);
@@ -195,7 +229,10 @@ fn repair_edit(cause: &'static str, input: &Document) -> Document {
 
 #[tokio::test]
 async fn recovery_gets_effective_input_without_a_partial_async_edit() {
-    let process = fail_edit.with_plugin(edit_input).with_plugin(repair_edit).with_plugin(edit_output);
+    let process = fail_edit
+        .with_plugin(edit_input)
+        .with_plugin(repair_edit)
+        .with_plugin(edit_output);
     for capture in [Capture::None, Capture::Outputs, Capture::All] {
         let ctx = Context::with_capture((), capture);
         let result = process.run_with(&ctx, Document::new(4)).await.unwrap();
@@ -219,7 +256,10 @@ async fn rejected_reader_stops_at_the_right_gate_and_runs_cleanup() {
         .with_plugin(plugin().on_finally(move || {
             count.fetch_add(1, SeqCst);
         }));
-    for (n, wanted) in [(0, Either::Right(Either::Left("input"))), (1, Either::Left("output"))] {
+    for (n, wanted) in [
+        (0, Either::Right(Either::Left("input"))),
+        (1, Either::Left("output")),
+    ] {
         let err = gated(Document::new(n)).await.unwrap_err();
         assert_eq!(err.domain(), Some(&wanted));
     }
@@ -269,9 +309,17 @@ async fn owned_custom_sequence_entry_points_still_deliver_plain_results() {
     use convee::pipe::Execute;
     let ctx = Context::with_capture((), Capture::All);
     let single = pipe(inspect_document);
-    let value = single.definition().chain.sequence(ctx.clone(), Document::new(9)).await.unwrap();
+    let value = single
+        .definition()
+        .chain
+        .sequence(ctx.clone(), Document::new(9))
+        .await
+        .unwrap();
     let chain = single.then(marker);
-    assert_eq!(chain.definition().chain.sequence(ctx, value).await.unwrap(), 9);
+    assert_eq!(
+        chain.definition().chain.sequence(ctx, value).await.unwrap(),
+        9
+    );
 }
 
 #[cfg(feature = "tokio")]
@@ -287,7 +335,10 @@ async fn shared_fanout_clones_handles_and_isolates_mutating_siblings() {
     let ctx = Context::with_capture((), Capture::All);
     let original = Document::new(2);
     let (address, copies) = (original.address(), original.copies.clone());
-    assert_eq!(batch.run_with(&ctx, original).await.unwrap(), (address, 3, address));
+    assert_eq!(
+        batch.run_with(&ctx, original).await.unwrap(),
+        (address, 3, address)
+    );
     assert_eq!(copies.load(SeqCst), 1);
     let saved = ctx.previous().unwrap();
     assert_eq!(saved.input::<Document>().unwrap().bytes[0], 2);
@@ -296,7 +347,9 @@ async fn shared_fanout_clones_handles_and_isolates_mutating_siblings() {
 #[cfg(all(feature = "tokio", feature = "parallel"))]
 #[tokio::test]
 async fn shared_native_workers_receive_one_buffer_through_both_plugin_layers() {
-    let readers = worker(locate.with_plugin(observe_input)).count(2).with_plugin(observe_input);
+    let readers = worker(locate.with_plugin(observe_input))
+        .count(2)
+        .with_plugin(observe_input);
     let batch = parallel(readers)
         .split_shared(|w, doc| [w.job_shared(doc), w.job_shared(doc)])
         .join_values()

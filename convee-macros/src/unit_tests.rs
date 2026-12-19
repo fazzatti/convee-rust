@@ -586,7 +586,11 @@ fn forwarding_requires_borrows_and_preserves_explicit_unit_results() {
         ("", "fn f(i: u8, _: &Context) -> u8 { i }", "u8"),
     ] {
         let generated = expand_step(attr.parse().unwrap(), syn::parse_str(sig).unwrap()).unwrap();
-        assert!(generated.to_string().contains(&format!("type Output = {output} ;")));
+        assert!(
+            generated
+                .to_string()
+                .contains(&format!("type Output = {output} ;"))
+        );
     }
 }
 

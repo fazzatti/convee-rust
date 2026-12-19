@@ -42,7 +42,9 @@ async fn replacement_budget_is_checked_again_after_another_slot_spends_it() {
         state.initialized = true;
         lock(&g.0.budget).used = 1;
     }
-    let result = g.call(Payload::Owned(()), Context::new(()), Arc::new(TestRuntime)).await;
+    let result = g
+        .call(Payload::Owned(()), Context::new(()), Arc::new(TestRuntime))
+        .await;
     assert!(matches!(result, Err(WorkerError::Unavailable)));
     assert!(!g.available());
 }
@@ -155,14 +157,19 @@ async fn thread_state_machine_covers_setup_runtime_and_replacement() {
         }),
     );
     assert!(matches!(
-        replacement.call(Payload::Owned(()), Context::new(()), rt.clone()).await,
+        replacement
+            .call(Payload::Owned(()), Context::new(()), rt.clone())
+            .await,
         Err(WorkerError::Crash)
     ));
     replacement
         .call(Payload::Owned(()), Context::new(()), rt.clone())
         .await
         .unwrap();
-    replacement.call(Payload::Owned(()), Context::new(()), rt).await.unwrap();
+    replacement
+        .call(Payload::Owned(()), Context::new(()), rt)
+        .await
+        .unwrap();
     replacement.release().unwrap();
 }
 
@@ -223,7 +230,9 @@ async fn dropped_calls_cancel_and_quarantine_remote_work() {
     drop(run);
     assert!(g.needs_drain());
     assert!(ctx.check_cancelled().is_err());
-    g.call(Payload::Owned(()), Context::new(()), rt).await.unwrap();
+    g.call(Payload::Owned(()), Context::new(()), rt)
+        .await
+        .unwrap();
     assert_eq!(starts.load(Ordering::SeqCst), 2);
     assert!(!g.needs_drain());
     g.release().unwrap();
@@ -243,7 +252,9 @@ async fn runtime_panic_inside_the_step_retires_the_slot() {
             }))
         }),
     );
-    let result = g.call(Payload::Owned(()), Context::new(()), Arc::new(TestRuntime)).await;
+    let result = g
+        .call(Payload::Owned(()), Context::new(()), Arc::new(TestRuntime))
+        .await;
     assert!(matches!(result, Err(WorkerError::Crash)));
     g.release().unwrap();
 }
@@ -291,7 +302,8 @@ async fn panicking_adapters_do_not_leave_half_ready_slots() {
     let g = group();
     g.ready(Arc::new(TestRuntime)).await.unwrap();
     assert!(matches!(
-        g.call(Payload::Owned(()), Context::new(()), Arc::new(Panics)).await,
+        g.call(Payload::Owned(()), Context::new(()), Arc::new(Panics))
+            .await,
         Err(WorkerError::Runtime)
     ));
     g.call(Payload::Owned(()), Context::new(()), Arc::new(TestRuntime))
@@ -372,7 +384,8 @@ async fn panicking_deadline_poll_disconnects_setup_and_drains_active_work() {
     );
     g.ready(Arc::new(TestRuntime)).await.unwrap();
     assert!(matches!(
-        g.call(Payload::Owned(()), Context::new(()), Arc::new(BadClock)).await,
+        g.call(Payload::Owned(()), Context::new(()), Arc::new(BadClock))
+            .await,
         Err(WorkerError::Runtime)
     ));
     assert!(done.load(std::sync::atomic::Ordering::SeqCst));

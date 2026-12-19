@@ -33,3 +33,6 @@ catalog-guard	sdk	E0308	let k = convee::error::ErrorCatalog::new("app","s").defi
 jobs-element-type	sdk	E0271	let _ = concurrent(step(|n:u8|n)).split(|h, data:Vec<u16>| h.jobs(data)).join_values();
 worker-jobs-element-type	sdk	E0271	let _ = parallel(worker(step(|n:u8|n))).split(|h, data:Vec<u16>| h.jobs(data)).join_values();
 join-values-output	sdk	E0308	let _: Vec<u8> = concurrent(step(|n:u8|n)).collect().split(|h, ()| h.jobs([1,2])).join_values()(()).await.unwrap();
+shared-job-type	sdk	E0308	let _ = concurrent(step(|n:u8| n)).split_shared(|h, v:&std::sync::Arc<u16>| h.job_shared(v)).join_values();
+shared-worker-type	sdk	E0308	let _ = parallel(worker(step(|n:u8| n))).split_shared(|h, v:&std::sync::Arc<u16>| h.job_shared(v)).join_values();
+shared-job-needs-handle	sdk	E0308	let _ = concurrent(step(|s:String| s)).split(|h, v:String| h.job_shared(&v)).join_values();

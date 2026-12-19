@@ -24,8 +24,9 @@ pub(crate) type Finalizer<S> = (Arc<str>, Hook<(), Result<(), Diagnostic>, S>);
 type Release<S> = Hook<(), Result<(), Diagnostic>, S>;
 type Admission<S> = Box<dyn FnOnce(&Context<S>) + Send>;
 type RecoveryHook<I, O, E, N, S> = Hook<(ConveeError<E>, Arc<I>), Outcome<O, N>, S>;
-type Body<I, O, E, S> =
-    Box<dyn for<'a> FnOnce(Payload<I>, &'a Context<S>) -> BoxFuture<'a, Outcome<Payload<O>, E>> + Send>;
+type Body<I, O, E, S> = Box<
+    dyn for<'a> FnOnce(Payload<I>, &'a Context<S>) -> BoxFuture<'a, Outcome<Payload<O>, E>> + Send,
+>;
 
 /// A single invocation's private lifecycle. The runtime consumes the plan exactly once.
 ///
@@ -142,7 +143,12 @@ impl<I: Data, O: Data, E: Domain, S: State> Plan<I, O, E, S> {
         id: impl Into<Arc<str>>,
         f: impl FnOnce(I) -> F + Send + 'static,
     ) -> Self {
-        let mut plan = Self::build(id, false, move |input, _| f(input.take()), Self::application);
+        let mut plan = Self::build(
+            id,
+            false,
+            move |input, _| f(input.take()),
+            Self::application,
+        );
         plan.access = Access::None;
         plan
     }
@@ -190,14 +196,24 @@ impl<I: Data, O: Data, E: Domain, S: State> Plan<I, O, E, S> {
         id: impl Into<Arc<str>>,
         f: impl FnOnce(Payload<I>, Context<S>) -> F + Send + 'static,
     ) -> Self {
-        Self::build(id, true, move |input, ctx| f(input, ctx.clone()), Self::checked)
+        Self::build(
+            id,
+            true,
+            move |input, ctx| f(input, ctx.clone()),
+            Self::checked,
+        )
     }
 
     pub(crate) fn sequence<F: Future<Output = Outcome<Payload<O>, E>> + Send + 'static>(
         id: impl Into<Arc<str>>,
         f: impl FnOnce(Payload<I>, Context<S>) -> F + Send + 'static,
     ) -> Self {
-        Self::build(id, true, move |input, ctx| f(input, ctx.clone()), |out, _| out)
+        Self::build(
+            id,
+            true,
+            move |input, ctx| f(input, ctx.clone()),
+            |out, _| out,
+        )
     }
 
     /// Build a plan whose callback produces a complete outcome.
@@ -375,7 +391,9 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
         self.inputs.push(Transform {
             id,
             borrows: false,
-            hook: Box::new(move |v, c| async move { Ok(Payload::Owned(hook(v.take(), c).await)) }.boxed()),
+            hook: Box::new(move |v, c| {
+                async move { Ok(Payload::Owned(hook(v.take(), c).await)) }.boxed()
+            }),
         });
     }
 
@@ -404,7 +422,9 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
         self.outputs.push(Transform {
             id,
             borrows: false,
-            hook: Box::new(move |v, c| async move { Ok(Payload::Owned(hook(v.take(), c).await)) }.boxed()),
+            hook: Box::new(move |v, c| {
+                async move { Ok(Payload::Owned(hook(v.take(), c).await)) }.boxed()
+            }),
         });
     }
 
@@ -434,14 +454,23 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
             id,
             borrows: false,
             hook: Box::new(move |v, c| {
-                async move { hook(v.take(), c).await.map(Payload::Owned).map_err(Either::Left) }.boxed()
+                async move {
+                    hook(v.take(), c)
+                        .await
+                        .map(Payload::Owned)
+                        .map_err(Either::Left)
+                }
+                .boxed()
             }),
         });
         p
     }
 
     #[doc(hidden)]
-    pub fn try_input_borrowed<H: Domain, F: Future<Output = Result<Payload<I>, H>> + Send + 'static>(
+    pub fn try_input_borrowed<
+        H: Domain,
+        F: Future<Output = Result<Payload<I>, H>> + Send + 'static,
+    >(
         self,
         id: Arc<str>,
         hook: impl FnOnce(Payload<I>, Context<S>) -> F + Send + 'static,
@@ -450,7 +479,9 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
         p.inputs.push(Transform {
             id,
             borrows: true,
-            hook: Box::new(move |v, c| async move { hook(v, c).await.map_err(Either::Left) }.boxed()),
+            hook: Box::new(move |v, c| {
+                async move { hook(v, c).await.map_err(Either::Left) }.boxed()
+            }),
         });
         p
     }
@@ -468,14 +499,23 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
             id,
             borrows: false,
             hook: Box::new(move |v, c| {
-                async move { hook(v.take(), c).await.map(Payload::Owned).map_err(Either::Left) }.boxed()
+                async move {
+                    hook(v.take(), c)
+                        .await
+                        .map(Payload::Owned)
+                        .map_err(Either::Left)
+                }
+                .boxed()
             }),
         });
         p
     }
 
     #[doc(hidden)]
-    pub fn try_output_borrowed<H: Domain, F: Future<Output = Result<Payload<O>, H>> + Send + 'static>(
+    pub fn try_output_borrowed<
+        H: Domain,
+        F: Future<Output = Result<Payload<O>, H>> + Send + 'static,
+    >(
         self,
         id: Arc<str>,
         hook: impl FnOnce(Payload<O>, Context<S>) -> F + Send + 'static,
@@ -484,7 +524,9 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
         p.outputs.push(Transform {
             id,
             borrows: true,
-            hook: Box::new(move |v, c| async move { hook(v, c).await.map_err(Either::Left) }.boxed()),
+            hook: Box::new(move |v, c| {
+                async move { hook(v, c).await.map_err(Either::Left) }.boxed()
+            }),
         });
         p
     }
@@ -623,14 +665,28 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
                 }
                 let view = &ctx;
                 crate::core::run_gates(
-                    transform::<_, _, E, _>(view, Phase::Input, input, self.inputs, read, self.borrows),
+                    transform::<_, _, E, _>(
+                        view,
+                        Phase::Input,
+                        input,
+                        self.inputs,
+                        read,
+                        self.borrows,
+                    ),
                     |input| async move {
                         (self.body)(input, view)
                             .await
                             .map_err(|e| e.map(|v| G::combine(Ok(v))))
                     },
                     |output| {
-                        transform::<_, _, E, _>(view, Phase::Output, output, self.outputs, write, R::BORROWS)
+                        transform::<_, _, E, _>(
+                            view,
+                            Phase::Output,
+                            output,
+                            self.outputs,
+                            write,
+                            R::BORROWS,
+                        )
                     },
                 )
                 .await

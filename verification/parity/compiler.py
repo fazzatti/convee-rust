@@ -102,7 +102,7 @@ def run():
     require({r["source"] for r in rows} == expected, "unpaired compiler case")
     require(all(r["target"] in ("abi", "sdk") for r in rows), "invalid target")
     native = read_table("rust-reject.tsv")
-    require(len({r["source"] for r in native}) == len(native) == 34, "Rust boundary inventory")
+    require(len({r["source"] for r in native}) == len(native) == 37, "Rust boundary inventory")
     cases = rows + native
     with tempfile.NamedTemporaryFile(dir=ABI / "tests", prefix="contract_", suffix="_integration.rs",
                                      delete=False) as stub:

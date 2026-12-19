@@ -1,8 +1,8 @@
 #![doc = include_str!("README.md")]
+use crate::step::Payload;
 use crate::{
     Context, Data, Domain, Either, Merge, Mode, Outcome, Plan, Process, State, Step, Unit,
 };
-use crate::step::Payload;
 use futures::{FutureExt, future::BoxFuture};
 use std::sync::Arc;
 
