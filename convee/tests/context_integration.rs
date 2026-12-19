@@ -485,3 +485,68 @@ fn hook_history_records_its_own_failure_without_leaking_it_to_sibling_finalizers
     assert_eq!(saved.frame.phase, Phase::Output);
     assert!(saved.error.unwrap().contains("report unavailable"));
 }
+
+#[test]
+fn borrowed_builders_keep_the_plain_types_and_return_shared_versions_on_request() {
+    let readers = step_ref(|v: &Counted| v.0.load(Ordering::SeqCst))
+        .with_plugin(plugin().inspect_input(|_: &Counted| {}))
+        .with_plugin(plugin().inspect_output(|n: &usize| assert_eq!(*n, 0)));
+    let shared = Arc::new(Counted(Arc::default()));
+    let ctx = Context::with_capture((), Capture::All);
+    let result = readers.run_shared_with(&ctx, shared.clone()).unwrap();
+    assert_eq!(*result, 0);
+    assert!(Arc::ptr_eq(&result, &ctx.output_of(&readers).unwrap()));
+    assert_eq!(shared.0.load(Ordering::SeqCst), 0);
+
+    let edit = step_mut(|s: &mut String| s.push('b'))
+        .named("append")
+        .with_plugin(plugin().edit_input(|s: &mut String| s.push('a')))
+        .with_plugin(plugin().edit_output(|s: &mut String| s.push('c')));
+    let original = Arc::new(String::from("z"));
+    let saved = edit.run_shared_with(&ctx, original.clone()).unwrap();
+    assert_eq!(original.as_str(), "z");
+    assert_eq!(saved.as_str(), "zabc");
+    assert!(Arc::ptr_eq(&saved, &ctx.output_of(&edit).unwrap()));
+    let length = try_step_ref(|s: &String| Ok::<_, ()>(s.len()));
+    assert_eq!(*length.run_shared(saved).unwrap(), 4);
+    assert_eq!(*length.run_shared(String::from("abc")).unwrap(), 3);
+    assert_eq!(pipe(edit).then(length)(String::new()).unwrap(), 3);
+}
+
+#[test]
+fn borrowed_editors_release_unique_values_and_protect_recovery() {
+    let mutate = try_step_mut(|v: &mut Vec<u8>| {
+        v.push(9);
+        if v[0] == 0 { Err("bad") } else { Ok(()) }
+    });
+    let unique = Arc::new(Vec::from([1u8, 2]));
+    let mark = Arc::as_ptr(&unique);
+    let edited = mutate.run_shared(unique).unwrap();
+    assert_eq!(mark, Arc::as_ptr(&edited));
+    assert_eq!(edited.as_slice(), [1, 2, 9]);
+    assert_eq!(mutate(vec![0]).unwrap_err().domain(), Some(&"bad"));
+    let recover = mutate.with_plugin(plugin().on_error_with_input(|e: &str, v: &Vec<u8>| {
+        assert_eq!(e, "bad");
+        Ok::<_, ()>(v.clone())
+    }));
+    assert_eq!(recover(vec![0, 4]).unwrap(), [0, 4]);
+    let read = try_step_ref(|s: &String| s.parse::<u8>());
+    assert!(read(String::new()).unwrap_err().domain().is_some());
+}
+
+#[test]
+fn borrowed_builder_hooks_detach_only_for_observable_versions() {
+    let edit = plugin()
+        .edit_input(|_: &mut Counted| {})
+        .edit_output(|_: &mut usize| {});
+    let unit = step_ref(|n: &Counted| n.0.load(Ordering::SeqCst))
+        .with_plugin(edit)
+        .with_plugin(plugin().inspect_input(|_: &Counted| {}));
+    for (mode, copies) in [(Capture::None, 0), (Capture::Outputs, 0), (Capture::All, 1)] {
+        let ctx = Context::with_capture((), mode);
+        let input = Counted(Arc::default());
+        let counter = input.0.clone();
+        assert_eq!(unit.run_with(&ctx, input).unwrap(), copies);
+        assert_eq!(counter.load(Ordering::SeqCst), copies);
+    }
+}

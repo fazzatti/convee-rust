@@ -28,11 +28,11 @@ pub use value::Payload;
 pub trait State: Send + Sync + 'static {}
 impl<S: Send + Sync + 'static + ?Sized> State for S {}
 
-/// A value that can be retained in a run snapshot. Use Arc for large payloads.
+/// A value that can be retained in a run snapshot.
 ///
-/// A callback can move the value while the context holds a clone. Cloning an `Arc` shares
-/// the underlying allocation, so changes to shared interior state may also be visible in
-/// history.
+/// Readers can borrow a shared version. Editors and consuming callbacks need an
+/// independent value while a snapshot survives. Cloning must preserve the value.
+/// Changes through interior mutability can also be visible in history.
 pub trait Data: State + Clone {}
 impl<T: State + Clone> Data for T {}
 
@@ -177,6 +177,12 @@ pub trait Process<S: State>: Unit {
 /// retain the definition's exact output and error types.
 pub type CallResult<D> =
     <<D as Unit>::Mode as Mode>::Return<Outcome<<D as Unit>::Output, <D as Unit>::Error>>;
+
+/// Result of a shared call. Only the successful value gains a shared handle.
+/// Execution mode, domain errors and cleanup diagnostics match [`CallResult`].
+pub type SharedResult<D> =
+    <<D as Unit>::Mode as Mode>::Return<Outcome<Arc<<D as Unit>::Output>, <D as Unit>::Error>>;
+
 #[doc(hidden)]
 pub type Callable<D> =
     <<D as Unit>::Mode as Mode>::Call<<D as Unit>::Input, <D as Unit>::Output, <D as Unit>::Error>;
@@ -301,6 +307,51 @@ impl<D: Unit> Step<D> {
         D::Mode::drive(prepare(&self.definition, input, Entry::Root)(ctx.clone()))
     }
 
+    /// Pass a value or existing `Arc` to a fresh invocation and share its result.
+    ///
+    /// Readers borrow the supplied input. On success this returns an `Arc` to
+    /// the final value. Use a normal call when only an owned result is needed.
+    ///
+    /// # Errors
+    ///
+    /// Body, gate, runtime and cleanup failures are identical to [`Self::run`].
+    pub fn run_shared(&self, input: impl Into<Arc<D::Input>>) -> SharedResult<D>
+    where
+        D: Process<()>,
+    {
+        D::Mode::drive(execution::shared(
+            &self.definition,
+            Context::new(()),
+            input.into(),
+            Entry::Fresh,
+        ))
+    }
+
+    /// Execute with caller-owned state and share the final result with history.
+    ///
+    /// Pass a value or an existing `Arc`. A successful call returns an `Arc`
+    /// to the same version that [`Context::output_of`] exposes when capture
+    /// keeps outputs. Holding the result extends that version's lifetime.
+    ///
+    /// # Errors
+    ///
+    /// Returns the same typed failures and diagnostics as [`Self::run_with`].
+    pub fn run_shared_with<S: State>(
+        &self,
+        ctx: &Context<S>,
+        input: impl Into<Arc<D::Input>>,
+    ) -> SharedResult<D>
+    where
+        D: Process<S>,
+    {
+        D::Mode::drive(execution::shared(
+            &self.definition,
+            ctx.clone(),
+            input.into(),
+            Entry::Root,
+        ))
+    }
+
     /// Start a supervised execution now. The returned handle owns a private
     /// cancellation signal and can be awaited to drain outstanding work.
     ///
@@ -414,11 +465,27 @@ impl<D: Process<S>, S: State> Process<S> for AsAsync<D> {
 /// The input, success type, body error and execution mode determine which plugins and
 /// pipeline connections the compiler accepts.
 pub struct Function<I, O, E, M> {
-    body: Callback<I, O, E>,
+    body: FunctionBody<I, O, E>,
     id: Arc<str>,
     identity: u64,
     mode: PhantomData<M>,
 }
+type BorrowFn<I, O, E> = dyn Fn(Payload<I>) -> Result<Payload<O>, E> + Send + Sync;
+
+enum FunctionBody<I, O, E> {
+    Owned(Callback<I, O, E>),
+    Borrowed(Arc<BorrowFn<I, O, E>>),
+}
+
+impl<I, O, E> Clone for FunctionBody<I, O, E> {
+    fn clone(&self) -> Self {
+        match self {
+            Self::Owned(callback) => Self::Owned(callback.clone()),
+            Self::Borrowed(callback) => Self::Borrowed(callback.clone()),
+        }
+    }
+}
+
 // Keep immediate callbacks unboxed at call time. An async callback erases
 // its future type only when it actually returns a future.
 enum Callback<I, O, E> {
@@ -462,7 +529,13 @@ impl<I: Data, O: Data, E: Domain, M: Mode> Unit for Function<I, O, E, M> {
 impl<I: Data, O: Data, E: Domain, M: Mode> Base for Function<I, O, E, M> {}
 impl<I: Data, O: Data, E: Domain, M: Mode, S: State> Process<S> for Function<I, O, E, M> {
     fn plan(&self) -> Plan<I, O, E, S> {
-        self.body.function_plan(self.id())
+        match &self.body {
+            FunctionBody::Owned(callback) => callback.function_plan(self.id()),
+            FunctionBody::Borrowed(callback) => {
+                let f = callback.clone();
+                Plan::borrowed(self.id(), move |v| std::future::ready(f(v)))
+            }
+        }
     }
 }
 
@@ -488,7 +561,7 @@ impl<I: Data, O: Data, E: Domain, M: Mode> Step<Function<I, O, E, M>> {
 }
 
 fn function<I: Data, O: Data, E: Domain, M: Mode>(
-    body: Callback<I, O, E>,
+    body: FunctionBody<I, O, E>,
 ) -> Step<Function<I, O, E, M>> {
     let identity = crate::context::unique();
     Step::new(Function {
@@ -514,6 +587,71 @@ pub fn step<I: Data, O: Data>(
     try_step(move |v| Ok(f(v)))
 }
 
+/// Read an input through a shared reference and return an independent result.
+///
+/// Call the step with `I` as usual. The callback borrows `&I` only for the
+/// duration of the call. A reader can reuse the buffer held by history or jobs.
+///
+/// # Errors
+///
+/// An unwinding panic becomes `RT_PANIC`. Use [`try_step_ref`] for domain errors.
+pub fn step_ref<I: Data, O: Data>(
+    f: impl Fn(&I) -> O + State,
+) -> Step<Function<I, O, Infallible, Immediate>> {
+    try_step_ref(move |v| Ok(f(v)))
+}
+
+/// Read a borrowed input and return a typed result.
+///
+/// The caller supplies `I`. A successful callback supplies the next `O`.
+///
+/// # Errors
+///
+/// An `Err(E)` enters recovery with the effective input. An unwinding panic
+/// becomes a runtime fault and all registered cleanup handlers still run.
+pub fn try_step_ref<I: Data, O: Data, E: Domain>(
+    f: impl Fn(&I) -> Result<O, E> + State,
+) -> Step<Function<I, O, E, Immediate>> {
+    function(FunctionBody::Borrowed(Arc::new(move |v| {
+        f(v.view()).map(Payload::Owned)
+    })))
+}
+
+/// Edit one input and forward its new value.
+///
+/// The callback takes `&mut I`. The step accepts and returns `I`, reusing its
+/// allocation when exclusive and detaching before editing a shared version.
+///
+/// # Errors
+///
+/// An unwinding panic becomes `RT_PANIC`. Use [`try_step_mut`] for domain errors.
+pub fn step_mut<I: Data>(
+    f: impl Fn(&mut I) + State,
+) -> Step<Function<I, I, Infallible, Immediate>> {
+    try_step_mut(move |v| {
+        f(v);
+        Ok(())
+    })
+}
+
+/// Edit a value and forward it only when the callback succeeds.
+///
+/// Pass an editor taking `&mut I` and returning `Result<(), E>`. The step's
+/// successful result is the edited `I`.
+///
+/// # Errors
+///
+/// An `Err(E)` enters recovery with the pre-edit input. The edited value is
+/// discarded. External side effects and interior mutations are not rolled back.
+pub fn try_step_mut<I: Data, E: Domain>(
+    f: impl Fn(&mut I) -> Result<(), E> + State,
+) -> Step<Function<I, I, E, Immediate>> {
+    function(FunctionBody::Borrowed(Arc::new(move |mut v| {
+        f(v.edit())?;
+        Ok(v)
+    })))
+}
+
 /// Wrap a synchronous function returning a typed result.
 ///
 /// The callable takes the same input as `f`. The successful outcome carries
@@ -527,7 +665,7 @@ pub fn step<I: Data, O: Data>(
 pub fn try_step<I: Data, O: Data, E: Domain>(
     f: impl Fn(I) -> Result<O, E> + State,
 ) -> Step<Function<I, O, E, Immediate>> {
-    function(Callback::Immediate(Arc::new(f)))
+    function(FunctionBody::Owned(Callback::Immediate(Arc::new(f))))
 }
 
 /// Wrap an asynchronous function returning a typed result.
@@ -546,7 +684,9 @@ pub fn async_step<I: Data, O: Data, E: Domain, F>(
 where
     F: Future<Output = Result<O, E>> + Send + 'static,
 {
-    function(Callback::Async(Arc::new(move |v| f(v).boxed())))
+    function(FunctionBody::Owned(Callback::Async(Arc::new(move |v| {
+        f(v).boxed()
+    }))))
 }
 
 #[cfg(test)]

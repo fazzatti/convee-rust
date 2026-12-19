@@ -137,6 +137,9 @@ impl<F: Data, S: State, M: Mode> Present for Scoped<F, S, M> {}
 pub struct Inspect<F>(pub F);
 #[doc(hidden)]
 #[derive(Clone)]
+pub struct Edit<F>(F);
+#[doc(hidden)]
+#[derive(Clone)]
 pub struct Fallback<F>(pub F);
 
 /// Type-checked immutable lifecycle builder. Each hook can be declared once.
@@ -194,6 +197,36 @@ impl<A, B, C, D> Plugin<A, B, C, D> {
 }
 
 impl<B, C, D> Plugin<Empty, B, C, D> {
+    /// Read the input without changing it.
+    ///
+    /// The handler borrows `&I` during this phase and returns unit. The same
+    /// input continues to the next handler.
+    /// An unwinding panic stops this phase and proceeds to cleanup.
+    pub fn inspect_input<F>(self, f: F) -> Plugin<Inspect<F>, B, C, D> {
+        Plugin {
+            input: Inspect(f),
+            output: self.output,
+            error: self.error,
+            finally: self.finally,
+            id: self.id,
+        }
+    }
+
+    /// Edit the input before forwarding it.
+    ///
+    /// The handler receives `&mut I` and returns unit. Earlier retained snapshots
+    /// remain available. A shared value detaches before this handler edits it.
+    /// An unwinding panic stops this phase and proceeds to cleanup.
+    pub fn edit_input<F>(self, f: F) -> Plugin<Edit<F>, B, C, D> {
+        Plugin {
+            input: Edit(f),
+            output: self.output,
+            error: self.error,
+            finally: self.finally,
+            id: self.id,
+        }
+    }
+
     /// Replace the effective input before the next input hook.
     ///
     /// Pass `Fn(I) -> I`. The handler takes ownership of the current input and returns the
@@ -266,6 +299,36 @@ impl<B, C, D> Plugin<Empty, B, C, D> {
 }
 
 impl<A, C, D> Plugin<A, Empty, C, D> {
+    /// Read the output without changing it.
+    ///
+    /// The handler borrows `&O` during this phase and returns unit. The same
+    /// output continues to the next handler.
+    /// An unwinding panic stops this phase and proceeds to cleanup.
+    pub fn inspect_output<F>(self, f: F) -> Plugin<A, Inspect<F>, C, D> {
+        Plugin {
+            input: self.input,
+            output: Inspect(f),
+            error: self.error,
+            finally: self.finally,
+            id: self.id,
+        }
+    }
+
+    /// Edit the output before forwarding it.
+    ///
+    /// The handler receives `&mut O` and returns unit. Earlier retained snapshots
+    /// remain available. A shared value detaches before this handler edits it.
+    /// An unwinding panic stops this phase and proceeds to cleanup.
+    pub fn edit_output<F>(self, f: F) -> Plugin<A, Edit<F>, C, D> {
+        Plugin {
+            input: self.input,
+            output: Edit(f),
+            error: self.error,
+            finally: self.finally,
+            id: self.id,
+        }
+    }
+
     /// Replace a successful or recovered output.
     ///
     /// Pass `Fn(O) -> O`. This runs after the body or a successful recovery, before later
@@ -563,6 +626,7 @@ pub trait Present: Slot {}
 slot!(Map, Immediate);
 slot!(Try, Immediate);
 slot!(Inspect, Immediate);
+slot!(Edit, Immediate);
 slot!(Fallback, Immediate);
 slot!(Await, Async);
 
@@ -637,6 +701,12 @@ impl<T> Transform<T> for Empty {
     type Add<G: Gates> = G;
 }
 impl<T, S: State, F: Fn(T, &Context<S>) -> T + Data> Transform<T> for Scoped<F, S> {
+    type Add<G: Gates> = G;
+}
+impl<T, F: Fn(&T) + Data> Transform<T> for Inspect<F> {
+    type Add<G: Gates> = G;
+}
+impl<T, F: Fn(&mut T) + Data> Transform<T> for Edit<F> {
     type Add<G: Gates> = G;
 }
 impl<T, F: Fn(T) -> T + Data> Transform<T> for Map<F> {

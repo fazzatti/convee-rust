@@ -35,7 +35,8 @@ pub use plugin::{Plugin, Recovery, plugin};
 pub use runtime::{Cancellation, Cancelled, Running, Runtime, RuntimeError};
 pub use step::{
     Async, Data, Immediate, Merge, Mode, Plan, Process, State, Step, Unit, async_step,
-    async_step_with, step, step_with, try_step, try_step_with,
+    async_step_with, step, step_mut, step_ref, step_with, try_step, try_step_mut, try_step_ref,
+    try_step_with,
 };
 
 #[cfg(feature = "macros")]
@@ -47,8 +48,8 @@ pub mod prelude {
     pub use crate::{
         BatchError, Cancellation, CapacityScope, Capture, Cause, Context, ConveeError, Either, Job,
         Outcome, Phase, Recovery, RunContext, Running, Runtime, Settled, Step, async_step,
-        async_step_with, chain, concurrent, export_steps, pipe, plugin, step, step_with, task,
-        try_step, try_step_with,
+        async_step_with, chain, concurrent, export_steps, pipe, plugin, step, step_mut, step_ref,
+        step_with, task, try_step, try_step_mut, try_step_ref, try_step_with,
     };
     #[cfg(feature = "wasm")]
     pub use crate::{WasmError, wasm};

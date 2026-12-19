@@ -364,3 +364,74 @@ async fn shared_native_workers_receive_one_buffer_through_both_plugin_layers() {
     }
     batch.close().await.unwrap();
 }
+
+#[tokio::test]
+async fn shared_entry_handles_survive_await_and_are_reclaimed_after_the_last_reader() {
+    let value = Arc::new(Document::new(7));
+    let weak = Arc::downgrade(&value);
+    let ctx = Context::with_capture((), Capture::All);
+    let flow = pipe(inspect_document).then(verify_document);
+    let shared = flow.run_shared_with(&ctx, value.clone()).await.unwrap();
+    assert!(Arc::ptr_eq(&shared, &value));
+    assert!(Arc::ptr_eq(&shared, &ctx.output_of(&flow).unwrap()));
+    assert_eq!(shared.copies.load(SeqCst), 0);
+    drop((ctx, value, shared));
+    assert!(weak.upgrade().is_none());
+    let err = verify_document.run_shared(Document::new(0)).await.unwrap_err();
+    assert_eq!(err.domain(), Some(&"empty"));
+}
+
+#[test]
+fn pure_edit_gates_mutate_in_place_until_a_version_is_observable() {
+    let reader = marker.with_plugin(edit_input).with_plugin(edit_input);
+    for (capture, expected) in [(Capture::None, 0), (Capture::Outputs, 0), (Capture::All, 2)] {
+        let value = Document::new(1);
+        let copies = value.copies.clone();
+        let ctx = Context::with_capture((), capture);
+        assert_eq!(reader.run_with(&ctx, value).unwrap(), 3);
+        assert_eq!(copies.load(SeqCst), expected);
+        if capture == Capture::All {
+            let before = ctx.plugin("edit_input").unwrap();
+            assert_eq!(before.input::<Document>().unwrap().bytes[0], 2);
+        }
+    }
+}
+
+#[test]
+fn failed_materialization_preserves_cleanup_and_error_attribution() {
+    #[derive(Debug)]
+    struct Fragile;
+    impl Clone for Fragile {
+        fn clone(&self) -> Self {
+            panic!("cannot duplicate")
+        }
+    }
+    #[step(pass)]
+    fn check_fragile(_: &Fragile) {}
+    let done = Arc::new(AtomicUsize::new(0));
+    let finished = done.clone();
+    let process = check_fragile.with_plugin(plugin().on_finally(move || {
+        finished.fetch_add(1, SeqCst);
+    }));
+    let err = process(Fragile).unwrap_err();
+    assert_eq!(err.code(), "RT_PANIC");
+    assert_eq!(err.runtime_cause().unwrap().frame.step, process.id());
+    let value = Arc::new(Fragile);
+    let shared = process.run_shared(value.clone()).unwrap();
+    assert!(Arc::ptr_eq(&shared, &value));
+    assert_eq!(done.load(SeqCst), 2);
+}
+
+#[cfg(feature = "tokio")]
+#[tokio::test]
+async fn a_single_shared_job_can_reclaim_ownership_without_cloning() {
+    let batch = concurrent(step(std::convert::identity::<Document>))
+        .split_shared(|group, doc| group.job_shared(doc))
+        .join_values();
+    let input = Document::new(1);
+    let ptr = input.address();
+    let ctx = Context::with_capture((), Capture::None);
+    let value = batch.run_with(&ctx, input).await.unwrap();
+    assert_eq!(value.address(), ptr);
+    assert_eq!(value.copies.load(SeqCst), 0);
+}

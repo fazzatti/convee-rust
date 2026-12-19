@@ -201,6 +201,7 @@ struct Invocation {
     fallible: bool,
     unit: bool,
     borrows: bool,
+    injected: bool,
 }
 
 fn invocation(
@@ -254,6 +255,7 @@ fn invocation(
         fallible,
         unit,
         borrows,
+        injected,
     })
 }
 
@@ -264,8 +266,10 @@ fn gate(kind: &str, hook: Invocation, gates: &mut Tokens) -> Tokens {
         fallible,
         unit,
         borrows,
+        injected,
         ..
     } = hook;
+    let live = borrows.then(|| quote!(#injected,));
     let suffix = if borrows { "_borrowed" } else { "" };
     let call = match (borrows && !unit, fallible) {
         (true, true) => quote!(#call.map(::convee::step::Payload::Owned)),
@@ -282,14 +286,14 @@ fn gate(kind: &str, hook: Invocation, gates: &mut Tokens) -> Tokens {
         };
         quote! {
             let __config=self.clone();
-            let mut __plan=__plan.#attach(__convee_id.clone(),move |mut __v, __ctx|async move{#out});
+            let mut __plan=__plan.#attach(__convee_id.clone(), #live move |mut __v, __ctx|async move{#out});
         }
     } else {
         let add = format_ident!("add_{}{}", kind, suffix);
         let out = if unit { quote!(#call;__v) } else { call };
         quote! {
             let __config=self.clone();
-            __plan.#add(__convee_id.clone(),move |mut __v, __ctx|async move { #out });
+            __plan.#add(__convee_id.clone(), #live move |mut __v, __ctx|async move { #out });
         }
     }
 }

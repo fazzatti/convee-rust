@@ -566,6 +566,8 @@ fn forwarding_requires_borrows_and_preserves_explicit_unit_results() {
         ("pass", "fn f() {}"),
         ("pass", "fn f(i: &u8, n: u8) {}"),
         ("pass", "fn f(i: &u8) -> usize { 0 }"),
+        ("pass", "fn f(i: &u8) -> (u8,) { (0,) }"),
+        ("id =", "fn f(i: &mut u8) {}"),
         ("pass", "fn f(i: &u8) -> Result<u8, u8> { Ok(0) }"),
         ("pass, pass", "fn f(i: &u8) {}"),
         ("id = 1, id = 2", "fn f(i: &u8) {}"),
@@ -596,6 +598,16 @@ fn forwarding_requires_borrows_and_preserves_explicit_unit_results() {
 
 #[test]
 fn borrowed_gates_can_forward_or_replace_success_values() {
+    let mutable = plugins::expand(
+        quote!(error),
+        parse_quote!(
+            fn recover(e: &mut String, i: &u16) -> u16 {
+                *i
+            }
+        ),
+    )
+    .unwrap();
+    assert!(mutable.to_string().contains("& mut __v"));
     for sig in [
         "fn f(n: &u8) {}",
         "fn f(n: &mut u8) -> Result<(), u8> { Ok(()) }",

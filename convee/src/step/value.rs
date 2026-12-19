@@ -74,6 +74,15 @@ pub(super) trait Delivery<T: Data>: 'static {
 
 pub(super) enum Return {}
 pub(super) enum Forward {}
+pub(super) enum Share {}
+
+impl<T: Data> Delivery<T> for Share {
+    type Output = Arc<T>;
+    const BORROWS: bool = true;
+    fn finish(result: Payload<T>) -> Self::Output {
+        result.share()
+    }
+}
 
 impl<T: Data> Delivery<T> for Return {
     type Output = T;

@@ -1,7 +1,7 @@
 //! One driver for synchronous, asynchronous, nested and recovered invocations.
 use super::{
     Data, Payload, Process, State,
-    value::{Delivery, Forward, Return},
+    value::{Delivery, Forward, Return, Share},
 };
 use crate::core::{Access, exposure};
 use crate::{Cause, Context, ConveeError, Diagnostic, Domain, Outcome, Phase};
@@ -18,6 +18,7 @@ type TransformHook<T, S, G> = Hook<Payload<T>, Result<Payload<T>, G>, S>;
 pub(crate) struct Transform<T, S, G> {
     id: Arc<str>,
     borrows: bool,
+    live: bool,
     hook: TransformHook<T, S, G>,
 }
 pub(crate) type Finalizer<S> = (Arc<str>, Hook<(), Result<(), Diagnostic>, S>);
@@ -116,6 +117,15 @@ fn prepare_value<S: State, D: Process<S>, R: Delivery<D::Output>>(
         }
         .boxed(),
     }
+}
+
+pub(super) fn shared<S: State, D: Process<S>>(
+    definition: &D,
+    ctx: Context<S>,
+    input: Arc<D::Input>,
+    entry: Entry,
+) -> BoxFuture<'static, Outcome<Arc<D::Output>, D::Error>> {
+    prepare_value::<S, D, Share>(definition, Payload::Shared(input), entry)(ctx)
 }
 
 pub(crate) fn child<S: State, D: Process<S>>(
@@ -277,6 +287,7 @@ fn widen<T: Data, S: State, H: Domain, G: Gates>(
         .map(|item| Transform {
             id: item.id,
             borrows: item.borrows,
+            live: item.live,
             hook: Box::new(move |v, c| {
                 async move { (item.hook)(v, c).await.map_err(Either::Right) }.boxed()
             }),
@@ -391,6 +402,7 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
         self.inputs.push(Transform {
             id,
             borrows: false,
+            live: true,
             hook: Box::new(move |v, c| {
                 async move { Ok(Payload::Owned(hook(v.take(), c).await)) }.boxed()
             }),
@@ -401,11 +413,13 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
     pub fn add_input_borrowed<F: Future<Output = Payload<I>> + Send + 'static>(
         &mut self,
         id: Arc<str>,
+        live: bool,
         hook: impl FnOnce(Payload<I>, Context<S>) -> F + Send + 'static,
     ) {
         self.inputs.push(Transform {
             id,
             borrows: true,
+            live,
             hook: Box::new(move |v, c| async move { Ok(hook(v, c).await) }.boxed()),
         });
     }
@@ -422,6 +436,7 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
         self.outputs.push(Transform {
             id,
             borrows: false,
+            live: true,
             hook: Box::new(move |v, c| {
                 async move { Ok(Payload::Owned(hook(v.take(), c).await)) }.boxed()
             }),
@@ -432,11 +447,13 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
     pub fn add_output_borrowed<F: Future<Output = Payload<O>> + Send + 'static>(
         &mut self,
         id: Arc<str>,
+        live: bool,
         hook: impl FnOnce(Payload<O>, Context<S>) -> F + Send + 'static,
     ) {
         self.outputs.push(Transform {
             id,
             borrows: true,
+            live,
             hook: Box::new(move |v, c| async move { Ok(hook(v, c).await) }.boxed()),
         });
     }
@@ -453,6 +470,7 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
         p.inputs.push(Transform {
             id,
             borrows: false,
+            live: true,
             hook: Box::new(move |v, c| {
                 async move {
                     hook(v.take(), c)
@@ -473,12 +491,14 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
     >(
         self,
         id: Arc<str>,
+        live: bool,
         hook: impl FnOnce(Payload<I>, Context<S>) -> F + Send + 'static,
     ) -> Plan<I, O, E, S, Either<H, G>> {
         let mut p = self.widen();
         p.inputs.push(Transform {
             id,
             borrows: true,
+            live,
             hook: Box::new(move |v, c| {
                 async move { hook(v, c).await.map_err(Either::Left) }.boxed()
             }),
@@ -498,6 +518,7 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
         p.outputs.push(Transform {
             id,
             borrows: false,
+            live: true,
             hook: Box::new(move |v, c| {
                 async move {
                     hook(v.take(), c)
@@ -518,12 +539,14 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
     >(
         self,
         id: Arc<str>,
+        live: bool,
         hook: impl FnOnce(Payload<O>, Context<S>) -> F + Send + 'static,
     ) -> Plan<I, O, E, S, Either<H, G>> {
         let mut p = self.widen();
         p.outputs.push(Transform {
             id,
             borrows: true,
+            live,
             hook: Box::new(move |v, c| {
                 async move { hook(v, c).await.map_err(Either::Left) }.boxed()
             }),
@@ -643,12 +666,14 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
         let inputs = self.inputs.len();
         let outputs = self.outputs.len();
         let finalizers = self.finally.len();
+        // A pure borrowed gate cannot inspect a live context. Its frame still
+        // records the versions requested by the caller's capture policy.
         let (read, write, history) = crate::core::snapshot_needs(
             parent.capture() as u8,
             self.access,
             fresh,
-            inputs,
-            outputs,
+            usize::from(self.inputs.iter().any(|hook| hook.live)),
+            usize::from(self.outputs.iter().any(|hook| hook.live)),
             finalizers,
         );
         if crate::core::direct_call(
@@ -672,7 +697,7 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
                     let value = output.record(&ctx, Phase::Output, exposure(write, R::BORROWS));
                     Ok(R::finish(value))
                 };
-                let result = invoke(&ctx, task).await;
+                let result = outcome(&ctx, guarded(&ctx, task).await);
                 finish(&ctx, history, result)
             }
             .boxed();
@@ -720,7 +745,7 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
                 .await
                 .map(R::finish)
             };
-            let result = invoke(&ctx, lifecycle).await;
+            let result = outcome(&ctx, guarded(&ctx, lifecycle).await);
             let mut failures = vec![];
             let view = &ctx;
             crate::core::finalize(
@@ -768,13 +793,11 @@ fn finish<S, T>(ctx: &Context<S>, history: bool, result: T) -> T {
     result
 }
 
-async fn invoke<S: State, O, E: Domain>(
+fn outcome<S: State, O, E: Domain>(
     ctx: &Context<S>,
-    lifecycle: impl Future<Output = Outcome<O, E>>,
+    lifecycle: Result<Outcome<O, E>, Diagnostic>,
 ) -> Outcome<O, E> {
-    let mut result = guarded(ctx, lifecycle)
-        .await
-        .unwrap_or_else(|d| Err(ConveeError::fault(d)));
+    let mut result = lifecycle.unwrap_or_else(|d| Err(ConveeError::fault(d)));
     if let Err(e) = &mut result {
         if e.trace
             .last()
@@ -795,7 +818,9 @@ async fn transform<T: Data, S: State, E: Domain, G: Gates>(
     record: bool,
     borrows: bool,
 ) -> Outcome<Payload<T>, G::Combined<E>> {
-    for Transform { id, borrows, hook } in hooks {
+    for Transform {
+        id, borrows, hook, ..
+    } in hooks {
         value = value.record(ctx, phase, exposure(record, borrows));
         let frame = ctx.hook(&id, phase);
         let _guard = frame.scope();

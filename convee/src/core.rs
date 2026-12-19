@@ -128,8 +128,8 @@ pub(crate) fn direct_call(
     (inputs, outputs, finalizers) == (0, 0, 0) && !invalid && !enter && !release
 }
 
-/// A context-aware body or any hook may inspect live values independently
-/// of the history projection. Only unobserved values can skip those clones.
+/// Count hooks with access to the live view, after filtering. Context-free
+/// borrowed hooks can observe their argument but never the invocation.
 pub(crate) fn snapshot_needs(
     tag: u8,
     access: Access,

@@ -362,3 +362,63 @@ impl<S: State, F: Fn(&Context<S>) + Data> Finish<S> for Scoped<F, S> {
         ));
     }
 }
+
+impl<I: Data, S: State, F: Fn(&I) + Data> Input<I, S> for Inspect<F> {
+    fn apply<O: Data, E: Domain, G: Gates>(
+        &self,
+        id: Arc<str>,
+        mut p: Plan<I, O, E, S, G>,
+    ) -> Plan<I, O, E, S, G> {
+        let f = self.0.clone();
+        p.add_input_borrowed(id, false, move |v, _| async move {
+            f(v.view());
+            v
+        });
+        p
+    }
+}
+
+impl<I: Data, S: State, F: Fn(&mut I) + Data> Input<I, S> for Edit<F> {
+    fn apply<O: Data, E: Domain, G: Gates>(
+        &self,
+        id: Arc<str>,
+        mut p: Plan<I, O, E, S, G>,
+    ) -> Plan<I, O, E, S, G> {
+        let f = self.0.clone();
+        p.add_input_borrowed(id, false, move |mut v, _| async move {
+            f(v.edit());
+            v
+        });
+        p
+    }
+}
+
+impl<O: Data, S: State, F: Fn(&O) + Data> Output<O, S> for Inspect<F> {
+    fn apply<I: Data, E: Domain, G: Gates>(
+        &self,
+        id: Arc<str>,
+        mut p: Plan<I, O, E, S, G>,
+    ) -> Plan<I, O, E, S, G> {
+        let f = self.0.clone();
+        p.add_output_borrowed(id, false, move |v, _| async move {
+            f(v.view());
+            v
+        });
+        p
+    }
+}
+
+impl<O: Data, S: State, F: Fn(&mut O) + Data> Output<O, S> for Edit<F> {
+    fn apply<I: Data, E: Domain, G: Gates>(
+        &self,
+        id: Arc<str>,
+        mut p: Plan<I, O, E, S, G>,
+    ) -> Plan<I, O, E, S, G> {
+        let f = self.0.clone();
+        p.add_output_borrowed(id, false, move |mut v, _| async move {
+            f(v.edit());
+            v
+        });
+        p
+    }
+}

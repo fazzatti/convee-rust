@@ -227,7 +227,7 @@ fn step_options(attr: Tokens, name: &syn::Ident) -> syn::Result<(Tokens, bool)> 
     use syn::parse::Parser;
     let mut id = None;
     let mut pass = false;
-    let options = syn::punctuated::Punctuated::<syn::Meta, syn::Token![,]>::parse_terminated;
+    let options = syn::punctuated::Punctuated::<syn::Meta, syn::token::Comma>::parse_terminated;
     for option in options.parse2(attr)? {
         match option {
             syn::Meta::NameValue(v) if v.path.is_ident("id") && id.is_none() => {
