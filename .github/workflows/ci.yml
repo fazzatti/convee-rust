@@ -301,6 +301,29 @@ jobs:
         run: cargo +stable test --locked --workspace --all-features
       - if: matrix.toolchain != 'stable'
         run: cargo +${{ matrix.toolchain }} test --locked --workspace --features parallel,wasm,tokio,smol,serde
+  advisories:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check every tracked Cargo lockfile against RustSec
+        shell: bash
+        run: |
+          set -euo pipefail
+          bundle=cargo-audit-x86_64-unknown-linux-musl-v0.23.0
+          curl --proto '=https' -fsSL --retry 3 -o "$RUNNER_TEMP/audit.tgz" \
+            "https://github.com/rustsec/rustsec/releases/download/cargo-audit/v0.23.0/$bundle.tgz"
+          echo "4f01c74ed84b2dffd0b1d37012a62cdf2a92c96e25bdf8eec7fcc0d4d3eb7811  $RUNNER_TEMP/audit.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/audit.tgz" -C "$RUNNER_TEMP" "$bundle/cargo-audit"
+          export PATH="$RUNNER_TEMP/$bundle:$PATH"
+          cargo audit --deny unsound --file Cargo.lock
+          while IFS= read -r -d '' file; do
+            echo "Checking $file"
+            cargo audit --deny unsound --no-fetch --file "$file"
+          done < <(git ls-files -z '*/Cargo.lock')
+
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 30

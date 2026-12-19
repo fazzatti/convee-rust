@@ -35,7 +35,7 @@ task	package:prepare	test	adapted	Cargo archives omit proof suites and integrati
 ci	formal	proofs,models,reference	both	Reproduce the LemmaScript translations, all original fault controls, Rust harnesses and model proofs.
 ci	tests	test,reference,deno-minimum	both	Deno 2.6.0 and 2.9.6, Rust stable and minimum portable toolchain via compatibility.
 ci	rust-wasm	interop,reference-components	both	Independent component rebuilds and generated bindings run against real hosts.
-ci	quality	test,coverage,branch-coverage,reference	both	Static analysis, docs, depth, dependencies, package and local coverage gates. External reporting is separate.
+ci	quality	test,coverage,branch-coverage,reference,advisories	both	Static analysis, docs, depth, dependency audits, package and coverage gates. External reporting is separate.
 ci	stress	test,reference,interop	both	Original 60000 inputs plus native differential replay and model checks.
 ci	mutation	runtime-mutations,reference-mutations	both	Keep the original runtime mutations and a Rust-specific mutation campaign.
 ci	resources	reference,deno-minimum,test	both	Two Deno configurations, native drop probes and external compiler-depth reports.

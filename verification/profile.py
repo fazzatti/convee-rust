@@ -7,6 +7,7 @@ from statistics import median
 import subprocess
 import sys
 import tempfile
+import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
 ORDER = ("before", "after", "after", "before") * 3
@@ -40,6 +41,18 @@ def build(source, scratch, *, baseline):
         else:
             shutil.copy2(item, scratch / path)
     shutil.copytree(ROOT / "verification/profile", profile, ignore=shutil.ignore_patterns("target"))
+    # Change only the local crates when measuring two different SDK versions.
+    # Cargo still enforces every registry package and checksum with --locked.
+    version = tomllib.loads((scratch / "Cargo.toml").read_text())["workspace"]["package"]["version"]
+    current = tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]["package"]["version"]
+    lock = profile / "Cargo.lock"
+    body = lock.read_text()
+    for crate in ("convee", "convee-macros"):
+        line = f'name = "{crate}"\nversion = "{current}"'
+        if body.count(line) != 1:
+            raise ValueError(f"expected one local {crate} {current} in profile lockfile")
+        body = body.replace(line, f'name = "{crate}"\nversion = "{version}"')
+    lock.write_text(body)
     binaries = {}
     api = ["--features", "baseline"] if baseline else []
     for mode, args in (("time", []), ("alloc", ["--features", "allocations"])):

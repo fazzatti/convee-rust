@@ -102,7 +102,7 @@ dependencies = [
 
 [[package]]
 name = "convee"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "async-lock",
  "convee-macros",
@@ -126,7 +126,7 @@ dependencies = [
 
 [[package]]
 name = "convee-macros"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "proc-macro2",
  "quote",

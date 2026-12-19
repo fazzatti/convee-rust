@@ -14,6 +14,7 @@ categories = ["asynchronous", "concurrency"]
 
 [package.metadata.docs.rs]
 all-features = true
+targets = []
 
 [lints]
 workspace = true
@@ -30,14 +31,14 @@ wasmtime = ["wasm", "dep:sha2", "dep:wasmtime"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"], optional = true }
-event-listener = "5"
+event-listener = "5.4.2"
 sha2 = { version = "0.10", optional = true }
-wasmtime = { version = "48", default-features = false, features = ["std", "runtime", "cranelift", "component-model", "wat"], optional = true }
+wasmtime = { version = "48.0.12", default-features = false, features = ["std", "runtime", "cranelift", "component-model", "wat"], optional = true }
 async-lock = { version = "3", optional = true }
 async-global-executor = { version = "3", optional = true }
 async-io = { version = "2", optional = true }
-convee-macros = { version = "=0.1.0", path = "../convee-macros", optional = true }
-tokio = { version = "1", features = ["rt", "time"], optional = true }
+convee-macros = { version = "=1.0.0", path = "../convee-macros", optional = true }
+tokio = { version = "1.54.1", features = ["rt", "time"], optional = true }
 futures = { version = "0.3", default-features = false, features = ["std", "async-await"] }
 
 [dev-dependencies]
