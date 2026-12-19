@@ -172,6 +172,7 @@ jobs:
       - run: cargo test --locked --workspace --no-default-features
       - run: cargo test --locked --workspace
       - run: cargo test --locked --workspace --no-default-features --features parallel,smol,wasm,serde
+      - run: python3 -B verification/architecture_unit_test.py
       - run: python3 -B verification/architecture.py
       - run: python3 -B verification/consumer.py
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a

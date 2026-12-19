@@ -89,7 +89,7 @@ def depth():
 
 if __name__ == "__main__":
     os.chdir(ROOT)
-    run("cargo", "package", "--workspace", "--locked", "--no-verify")
+    run("cargo", "package", "--workspace", "--locked")
     with tempfile.TemporaryDirectory() as tmp:
         dest = Path(tmp)
         sdk = extract("convee", dest)
@@ -103,7 +103,12 @@ name = "convee-consumer"
 version = "0.0.0"
 edition = "2024"
 [workspace]
+[profile.dev]
+debug = 0
+[features]
+runtime = ["dep:tokio", "convee/serde", "convee/wasmtime", "convee/parallel", "convee/tokio", "convee/smol"]
 [dependencies]
+tokio = {{ version = "1", features = ["rt-multi-thread", "time"], optional = true }}
 convee = {{ path = "../{sdk.name}" }}
 [patch.crates-io]
 convee-macros = {{ path = "../{macros.name}" }}
@@ -156,6 +161,15 @@ convee-macros = {{ path = "../{macros.name}" }}
         ]:
             results.append(rejected("use convee::prelude::*;\nfn main() { " + source + " }\n", code))
         assert all(results), "compile-fail diagnostic mismatch"
+        # Test a real dependent binary across optional backends. Do not
+        # reuse the deliberate compiler failure left in the previous step.
+        (app / "src/main.rs").write_text("fn main() {}\n")
+        (app / "tests").mkdir()
+        (app / "tests/package_integration.rs").write_bytes(
+            (ROOT / "verification/package_integration.rs").read_bytes()
+        )
+        run("cargo", "test", "--offline", "--features", "runtime", "--test", "package_integration",
+            env={**os.environ, "CARGO_TARGET_DIR": str(ROOT / "target")})
         archives = {}
         for folder in [sdk, macros]:
             pack = ROOT / "target/package" / (folder.name + ".crate")
@@ -164,6 +178,6 @@ convee-macros = {{ path = "../{macros.name}" }}
                 "bytes": pack.stat().st_size,
                 "files": sorted(str(p.relative_to(folder)) for p in folder.rglob("*") if p.is_file()),
             }
-        summary = dict(version=VERSION, archives=archives, examples=["quickstart", "attributes"],
+        summary = dict(version=VERSION, archives=archives, examples=["quickstart", "attributes", "package_integration"],
                        compilerRejections=len(results), passed=True)
         (TARGET / "packages.json").write_text(json.dumps(summary, indent=2) + "\n")

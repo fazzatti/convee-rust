@@ -82,6 +82,19 @@ pub(super) struct Config {
     pub threads: Arc<dyn super::ThreadFactory>,
 }
 
+impl Config {
+    fn validated(mut self) -> Self {
+        if self.startup.is_zero()
+            || self.timeout.is_zero()
+            || self.count > 1024
+            || self.name.trim().is_empty()
+        {
+            self.count = 0
+        }
+        self
+    }
+}
+
 /// Local execution loop, constructed on the dedicated thread. A handler
 /// may retain non-Send state that never leaves its thread.
 pub(super) type Handler<I, O, E, X> =
@@ -412,14 +425,7 @@ impl<I: Data, O: Data, E: Domain, X: Data + Default, D: Unit<Input = I, Output =
 {
     type Handles = Handle<Self>;
     fn register(&self, reg: &mut Registry) {
-        let mut config = self.config.clone();
-        if config.startup.is_zero()
-            || config.timeout.is_zero()
-            || config.count > 1024
-            || config.name.trim().is_empty()
-        {
-            config.count = 0
-        }
+        let config = self.config.clone().validated();
         let count = config.count;
         let threads = Arc::new(Threads::new(config, self.factory.clone()));
         let mut target = self.clone();

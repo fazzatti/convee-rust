@@ -127,7 +127,10 @@ async fn a_rejected_launch_cancels_the_slot_seen_by_the_factory() {
     struct Refuse(Arc<Mutex<Option<WorkerSlot>>>);
 
     impl ThreadFactory for Refuse {
-        fn start(&self, _: Box<dyn FnOnce() + Send>) -> std::io::Result<std::thread::JoinHandle<()>> {
+        fn start(
+            &self,
+            _: Box<dyn FnOnce() + Send>,
+        ) -> std::io::Result<std::thread::JoinHandle<()>> {
             Err(std::io::Error::other("thread unavailable"))
         }
 

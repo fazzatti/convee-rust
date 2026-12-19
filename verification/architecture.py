@@ -9,7 +9,9 @@ import re
 import subprocess
 import tomllib
 
+from inventory import sources
 from parity.reference import SDK, read_table, require
+from quality import scan
 
 
 def facade(path, source):
@@ -50,8 +52,77 @@ def review():
     print(f"Reviewed {len(rows)} top-level Rust source inventories")
 
 
+# Cross-module references are checked before cfg selection. The execution
+# modules share typed callbacks. Optional backends are always leaves.
+LAYERS = {
+    "core": "",
+    "error": "core",
+    "context": "core error runtime step",
+    "runtime": "context error step",
+    "ownership": "context core runtime step",
+    "plugin": "context core error step",
+    "step": "context core error ownership plugin runtime",
+    "guest": "error",
+    "pipe": "context core error plugin step",
+    "batch": "context core error ownership runtime step",
+    "concurrent": "batch context error step",
+    "parallel": "batch context core error ownership plugin runtime step",
+    "wasm": "context core error ownership step",
+}
+
+
+def layers(paths, imports):
+    lib = (SDK / "convee/src/lib.rs").read_text()
+    modules = set(re.findall(r"^(?:pub )?mod (\w+);", lib, re.M))
+    require(set(LAYERS) == modules, f"review layers {modules ^ set(LAYERS)}")
+    owners = {m: m for m in modules}
+    for module, items in re.findall(r"^pub use (\w+)::([^;]+);", lib, re.M):
+        if module == "convee_macros":
+            continue
+        require(module in modules, module)
+        for name in re.findall(r"\w+", items):
+            require(owners.setdefault(name, module) == module, f"ambiguous import {name}")
+    graph = {m: set() for m in modules}
+    for path in paths:
+        if path.parts[0] != "convee":
+            continue
+        source = Path(path.parts[2]).stem
+        require(source in modules, f"unknown module in {path}")
+        code = (SDK / path).read_text()
+        # Relative paths within one component are fine. Use crate:: for
+        # references across components, including aliases and re-exports.
+        prefix = r"super::" * (len(path.parts) - 2 - (path.name == "mod.rs"))
+        for line in code.splitlines():
+            line = line.strip()
+            if line.startswith("//"):
+                continue
+            require(not re.search(r"\b" + prefix + r"|\bconvee::|\buse crate as\b", line),
+                    f"use a crate-qualified import in {path}: {line}")
+        for name in imports.get(path.as_posix(), set()):
+            target = owners.get(name)
+            require(target is not None, f"unresolved crate import in {path}: {name}")
+            if target != source:
+                graph[source].add(target)
+        unexpected = graph[source] - set(LAYERS[source].split())
+        require(not unexpected, f"forbidden dependency from {source} to {sorted(unexpected)} in {path}")
+    return graph
+
+
+def review_layers():
+    paths = sources()
+    _, imports = scan(paths)
+    graph = layers(paths, imports)
+    total = sum(len(deps) for deps in graph.values())
+    print(f"Reviewed {total} directed dependency edges across {len(graph)} Rust modules")
+
+
 def dependencies():
     manifest = tomllib.loads((SDK / "convee/Cargo.toml").read_text())
+    macros = tomllib.loads((SDK / "convee-macros/Cargo.toml").read_text())
+    package = tomllib.loads((SDK / "Cargo.toml").read_text())["workspace"]["package"]
+    require(set(macros["dependencies"]) == {"syn", "quote", "proc-macro2"}, "macro dependency")
+    require(manifest["dependencies"]["convee-macros"]["version"] == "=" + package["version"],
+            "macro and SDK versions must be released together")
     core = {"event-listener", "futures"}
     optional = {
         "macros": {"convee-macros"},
@@ -87,9 +158,20 @@ def archive(crate, unpacked):
         f.relative_to(root).as_posix()
         for f in (root / "src").rglob("*") if f.is_file()
         and not f.is_relative_to(root / "src/proofs")
+        and (f.suffix == ".rs" or f.name == "README.md")
     )
     actual = {p.relative_to(unpacked).as_posix() for p in unpacked.rglob("*") if p.is_file()}
-    require("Cargo.toml" in actual and actual - metadata == expected, f"{crate}: {actual ^ expected}")
+    require({"Cargo.toml", "Cargo.toml.orig", "Cargo.lock"} <= actual
+            and actual - metadata == expected, f"{crate}: {actual ^ expected}")
+    package = tomllib.loads((SDK / "Cargo.toml").read_text())["workspace"]["package"]
+    published = tomllib.loads((unpacked / "Cargo.toml").read_text())
+    require(published["package"]["name"] == crate, f"incorrect name for {crate}")
+    for key, value in package.items():
+        require(published["package"][key] == value, f"{crate} metadata mismatch for {key}")
+    require(not any(k in published for k in ("test", "example", "bench", "bin")), crate)
+    for name, dep in published.get("dependencies", {}).items():
+        require("path" not in dep and "git" not in dep, f"non-registry dependency {name}")
+    require((root / "Cargo.toml").read_bytes() == (unpacked / "Cargo.toml.orig").read_bytes(), crate)
     require((unpacked / "LICENSE").read_bytes() == (SDK / "LICENSE").read_bytes(), crate)
     for name in expected:
         require((unpacked / name).read_bytes() == (root / name).read_bytes(), f"rewritten {name}")
@@ -98,4 +180,5 @@ def archive(crate, unpacked):
 
 if __name__ == "__main__":
     review()
+    review_layers()
     dependencies()

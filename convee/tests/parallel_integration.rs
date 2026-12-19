@@ -483,6 +483,7 @@ async fn worker_limits_are_checked_before_creation_and_task_panics_retire_the_wo
     }));
     for invalid in [
         spec.clone().count(1025),
+        spec.clone().named("  "),
         spec.clone().timeout(Duration::ZERO),
         spec.clone().startup_timeout(Duration::ZERO),
     ] {

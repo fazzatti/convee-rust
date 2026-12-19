@@ -99,7 +99,9 @@ pub fn parallel<G: Groups<Native>>(groups: G) -> Builder<G, Native> {
 
 mod threads;
 mod worker;
-pub use worker::{Worker, WorkerError, worker, worker_in, worker_with, worker_with_signal, worker_with_slot};
+pub use worker::{
+    Worker, WorkerError, worker, worker_in, worker_with, worker_with_signal, worker_with_slot,
+};
 
 /// Explicit owner of a reusable set of worker threads. Dropping the owner
 /// rejects new work even if another object still holds a step.

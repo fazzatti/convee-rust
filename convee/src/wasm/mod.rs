@@ -578,7 +578,11 @@ impl<B: Bindings, I: Data, O: Data, E: Domain, S: State> Process<S> for Export<B
     fn plan(&self) -> Plan<I, O, WasmError<E>, S> {
         if self.name.trim().is_empty() || self.binding.trim().is_empty() {
             return Plan::domain(self.name.clone(), |_, _| {
-                std::future::ready(Err(Fault::new("WASM_CONFIG", "empty step ID or export name").into()))
+                std::future::ready(Err(Fault::new(
+                    "WASM_CONFIG",
+                    "empty step ID or export name",
+                )
+                .into()))
             });
         }
         let call = self.call.clone();

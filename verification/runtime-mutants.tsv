@@ -83,9 +83,9 @@ guest-disposal-permanent	wasm/mod.rs	self.pool.close(true).await.map_err(Fault::
 guest-record-start	wasm/mod.rs	state.started = true;	state.started = false;	persistent_guest_uses_typed_application_errors_and_finite_restart_budget
 worker-typed-error	parallel/worker.rs	Some(error)	None	native_worker_sources_keep_task_diagnostics
 worker-restarts	parallel/worker.rs	self.config.restarts = n;	self.config.restarts = 0;	recovery_never_replays_work_and_close_can_reopen
-worker-upper-bound	parallel/worker.rs	config.count > 1024	config.count > 1025	worker_limits_are_checked_before_creation_and_task_panics_retire_the_worker
-worker-startup-limit	parallel/worker.rs	config.startup.is_zero()	false	worker_limits_are_checked_before_creation_and_task_panics_retire_the_worker
-worker-run-limit	parallel/worker.rs	config.timeout.is_zero()	false	worker_limits_are_checked_before_creation_and_task_panics_retire_the_worker
+worker-upper-bound	parallel/worker.rs	self.count > 1024	self.count > 1025	worker_limits_are_checked_before_creation_and_task_panics_retire_the_worker
+worker-startup-limit	parallel/worker.rs	self.startup.is_zero()	false	worker_limits_are_checked_before_creation_and_task_panics_retire_the_worker
+worker-run-limit	parallel/worker.rs	self.timeout.is_zero()	false	worker_limits_are_checked_before_creation_and_task_panics_retire_the_worker
 worker-context	parallel/worker.rs	remote.capture	Capture::None	worker_seed_and_retention_are_explicit
 task-as-crash	parallel/threads.rs	!error.runtime_cause().is_some_and(|d| d.code == "RT_PANIC")	false	typed_domain_failure_is_recoverable_without_restarting
 lost-timeout	parallel/threads.rs	WorkerError::Timeout	WorkerError::Crash	deadline_retires_worker_after_drain
@@ -109,5 +109,5 @@ catalog-source	core.rs	actual.2 == expected.2	true	catalog_identity_uses_exact_c
 planning-frame	step/execution.rs	frame.finish(Some(fault.to_string()));	frame.finish(None);	direct_and_context_calls_isolate_plan_failures_and_capture_each_attempt_once
 slot-restart	parallel/threads.rs	slot.restart = next;	slot.restart = 0;	replacements_keep_the_index_and_reopening_resets_the_attempt
 slot-position	parallel/threads.rs	slot.index	0	worker_slot_metadata_matches_both_sides_of_each_launch
-group-blank	parallel/worker.rs	config.name.trim().is_empty()	false	empty_worker_names_fail_before_the_first_thread_starts
+group-blank	parallel/worker.rs	self.name.trim().is_empty()	false	empty_worker_names_fail_before_the_first_thread_starts
 store-presence	context/store.rs	lock(&self.0).contains_key(&(TypeId::of::<T>(), key.into()))	false	store_membership_and_snapshots_preserve_typed_identity

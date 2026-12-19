@@ -453,6 +453,9 @@ async fn step_ids_select_hooks_and_history_independently_of_the_guest_export() {
     assert_eq!(original(4).await.unwrap(), 8);
     for (binding, id) in [(" ", "subtotal"), ("double", " "), ("", "")] {
         let invalid = exports.unary::<u32, u32>(binding).named(id);
-        assert_eq!(invalid(1).await.unwrap_err().domain().unwrap().code(), "WASM_CONFIG");
+        assert_eq!(
+            invalid(1).await.unwrap_err().domain().unwrap().code(),
+            "WASM_CONFIG"
+        );
     }
 }

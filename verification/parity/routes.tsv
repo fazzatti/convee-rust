@@ -265,13 +265,13 @@ src/workers/vite.unit.test.ts:78	reference	-	Vite transforms and the JavaScript 
 src/workers/vite.unit.test.ts:105	reference	-	Vite transforms and the JavaScript module resolver run only in the TypeScript package.
 src/workers/vite.unit.test.ts:147	reference	-	Vite transforms and the JavaScript module resolver run only in the TypeScript package.
 src/workers/vite.unit.test.ts:169	reference	-	Vite transforms and the JavaScript module resolver run only in the TypeScript package.
-test/architecture/boundaries.integration.test.ts:47	adapted	tool:architecture	Cargo resolves each optional feature in isolation. A reviewed dependency inventory and rustc check the crate boundary.
+test/architecture/boundaries.integration.test.ts:47	adapted	tool:architecture	The Rust source parser checks crate-qualified paths and reexports against directed module boundaries across feature combinations.
 test/architecture/boundaries.integration.test.ts:99	adapted	tool:architecture	The reviewed Rust facade includes top-level declarations, reexports, macros and prelude names.
 test/architecture/boundaries.integration.test.ts:112	adapted	tool:package	Archives contain crate sources, including private cfg(test) modules, the license, guides and Cargo metadata. Proofs and integration suites remain separate.
 test/architecture/boundaries.integration.test.ts:136	adapted	tool:architecture	Cargo resolves each optional feature in isolation. A reviewed dependency inventory and rustc check the crate boundary.
 test/architecture/boundaries.integration.test.ts:176	adapted	tool:architecture	Cargo resolves each optional feature in isolation. A reviewed dependency inventory and rustc check the crate boundary.
 test/architecture/boundaries.integration.test.ts:198	adapted	tool:architecture	Rust has a single use syntax. The fixture checks ordinary uses against reexports.
-test/architecture/boundaries.integration.test.ts:212	adapted	tool:architecture	Cargo resolves each optional feature in isolation. A reviewed dependency inventory and rustc check the crate boundary.
+test/architecture/boundaries.integration.test.ts:212	adapted	tool:architecture	The manifest allowlist and isolated Cargo graphs restrict external dependencies. Rust links compiled modules without computed ESM imports.
 test/architecture/package-release.integration.test.ts:7	adapted	tool:package	The Rust package excludes proof harnesses. A byte comparison verifies all other source and documentation content.
 test/architecture/package-release.integration.test.ts:33	adapted	tool:formal	The Rust audit checks every production decision against its harnesses and negative controls.
 test/architecture/package-release.integration.test.ts:43	adapted	tool:package	Cargo consumers verify byte equality of sources, guides and license in both archives.
