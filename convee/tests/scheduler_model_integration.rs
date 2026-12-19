@@ -196,10 +196,9 @@ async fn repeated_descriptors_keep_logical_paths_when_four_jobs_finish_backwards
                 let result = plan!(concurrent(body).collect())(()).await.unwrap();
                 let ([], (first, [a, b]), last) = result;
                 assert_eq!((a.unwrap(), b.unwrap()), (11, 12));
-                for (value, error, path) in [
-                    (first, &errors[0], vec![1, 0]),
-                    (last, &errors[1], vec![2]),
-                ] {
+                for (value, error, path) in
+                    [(first, &errors[0], vec![1, 0]), (last, &errors[1], vec![2])]
+                {
                     let rejection = value.unwrap_err();
                     assert!(Arc::ptr_eq(rejection.error.domain().unwrap(), error));
                     assert_eq!(rejection.path, path);
