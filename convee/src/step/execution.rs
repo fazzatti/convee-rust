@@ -86,8 +86,10 @@ pub(crate) fn prepare<S: State, D: Process<S>>(
     });
     move |ctx| match plan {
         Ok(plan) => match entry {
+            Entry::Fresh => plan.drive(ctx, input, Entry::Fresh),
+            Entry::Root => plan.execute(ctx, input),
             Entry::Supervised => plan.supervised().execute(ctx, input),
-            other => plan.drive(ctx, input, other),
+            Entry::Child => plan.execute_child(ctx, input),
         },
         Err((id, payload)) => async move {
             let frame = ctx.enter(id, D::KIND);
@@ -438,13 +440,21 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
         self.drive(parent, input, Entry::Root)
     }
 
+    // Only structural children inherit the parent's supervision guarantee.
+    pub(crate) fn execute_child(
+        self,
+        parent: Context<S>,
+        input: I,
+    ) -> BoxFuture<'static, Outcome<O, G::Combined<E>>> {
+        self.drive(parent, input, Entry::Child)
+    }
+
     fn drive(
         self,
         mut parent: Context<S>,
         input: I,
         entry: Entry,
     ) -> BoxFuture<'static, Outcome<O, G::Combined<E>>> {
-        // Only structural children inherit the parent's supervision guarantee.
         let linked = matches!(entry, Entry::Child);
         let fresh = matches!(entry, Entry::Fresh);
         parent.supervised = crate::core::inherits_drain(linked, parent.supervised);

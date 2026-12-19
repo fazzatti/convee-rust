@@ -64,6 +64,33 @@ impl Resource for ResourceMock {
     }
 }
 
+#[test]
+fn private_and_shared_runs_agree_on_fallible_results_and_traces() {
+    let decrement = try_step(|v: u8| v.checked_sub(1).ok_or(42u8));
+    let ctx = Context::new(());
+    for input in [0, 1] {
+        let direct = decrement(input);
+        let shared = decrement.run_with(&ctx, input);
+        let saved = ctx.previous().unwrap();
+        assert_eq!(direct.is_ok(), shared.is_ok());
+        match direct {
+            Ok(value) => {
+                assert_eq!(shared.unwrap(), value);
+                assert_eq!(saved.output::<u8>(), Some(&value));
+            }
+            Err(a) => {
+                let b = shared.unwrap_err();
+                assert_eq!(a.domain(), Some(&42));
+                assert_eq!(a.domain(), b.domain());
+                assert_eq!(a.trace[0].step, b.trace[0].step);
+                assert_ne!(a.trace[0].invocation_id, b.trace[0].invocation_id);
+                assert_eq!(saved.frame, b.trace[0]);
+                assert_eq!(saved.output::<u8>(), None);
+            }
+        }
+    }
+}
+
 #[tokio::test]
 async fn lifecycle_transitions_on_one_signature() {
     for i in 0..=11u8 {

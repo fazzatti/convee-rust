@@ -184,15 +184,23 @@ impl<C: Chain> Unit for Pipe<C> {
     }
 }
 
+// A built-in sequence shares history with its children. An external executor
+// also receives the parent's context and can inspect its live payloads.
+fn chain_access(child_scopes_only: bool) -> crate::core::Access {
+    if child_scopes_only {
+        crate::core::Access::History
+    } else {
+        crate::core::Access::Live
+    }
+}
+
 impl<C: Chain> crate::step::Base for Pipe<C> {}
 impl<C: Execute<S>, S: State> Process<S> for Pipe<C> {
     fn plan(&self) -> Plan<Self::Input, Self::Output, Self::Error, S> {
         let chain = self.chain.clone();
         let mut p = Plan::new(self.id(), move |i, c| chain.sequence(c, i));
         p.kind = Self::KIND;
-        if C::CHILD_SCOPES_ONLY {
-            p.access = crate::core::Access::History;
-        }
+        p.access = chain_access(C::CHILD_SCOPES_ONLY);
         p.supervised = self.supervises();
         p.invalid = self.check_ids().err().map(|e| e.0);
         p
