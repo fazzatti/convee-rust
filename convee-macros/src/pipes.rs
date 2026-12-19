@@ -14,7 +14,10 @@ fn named_path(expr: &Expr) -> syn::Result<Path> {
 // ordered paths to the type and selector generator.
 fn stages(block: &syn::Block) -> syn::Result<Vec<Path>> {
     match block.stmts.as_slice() {
-        [] => Err(Error::new_spanned(block, "a named pipeline cannot be empty")),
+        [] => Err(Error::new_spanned(
+            block,
+            "a named pipeline cannot be empty",
+        )),
         [Stmt::Expr(expr @ (Expr::Call(_) | Expr::MethodCall(_)), _)] => {
             let mut paths = Vec::new();
             chain_paths(expr, &mut paths)?;
