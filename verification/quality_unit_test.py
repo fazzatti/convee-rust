@@ -21,11 +21,11 @@ class QualityTests(unittest.TestCase):
         self.assertEqual(score(ITEM, {10: 1})["lines"], 0)
 
     def test_exact_limit_passes_and_over_budget_fails_at_full_coverage(self):
-        report = dict(functions=[dict(ITEM, complexity=20)], unmeasured=0,
+        report = dict(functions=[score(dict(ITEM, complexity=20), {2: 1})], unmeasured=0,
                       linePercent=100, branchPercent=100, functionPercent=100, regionPercent=100)
         enforce(report)
         with self.assertRaisesRegex(ValueError, "exceeds 20"):
-            enforce(dict(report, functions=[dict(ITEM, complexity=21)]))
+            enforce(dict(report, functions=[score(dict(ITEM, complexity=21), {2: 1})]))
         for metric in ("linePercent", "branchPercent", "functionPercent", "regionPercent"):
             with self.assertRaisesRegex(ValueError, "coverage"):
                 enforce(dict(report, **{metric: 99.999}))

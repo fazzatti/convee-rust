@@ -283,11 +283,15 @@ jobs:
           cache-on-failure: true
       - run: rustup component add llvm-tools-preview
       - run: cargo llvm-cov --workspace --all-features --no-report
+      - name: Generate a browsable report and LCOV for the workspace
+        run: |
+          cargo llvm-cov report --lcov --output-path target/coverage.lcov
+          cargo llvm-cov report --html --output-dir target/review
       - id: measure
         run: |
           cargo llvm-cov report --show-missing-lines --fail-under-regions 100 --fail-under-lines 100 --fail-uncovered-lines 0 --fail-uncovered-functions 0
-          cargo llvm-cov report --json --summary-only --output-path /tmp/stable-report.json
-          python3 verification/inventory.py /tmp/stable-report.json
+          cargo llvm-cov report --json --summary-only --output-path target/stable-report.json
+          python3 verification/inventory.py target/stable-report.json
       - if: failure() && steps.measure.outcome == 'failure'
         run: |
           cargo llvm-cov report --json --output-path /tmp/coverage.json
@@ -316,3 +320,12 @@ jobs:
                   if hits==0: print(f'    {a}:{b}',lines[a-1][b-1:b+62])
           print('End coverage gaps')
           PY
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: stable-coverage
+          path: |
+            target/review/
+            target/coverage.lcov
+            target/stable-report.json
+          if-no-files-found: error
