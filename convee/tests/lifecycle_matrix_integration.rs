@@ -65,7 +65,13 @@ macro_rules! invoke {
 #[tokio::test]
 async fn all_drivers_keep_each_typed_failure_and_close_the_cleanup_frame() {
     for mode in MODES {
-        for phase in [Phase::Run, Phase::Input, Phase::Output, Phase::Error, Phase::Finally] {
+        for phase in [
+            Phase::Run,
+            Phase::Input,
+            Phase::Output,
+            Phase::Error,
+            Phase::Finally,
+        ] {
             for problem in payloads() {
                 let ctx = Context::with_capture((), Capture::All);
                 let cleanup = Arc::new(Mutex::new(Vec::new()));
@@ -78,7 +84,11 @@ async fn all_drivers_keep_each_typed_failure_and_close_the_cleanup_frame() {
                 let gate = plugin()
                     .named("inspect")
                     .try_input(move |v: i32| {
-                        if phase == Phase::Input { Err(input.clone()) } else { Ok(v) }
+                        if phase == Phase::Input {
+                            Err(input.clone())
+                        } else {
+                            Ok(v)
+                        }
                     })
                     .on_error_with_input(move |e: Problem, input: &i32| {
                         assert_eq!(*input, 4);
@@ -90,12 +100,20 @@ async fn all_drivers_keep_each_typed_failure_and_close_the_cleanup_frame() {
                         }
                     })
                     .try_output(move |v: i32| {
-                        if phase == Phase::Output { Err(output.clone()) } else { Ok(v) }
+                        if phase == Phase::Output {
+                            Err(output.clone())
+                        } else {
+                            Ok(v)
+                        }
                     });
                 let release = plugin().named("release").try_finally(move |c: Context| {
                     assert_eq!(c.try_current().unwrap().frame.phase, Phase::Finally);
                     frames.lock().unwrap().push(c);
-                    if phase == Phase::Finally { Err(last.clone()) } else { Ok(()) }
+                    if phase == Phase::Finally {
+                        Err(last.clone())
+                    } else {
+                        Ok(())
+                    }
                 });
                 let run = move |v: i32| match phase {
                     Phase::Run => Err(body.clone()),
@@ -132,7 +150,10 @@ async fn all_drivers_keep_each_typed_failure_and_close_the_cleanup_frame() {
                 assert!(ctx.try_current().is_none());
                 let saved = ctx.get("unit").unwrap();
                 assert!(saved.error.is_some(), "{mode} {phase:?}");
-                assert_eq!(saved.frame.invocation_id, closed[0].current().frame.invocation_id);
+                assert_eq!(
+                    saved.frame.invocation_id,
+                    closed[0].current().frame.invocation_id
+                );
                 assert_eq!(ctx.plugin("release").unwrap().frame.phase, Phase::Finally);
             }
         }
@@ -144,7 +165,8 @@ async fn all_hook_presence_masks_follow_phase_order_in_four_modes() {
     for mode in MODES {
         for mask in 0..8 {
             let log = Arc::new(Mutex::new(Vec::new()));
-            let (body, input, output, handle) = (log.clone(), log.clone(), log.clone(), log.clone());
+            let (body, input, output, handle) =
+                (log.clone(), log.clone(), log.clone(), log.clone());
             let before = plugin().named("input").on_input(move |v: i32| {
                 input.lock().unwrap().push("input");
                 v + 1
@@ -175,9 +197,17 @@ async fn all_hook_presence_masks_follow_phase_order_in_four_modes() {
             }
             let result = match mode {
                 "step" => configured!(try_step(run)).run_with(&ctx, 2),
-                "async-step" => configured!(try_step(run).as_async()).run_with(&ctx, 2).await,
+                "async-step" => {
+                    configured!(try_step(run).as_async())
+                        .run_with(&ctx, 2)
+                        .await
+                }
                 "pipe" => configured!(pipe(try_step(run))).run_with(&ctx, 2),
-                _ => configured!(pipe(try_step(run).as_async())).run_with(&ctx, 2).await,
+                _ => {
+                    configured!(pipe(try_step(run).as_async()))
+                        .run_with(&ctx, 2)
+                        .await
+                }
             };
             assert_eq!(result.unwrap(), (5 + (mask & 1)) * (1 + ((mask >> 1) & 1)));
             let mut expected = Vec::new();
