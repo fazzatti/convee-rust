@@ -87,6 +87,7 @@ pub(crate) fn expand(attr: Tokens, item: ItemFn) -> syn::Result<Tokens> {
     }
     let paths = stages(&item.block)?;
     let name = &item.sig.ident;
+    let id = cached_id(&quote!(stringify!(#name)));
     let attrs = &item.attrs;
     let vis = &item.vis;
     let marker = format_ident!("__Pipe_{}", name);
@@ -207,7 +208,7 @@ pub(crate) fn expand(attr: Tokens, item: ItemFn) -> syn::Result<Tokens> {
             type Gates=::std::convert::Infallible;
             type Error=<#seq as ::convee::pipe::Chain>::Error;
             type Mode=<#seq as ::convee::pipe::Chain>::Mode;
-            fn id(&self)->::std::sync::Arc<str>{stringify!(#name).into()}
+            fn id(&self)->::std::sync::Arc<str> #id
             fn supervises(&self)->bool{false #(||::convee::Unit::supervises(self.#slots.definition()))*}
             fn identity(&self)->String{::std::any::type_name::<#name>().to_owned()}
         }
@@ -220,7 +221,7 @@ pub(crate) fn expand(attr: Tokens, item: ItemFn) -> syn::Result<Tokens> {
         impl<__S: ::convee::State,#(#vars: ::convee::Unit),*> ::convee::Process<__S> for #fields
         where #seq: ::convee::pipe::Execute<__S>{
             fn plan(&self)->::convee::Plan<Self::Input,Self::Output,Self::Error,__S>{
-                let __pipe=::convee::pipe::Pipe::from_chain(stringify!(#name),#make);
+                let __pipe=::convee::pipe::Pipe::from_chain(::convee::Unit::id(self),#make);
                 <#inner as ::convee::Process<__S>>::plan(&__pipe)
             }
         }

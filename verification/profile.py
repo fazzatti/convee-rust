@@ -9,7 +9,16 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-ORDER = ("before", "after", "after", "before")
+ORDER = ("before", "after", "after", "before") * 3
+EXPECTED = {
+    *(f"{kind} {policy}" for policy in ("none", "outputs", "all")
+      for kind in ("scalar", "64 KiB", "64 KiB three steps")),
+    "64 KiB shared three steps all", "step clone", "fresh context", "named step",
+    "named pipeline with hook", "five hooks", "recovery success", "recovery failure",
+    "validate ten", "ten steps", "previous after ten", "typed output after ten",
+    "typed read", "typed miss", "64 concurrent jobs", "warm preload", "persistent binding",
+    "64 KiB binding none", "8 jobs on 2 warm workers",
+}
 
 
 def build(source, scratch):
@@ -44,12 +53,14 @@ def sample(binary, width):
         if min(measurements) < 0 or (width == 9 and min(measurements) == 0):
             raise ValueError(f"invalid measurements {line}")
         rows[name] = dict(count=count, totals=measurements)
-    if not rows:
-        raise ValueError("empty profile")
+    if rows.keys() != EXPECTED:
+        raise ValueError(f"unexpected workload set {rows.keys() ^ EXPECTED}")
     return rows
 
 
 def summarize(timings, allocations):
+    if len(timings) != len(ORDER) or set(allocations) != set(ORDER):
+        raise ValueError("incomplete profile")
     keys = allocations["before"].keys()
     for run in [*timings, *allocations.values()]:
         if run.keys() != keys:
@@ -59,24 +70,32 @@ def summarize(timings, allocations):
         values = {}
         for side in allocations:
             runs = [run[name] for version, run in zip(ORDER, timings, strict=True) if version == side]
-            samples = [v / r["count"] for r in runs for v in r["totals"]]
+            samples = [median(r["totals"]) / r["count"] for r in runs]
             alloc = allocations[side][name]
             calls, resizes, size = [v / alloc["count"] for v in alloc["totals"]]
-            values[side] = dict(medianNs=median(samples), allocations=calls, resizes=resizes, bytes=size)
-        summary[name] = values
+            values[side] = dict(medianNs=median(samples), runMediansNs=samples,
+                                allocations=calls, resizes=resizes, bytes=size)
+        # In ABBA order the first A pairs with the first B and the second A with the second B.
+        pairs = zip(values["before"]["runMediansNs"], values["after"]["runMediansNs"], strict=True)
+        deltas = [(b / a - 1) * 100 for a, b in pairs]
+        summary[name] = dict(**values, pairedDeltasPercent=deltas,
+                             fasterPairs=sum(d < 0 for d in deltas))
     return summary
 
 
 def report(data):
     lines = ["## Rust runtime comparison", "",
              f"Baseline `{data['before'][:10]}` and candidate `{data['after'][:10]}` on one runner. "
-             "Medians use uninstrumented builds. Allocation traffic is measured separately.",
-             "", "| Workload | ns/op | Time change | Allocations/op | Resizes/op | Bytes/op |",
-             "| --- | ---: | ---: | ---: | ---: | ---: |"]
+             "Times are medians of six process medians, each with nine uninstrumented samples. "
+             "Faster pairs count adjacent before/after comparisons in either order. "
+             "Allocation traffic is measured separately.",
+             "", "| Workload | ns/op | Time change | Faster pairs | Allocations/op | Resizes/op | Bytes/op |",
+             "| --- | ---: | ---: | ---: | ---: | ---: | ---: |"]
     for name, row in data["summary"].items():
         a, b = row["before"], row["after"]
         delta = (b["medianNs"] / a["medianNs"] - 1) * 100
         lines.append(f"| {name} | {a['medianNs']:.1f} → {b['medianNs']:.1f} | {delta:+.1f}% | "
+                     f"{row['fasterPairs']}/{len(row['pairedDeltasPercent'])} | "
                      f"{a['allocations']:g} → {b['allocations']:g} | {a['resizes']:g} → {b['resizes']:g} | "
                      f"{a['bytes']:g} → {b['bytes']:g} |")
     print("\n".join(lines))

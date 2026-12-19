@@ -71,6 +71,37 @@ async fn one_qualified_child_keeps_its_async_mode_and_domain_error() {
 }
 
 #[test]
+fn named_steps_pipes_and_hooks_reuse_only_their_identifiers() {
+    use std::sync::Arc;
+
+    let base = analyze.id();
+    let words = count.id();
+    assert_eq!(words.as_ref(), "words");
+    assert!(Arc::ptr_eq(&words, &analyze.children()[1]));
+    let edited = analyze.steps().count().with_plugin(extra_word);
+    assert!(Arc::ptr_eq(&base, &edited.id()));
+
+    let first = Context::new(());
+    let second = Context::new(());
+    assert!(edited.run_with(&first, "one".into()).unwrap());
+    assert!(edited.run_with(&second, "a b".into()).unwrap());
+    assert_eq!(first.output_of(&count).as_deref(), Some(&2));
+    assert_eq!(second.output_of(&count).as_deref(), Some(&3));
+    assert!(Arc::ptr_eq(&base, &first.previous().unwrap().frame.step));
+    assert!(Arc::ptr_eq(&words, &first.get("words").unwrap().frame.step));
+    let a = first.plugin("extra_word").unwrap().frame;
+    let b = second.plugin("extra_word").unwrap().frame;
+    assert!(Arc::ptr_eq(&a.plugin.unwrap(), &b.plugin.unwrap()));
+    assert_ne!(a.invocation_id, b.invocation_id);
+    assert!(!analyze("one".into()).unwrap());
+}
+
+#[plugin(output)]
+fn extra_word(n: usize) -> usize {
+    n + 1
+}
+
+#[test]
 fn derived_target_is_local_and_caller_still_gets_the_whole_pipe() {
     assert_eq!(analyze.children(), vec![trim.id(), count.id(), enough.id()]);
     let changed = analyze

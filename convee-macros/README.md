@@ -29,7 +29,7 @@ fn main() {
 
 ## `#[step]`
 
-Annotate a free function. The generated name is a constant step you can call, inspect, compose or derive from. Use `#[step(id = "stable-name")]` for a custom identifier. The ID must be a constant expression so that inspection and execution always agree. The macro recognizes `Result<O, E>`, plain return values and `async fn`. Use the concrete `Result` spelling for fallible functions. Multiple ordinary parameters become a tuple. The framework injects one `Context<S>` or `&Context<S>`. Generic state requirements may specify capability traits.
+Annotate a free function. The generated name is a constant step you can call, inspect, compose or derive from. Use `#[step(id = "stable-name")]` for a custom identifier. The ID must be a constant expression so that inspection and execution always agree. Named steps, pipelines and hooks reuse a small name allocation after first use. Each call still creates its own execution plan and invocation state. The macro recognizes `Result<O, E>`, plain return values and `async fn`. Use the concrete `Result` spelling for fallible functions. Multiple ordinary parameters become a tuple. The framework injects one `Context<S>` or `&Context<S>`. Generic state requirements may specify capability traits.
 
 ## `#[plugin]`
 

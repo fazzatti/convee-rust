@@ -54,9 +54,10 @@ impl<T: Target> Handle<T> {
 
     /// Describe a batch of inputs for this group in iteration order.
     ///
-    /// The returned vector is equivalent to calling [`Self::job`] for each input.
-    /// Empty iterators produce no jobs. Admission checks the complete split before
-    /// starting work, including its pending limit and any jobs from other groups.
+    /// This eagerly collects a finite iterator by calling [`Self::job`] for each input.
+    /// Empty iterators produce no jobs. Bound large sources before calling this
+    /// method. The pending limit applies at admission, after building the split
+    /// and before starting any work.
     pub fn jobs(&self, inputs: impl IntoIterator<Item = T::Input>) -> Vec<Job<T>> {
         inputs.into_iter().map(|input| self.job(input)).collect()
     }

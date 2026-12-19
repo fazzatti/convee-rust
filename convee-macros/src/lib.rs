@@ -189,6 +189,16 @@ fn step_inputs(sig: &syn::Signature) -> syn::Result<StepInputs> {
     })
 }
 
+// Each expansion owns a single lazy name. Only a compile-time identifier is
+// shared across calls. Plans, callback state and contexts remain per invocation.
+fn cached_id(name: &Tokens) -> Tokens {
+    quote!({
+        static __CONVEE_ID: ::std::sync::OnceLock<::std::sync::Arc<str>> =
+            ::std::sync::OnceLock::new();
+        __CONVEE_ID.get_or_init(|| (#name).into()).clone()
+    })
+}
+
 fn expand_step(attr: Tokens, mut item: ItemFn) -> syn::Result<Tokens> {
     let name = item.sig.ident.clone();
     let ident = format_ident!("__ConveeStep_{}", name);
@@ -222,10 +232,11 @@ fn expand_step(attr: Tokens, mut item: ItemFn) -> syn::Result<Tokens> {
     } else {
         quote!(Ok(#invoke))
     };
+    let id = cached_id(&id);
     let plan = if state.is_some() {
-        quote!(::convee::Plan::domain(#id, |(#(#vars),*):Self::Input, __ctx| async move { #invoke }))
+        quote!(::convee::Plan::domain(::convee::Unit::id(self), |(#(#vars),*):Self::Input, __ctx| async move { #invoke }))
     } else {
-        quote!(::convee::Plan::function(#id, |(#(#vars),*):Self::Input| async move { #invoke }))
+        quote!(::convee::Plan::function(::convee::Unit::id(self), |(#(#vars),*):Self::Input| async move { #invoke }))
     };
     let mut generics = item.sig.generics.clone();
     let state = match state {
@@ -255,7 +266,7 @@ fn expand_step(attr: Tokens, mut item: ItemFn) -> syn::Result<Tokens> {
             type Gates=::std::convert::Infallible;
             type Error=#error;
             type Mode=#mode;
-            fn id(&self)->::std::sync::Arc<str> { (#id).into() }
+            fn id(&self)->::std::sync::Arc<str> #id
         }
         impl ::convee::step::Base for #ident {}
         impl #impl_g ::convee::Process<#state> for #ident #pred {

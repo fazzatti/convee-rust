@@ -2,7 +2,7 @@
 use convee::prelude::*;
 use convee::wasm::{Bindings, Fault, Session};
 use futures::executor::block_on;
-use std::hint::black_box;
+use std::{hint::black_box, sync::Arc};
 
 #[cfg(feature = "allocations")]
 #[global_allocator]
@@ -63,6 +63,23 @@ fn inc(x: u32) -> u32 {
     x + 1
 }
 
+#[step]
+fn increment(x: u32) -> u32 {
+    inc(x)
+}
+
+#[pipe]
+fn named_pipeline() {
+    increment;
+    increment;
+    increment;
+}
+
+#[plugin(output)]
+fn double(x: u32) -> u32 {
+    x * 2
+}
+
 fn payloads() {
     let small = step(inc);
     let large = step(std::convert::identity::<Vec<u8>>);
@@ -89,6 +106,14 @@ fn payloads() {
             u32::from(bytes[0])
         });
     }
+    let shared = step(std::convert::identity::<Arc<[u8]>>);
+    let pipeline = pipe(shared.clone()).then(shared.clone()).then(shared);
+    let ctx = Context::with_capture((), Capture::All);
+    let bytes: Arc<[u8]> = vec![7; 65536].into();
+    measure("64 KiB shared three steps all", 7, || {
+        let result = black_box(pipeline.run_with(&ctx, black_box(bytes.clone())).unwrap());
+        u32::from(result[0])
+    });
 }
 
 fn pipelines() {
@@ -98,6 +123,13 @@ fn pipelines() {
         u32::from(black_box(unit.clone()).is_sync())
     });
     measure("fresh context", 2, || unit(black_box(1)).unwrap());
+    measure("named step", 2, || {
+        increment.run_with(&ctx, black_box(1)).unwrap()
+    });
+    let decorated = named_pipeline.steps().increment().with_plugin(double);
+    measure("named pipeline with hook", 6, || {
+        decorated.run_with(&ctx, black_box(1)).unwrap()
+    });
     let hooks = unit
         .with_plugin(plugin().on_output(inc))
         .with_plugin(plugin().on_output(inc))
@@ -127,6 +159,14 @@ fn pipelines() {
         u32::from(black_box(&ten).validate().is_ok())
     });
     measure("ten steps", 11, || ten(black_box(1)).unwrap());
+    let history = Context::with_capture((), Capture::All);
+    ten.run_with(&history, 1).unwrap();
+    measure("previous after ten", 11, || {
+        *black_box(&history).previous().unwrap().output::<u32>().unwrap()
+    });
+    measure("typed output after ten", 11, || {
+        *black_box(&history).output_of(&ten).unwrap()
+    });
     let store = convee::Store::default();
     store.set("incoming-request", 5u32);
     measure("typed read", 5, || {

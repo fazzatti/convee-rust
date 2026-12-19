@@ -371,6 +371,7 @@ jobs:
           ref: cbda0021665751bc43ebdc788c14324bc0b2ee0e
           path: target/profile-baseline
           persist-credentials: false
+      - run: python3 -B verification/profile_unit_test.py
       - name: Compare Rust time and allocations on the same runner
         run: python3 -B verification/profile.py target/profile-baseline
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a

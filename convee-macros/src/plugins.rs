@@ -246,7 +246,7 @@ fn invocation(
     })
 }
 
-fn gate(kind: &str, id: &Tokens, hook: Invocation, gates: &mut Tokens) -> Tokens {
+fn gate(kind: &str, hook: Invocation, gates: &mut Tokens) -> Tokens {
     let Invocation {
         call,
         next,
@@ -264,19 +264,19 @@ fn gate(kind: &str, id: &Tokens, hook: Invocation, gates: &mut Tokens) -> Tokens
         };
         quote! {
             let __config=self.clone();
-            let mut __plan=__plan.#attach(#id.into(),move |mut __v, __ctx|async move{#out});
+            let mut __plan=__plan.#attach(__convee_id.clone(),move |mut __v, __ctx|async move{#out});
         }
     } else {
         let add = format_ident!("add_{}", kind);
         let out = if unit { quote!(#call;__v) } else { call };
         quote! {
             let __config=self.clone();
-            __plan.#add(#id.into(),move |mut __v, __ctx|async move { #out });
+            __plan.#add(__convee_id.clone(),move |mut __v, __ctx|async move { #out });
         }
     }
 }
 
-fn finalizer(id: &Tokens, hook: Invocation) -> Tokens {
+fn finalizer(hook: Invocation) -> Tokens {
     let call = hook.call;
     let out = if hook.fallible {
         quote!(#call.map_err(|e|__ctx.failure(e)))
@@ -285,15 +285,15 @@ fn finalizer(id: &Tokens, hook: Invocation) -> Tokens {
     };
     quote! {
         let __config=self.clone();
-        __plan.add_finally(#id.into(),move |__ctx|async move{#out});
+        __plan.add_finally(__convee_id.clone(),move |__ctx|async move{#out});
     }
 }
 
-fn recover(id: &Tokens, call: Tokens, fallible: bool) -> Tokens {
+fn recover(call: Tokens, fallible: bool) -> Tokens {
     let call = if fallible { call } else { quote!(Ok(#call)) };
     quote!({
         let __config=self.clone();
-        __plan.recover(#id.into(),Box::new(move |(__err,__i),__ctx|Box::pin(async move {
+        __plan.recover(__convee_id.clone(),Box::new(move |(__err,__i),__ctx|Box::pin(async move {
             ::convee::plugin::replace_async(__err,|mut __v|async move{#call}).await
         })))
     })
@@ -370,11 +370,11 @@ pub(crate) fn expand(attr: Tokens, item: Item) -> syn::Result<Tokens> {
                     signature.output = Some(t.clone());
                     phases.push(quote!(::convee::Phase::Output));
                 }
-                callbacks.push(gate(&kind, &id, hook, &mut gates));
+                callbacks.push(gate(&kind, hook, &mut gates));
             }
             "finally" => {
                 phases.push(quote!(::convee::Phase::Finally));
-                callbacks.push(finalizer(&id, hook));
+                callbacks.push(finalizer(hook));
             }
             "error" => {
                 let t = hook
@@ -389,7 +389,7 @@ pub(crate) fn expand(attr: Tokens, item: Item) -> syn::Result<Tokens> {
                 let next = hook.next;
                 error = quote!(#next);
                 phases.push(quote!(::convee::Phase::Error));
-                recovery = recover(&id, hook.call, hook.fallible);
+                recovery = recover(hook.call, hook.fallible);
             }
             _ => {
                 return Err(Error::new_spanned(
@@ -406,6 +406,7 @@ pub(crate) fn expand(attr: Tokens, item: Item) -> syn::Result<Tokens> {
     let extra_params = requirements.params.into_values();
     let requirements = requirements.bounds;
     let bound = signature.emit();
+    let installed_id = cached_id(&id);
     Ok(quote! {
         #def
         impl<#bound> ::convee::plugin::Attach<__D> for #ty {
@@ -423,6 +424,7 @@ pub(crate) fn expand(attr: Tokens, item: Item) -> syn::Result<Tokens> {
                 &self,
                 mut __plan: ::convee::Plan<__D::Input, __D::Output, __D::BodyError, #state, __D::Gates>,
             ) -> ::convee::Plan<__D::Input, __D::Output, Self::BodyError, #state, Self::Gates> {
+                let __convee_id = #installed_id;
                 #(#callbacks)*
                 #recovery
             }

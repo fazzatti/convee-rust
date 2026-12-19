@@ -156,7 +156,7 @@ pub use selection::*;
 
 impl<C: Chain> Pipe<C> {
     #[doc(hidden)]
-    pub fn from_chain(name: &'static str, chain: C) -> Self {
+    pub fn from_chain(name: impl Into<Arc<str>>, chain: C) -> Self {
         Self {
             chain,
             id: name.into(),
