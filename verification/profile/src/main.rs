@@ -120,6 +120,12 @@ fn payloads() {
             u32::from(bytes[0])
         });
     }
+    let mut bytes = vec![7; 65536];
+    measure("64 KiB direct call", 7, || {
+        let input = black_box(std::mem::take(&mut bytes));
+        bytes = black_box(large(input).unwrap());
+        u32::from(bytes[0])
+    });
     let shared = step(std::convert::identity::<Arc<[u8]>>);
     let pipeline = pipe(shared.clone()).then(shared.clone()).then(shared);
     let ctx = Context::with_capture((), Capture::All);

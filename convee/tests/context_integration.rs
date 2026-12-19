@@ -15,6 +15,61 @@ impl Clone for Counted {
 }
 
 #[tokio::test]
+async fn direct_calls_skip_private_history_but_caller_owned_contexts_keep_it() {
+    let echo = step(std::convert::identity::<Counted>);
+    let deferred = async_step(|v: Counted| async move { Ok::<_, ()>(v) });
+    let value = echo(Counted(Arc::default())).unwrap();
+    let value = echo.run(value).unwrap();
+    let value = deferred(value).await.unwrap();
+    let value = deferred.run(value).await.unwrap();
+    assert_eq!(value.0.load(Ordering::SeqCst), 0);
+
+    let caller = Context::with_capture((), Capture::All);
+    let value = echo.run_with(&caller, value).unwrap();
+    assert_eq!(value.0.load(Ordering::SeqCst), 2);
+    let saved = caller.previous().unwrap();
+    assert!(saved.input::<Counted>().is_some());
+    assert!(saved.output::<Counted>().is_some());
+
+    let observer = echo.with_plugin(plugin().on_output_with(|v: Counted, ctx: &Context| {
+        assert!(ctx.current().input::<Counted>().is_some());
+        assert!(ctx.current().output::<Counted>().is_some());
+        v
+    }));
+    let value = observer(value).unwrap();
+    assert_eq!(value.0.load(Ordering::SeqCst), 5);
+}
+
+#[tokio::test]
+async fn fresh_pipelines_and_batches_preserve_history_reachable_from_children() {
+    let saved = Arc::new(Mutex::new(None));
+    let child = {
+        let saved = saved.clone();
+        step_with(move |n: u32, ctx: &Context| {
+            *saved.lock().unwrap() = Some(ctx.clone());
+            n + 1
+        })
+    };
+    let flow = pipe(child.clone()).then(step(|v: u32| v * 2));
+    assert_eq!(flow(3).unwrap(), 8);
+    let first = saved.lock().unwrap().take().unwrap();
+    assert_eq!(first.output_of(&child).as_deref(), Some(&4));
+    assert_eq!(first.output_of(&flow).as_deref(), Some(&8));
+    assert_eq!(first.previous().unwrap().frame.step, flow.id());
+
+    let batch = concurrent(child.clone())
+        .supervision(false)
+        .split(|group, n| group.job(n))
+        .join(|v| v * 3);
+    assert_eq!(batch(4).await.unwrap(), 15);
+    let second = saved.lock().unwrap().take().unwrap();
+    assert_ne!(first.run_id(), second.run_id());
+    assert_eq!(second.output_of(&child).as_deref(), Some(&5));
+    assert_eq!(second.output_of(&batch).as_deref(), Some(&15));
+    assert_eq!(second.previous().unwrap().frame.step, batch.id());
+}
+
+#[tokio::test]
 async fn isolated_steps_copy_only_the_payloads_selected_for_history() {
     let direct = step(std::convert::identity::<Counted>);
     let deferred = async_step(|v: Counted| async move { Ok::<_, ()>(v) });

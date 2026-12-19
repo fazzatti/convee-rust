@@ -70,13 +70,21 @@ fn history_respects_policy() {
 
 #[kani::proof]
 fn only_unobservable_payloads_can_skip_a_snapshot() {
-    let (tag, isolated, inputs, outputs, finalizers) = kani::any();
-    let (input, output) = snapshot_needs(tag, isolated, inputs, outputs, finalizers);
-    if isolated && inputs == 0 && outputs == 0 && finalizers == 0 {
+    let (tag, fresh, inputs, outputs, finalizers) = kani::any();
+    let access = match kani::any::<u8>() {
+        0 => Access::None,
+        1 => Access::History,
+        _ => Access::Live,
+    };
+    let (input, output, history) = snapshot_needs(tag, access, fresh, inputs, outputs, finalizers);
+    if access == Access::Live || (inputs, outputs, finalizers) != (0, 0, 0) {
+        assert!(input && output && history);
+    } else if fresh && access == Access::None {
+        assert!(!input && !output && !history);
+    } else {
+        assert!(history);
         assert_eq!(input, tag == 2);
         assert_eq!(output, (1..=2).contains(&tag));
-    } else {
-        assert!(input && output);
     }
 }
 

@@ -70,7 +70,7 @@ impl Mode for Immediate {
             .expect("a synchronous definition cannot suspend")
     }
     fn callable<D: Process<(), Mode = Self>>(d: D) -> Arc<Callable<D>> {
-        Arc::new(move |i| Self::drive(prepare(&d, i, Entry::Root)(Context::new(()))))
+        Arc::new(move |i| Self::drive(prepare(&d, i, Entry::Fresh)(Context::new(()))))
     }
 }
 
@@ -82,7 +82,7 @@ impl Mode for Async {
         future
     }
     fn callable<D: Process<(), Mode = Self>>(d: D) -> Arc<Callable<D>> {
-        Arc::new(move |i| prepare(&d, i, Entry::Root)(Context::new(())))
+        Arc::new(move |i| prepare(&d, i, Entry::Fresh)(Context::new(())))
     }
 }
 
@@ -356,7 +356,7 @@ impl<D: Unit> Step<D> {
     where
         D: Process<()>,
     {
-        let run = prepare(&self.definition, input, Entry::Root);
+        let run = prepare(&self.definition, input, Entry::Fresh);
         D::Mode::drive(run(Context::new(())))
     }
 }

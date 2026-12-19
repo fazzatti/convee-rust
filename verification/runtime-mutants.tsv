@@ -135,11 +135,14 @@ skip-output-plugins	core.rs	output(result).await	Ok(result)	all_six_builder_orde
 skip-worker-middleware	parallel/worker.rs	crate::step::execution::child(&step.definition, ctx, input)	let mut plan = <D as crate::Process<S>>::plan(&step.definition); plan.inputs.clear(); plan.outputs.clear(); plan.execute_child(ctx, input)	groups_preserve_order_and_apply_three_separate_plugin_layers
 invert-gate-order	step/execution.rs	transform::<_, _, E, _>(view, Phase::Input, input, self.inputs, read)	transform::<_, _, E, _>(view, Phase::Input, input, self.inputs.into_iter().rev().collect(), read)	tuple_plugins_transform_each_effective_value_and_one_off_derivations_are_local
 reset-step-store	context/mod.rs	lock(&self.root.history)\n            .step_stores\n            .entry(id)\n            .or_default()\n            .clone()	Store::default()	typed_orders_share_request_metadata_between_independent_steps
-unneeded-clone	step/execution.rs	plan.isolated = true;	plan.isolated = false;	isolated_steps_copy_only_the_payloads_selected_for_history
+unneeded-clone	step/execution.rs	plan.access = Access::None;	plan.access = Access::Live;	isolated_steps_copy_only_the_payloads_selected_for_history
 skip-output-observer	step/execution.rs	self.outputs.len()	0	live_observers_see_effective_payloads_even_without_history
 omit-borrowed-lookup	context/store.rs	lock(&self.0).get(&lookup as &dyn Key).cloned()	None	borrowed_store_keys_match_owned_names_and_types
 ready-cancelled	batch/scheduler.rs	return token.check().is_ok();	return true;	cancellation_after_dispatch_still_rejects_an_immediate_permit
 skip-first-job	batch/job.rs	inputs.into_iter().map(|input| self.job(input)).collect()	inputs.into_iter().skip(1).map(|input| self.job(input)).collect()	iterator_jobs_and_identity_join_keep_order_and_admission_atomic
-outer-snapshot-always	pipe/mod.rs	p.isolated = C::CHILD_SCOPES_ONLY;	p.isolated = false;	nested_pipeline_snapshots_respect_both_outer_hooks_and_child_views
-copy-batch-input	batch/mod.rs	p.isolated = true;	p.isolated = false;	batch_split_can_consume_the_original_payload
-copy-guest-input	wasm/mod.rs	plan.isolated = true;	plan.isolated = false;	binding_can_move_an_owned_buffer_without_copying_into_history
+outer-snapshot-always	pipe/mod.rs	p.access = crate::core::Access::History;	p.access = crate::core::Access::Live;	nested_pipeline_snapshots_respect_both_outer_hooks_and_child_views
+copy-batch-input	batch/mod.rs	p.access = crate::core::Access::History;	p.access = crate::core::Access::Live;	batch_split_can_consume_the_original_payload
+copy-guest-input	wasm/mod.rs	plan.access = crate::core::Access::None;	plan.access = crate::core::Access::Live;	binding_can_move_an_owned_buffer_without_copying_into_history
+copy-private-output	step/mod.rs	prepare(&self.definition, input, Entry::Fresh)	prepare(&self.definition, input, Entry::Root)	direct_calls_skip_private_history_but_caller_owned_contexts_keep_it
+forget-child-history	core.rs	observed || !fresh || access != Access::None	observed || !fresh	fresh_pipelines_and_batches_preserve_history_reachable_from_children
+forget-caller-history	core.rs	observed || input && history	observed	direct_calls_skip_private_history_but_caller_owned_contexts_keep_it

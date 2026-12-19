@@ -190,7 +190,9 @@ impl<C: Execute<S>, S: State> Process<S> for Pipe<C> {
         let chain = self.chain.clone();
         let mut p = Plan::new(self.id(), move |i, c| chain.sequence(c, i));
         p.kind = Self::KIND;
-        p.isolated = C::CHILD_SCOPES_ONLY;
+        if C::CHILD_SCOPES_ONLY {
+            p.access = crate::core::Access::History;
+        }
         p.supervised = self.supervises();
         p.invalid = self.check_ids().err().map(|e| e.0);
         p

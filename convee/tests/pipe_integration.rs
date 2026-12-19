@@ -1,6 +1,45 @@
 use convee::prelude::*;
 
 #[test]
+fn extension_chains_default_to_preserving_live_values() {
+    use convee::pipe::{Chain, Execute, Pipe};
+    use std::{convert::Infallible, sync::Arc};
+
+    #[derive(Clone)]
+    struct Custom;
+
+    impl Chain for Custom {
+        type Input = u8;
+        type Output = u8;
+        type Error = Infallible;
+        type Mode = convee::Immediate;
+
+        fn children(&self, _: &mut Vec<(Arc<str>, String)>) {}
+        fn supervises(&self) -> bool {
+            false
+        }
+    }
+
+    impl Execute<()> for Custom {
+        fn sequence(
+            &self,
+            ctx: Context,
+            input: u8,
+        ) -> futures::future::BoxFuture<'static, Outcome<u8, Infallible>> {
+            Box::pin(async move {
+                assert_eq!(ctx.current().input::<u8>(), Some(&input));
+                Ok(input + 1)
+            })
+        }
+    }
+
+    let custom = Step::new(Pipe::from_chain("extension", Custom));
+    let ctx = Context::with_capture((), Capture::None);
+    assert_eq!(custom.run_with(&ctx, 5).unwrap(), 6);
+    assert_eq!(custom(6).unwrap(), 7);
+}
+
+#[test]
 fn typed_chain_and_enclosing_recovery() {
     let decode = try_step(|s: String| s.parse::<u16>());
     let double = step(|x: u16| u32::from(x) * 2);

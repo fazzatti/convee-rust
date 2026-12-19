@@ -1,5 +1,6 @@
 //! One driver for synchronous, asynchronous, nested and recovered invocations.
 use super::{Data, Process, State};
+use crate::core::Access;
 use crate::{Cause, Context, ConveeError, Diagnostic, Domain, Outcome, Phase};
 use crate::{Either, plugin::Gates};
 use futures::{FutureExt, future::BoxFuture};
@@ -27,9 +28,8 @@ pub struct Plan<I, O, E, S, G = std::convert::Infallible> {
     pub(crate) inputs: Vec<Transform<I, S, G>>,
     pub(crate) outputs: Vec<Transform<O, S, G>>,
     pub(crate) finally: Vec<Finalizer<S>>,
-    // True only when user code has no access to this invocation's live context.
-    // Hook presence is checked after composition. Recovery always resets this bit.
-    pub(crate) isolated: bool,
+    // Includes recovery. Other hook lists are checked after composition.
+    pub(crate) access: Access,
     enter: Option<Admission<S>>,
     release: Option<Release<S>>,
     pub(crate) kind: crate::FrameKind,
@@ -59,6 +59,8 @@ fn panic_fault<S>(ctx: &Context<S>, payload: Box<dyn Any + Send>) -> Diagnostic 
 }
 
 pub(crate) enum Entry {
+    // Only the call operator and run() create a context with no external handle.
+    Fresh,
     Root,
     Supervised,
     Child,
@@ -84,9 +86,8 @@ pub(crate) fn prepare<S: State, D: Process<S>>(
     });
     move |ctx| match plan {
         Ok(plan) => match entry {
-            Entry::Root => plan.execute(ctx, input),
             Entry::Supervised => plan.supervised().execute(ctx, input),
-            Entry::Child => plan.execute_child(ctx, input),
+            other => plan.drive(ctx, input, other),
         },
         Err((id, payload)) => async move {
             let frame = ctx.enter(id, D::KIND);
@@ -117,7 +118,7 @@ impl<I: Data, O: Data, E: Domain, S: State> Plan<I, O, E, S> {
         f: impl FnOnce(I) -> F + Send + 'static,
     ) -> Self {
         let mut plan = Self::build(id, move |input, _| f(input), Self::application);
-        plan.isolated = true;
+        plan.access = Access::None;
         plan
     }
 
@@ -159,7 +160,7 @@ impl<I: Data, O: Data, E: Domain, S: State> Plan<I, O, E, S> {
         finish: fn(T, &Context<S>) -> Outcome<O, E>,
     ) -> Self {
         Self {
-            isolated: false,
+            access: Access::Live,
             enter: None,
             release: None,
             kind: crate::FrameKind::Step,
@@ -206,7 +207,7 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
             inputs: widen(self.inputs),
             outputs: widen(self.outputs),
             finally: self.finally,
-            isolated: self.isolated,
+            access: self.access,
             enter: self.enter,
             release: self.release,
             kind: self.kind,
@@ -229,7 +230,7 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
         hook: RecoveryHook<I, O, E, N, S>,
     ) -> Plan<I, O, N, S, G> {
         let Plan {
-            isolated: _,
+            access: _,
             enter,
             release,
             kind,
@@ -242,7 +243,7 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
             id: step,
         } = self;
         Plan {
-            isolated: false,
+            access: Access::Live,
             enter,
             release,
             kind,
@@ -434,37 +435,33 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
         parent: Context<S>,
         input: I,
     ) -> BoxFuture<'static, Outcome<O, G::Combined<E>>> {
-        self.drive(parent, input, false)
-    }
-
-    // Reserved for the SDK's structural edges. The enclosing driver owns the
-    // returned future and will drain it whenever the parent is supervised.
-    pub(crate) fn execute_child(
-        self,
-        parent: Context<S>,
-        input: I,
-    ) -> BoxFuture<'static, Outcome<O, G::Combined<E>>> {
-        self.drive(parent, input, true)
+        self.drive(parent, input, Entry::Root)
     }
 
     fn drive(
         self,
         mut parent: Context<S>,
         input: I,
-        linked: bool,
+        entry: Entry,
     ) -> BoxFuture<'static, Outcome<O, G::Combined<E>>> {
+        // Only structural children inherit the parent's supervision guarantee.
+        let linked = matches!(entry, Entry::Child);
+        let fresh = matches!(entry, Entry::Fresh);
         parent.supervised = crate::core::inherits_drain(linked, parent.supervised);
         if crate::core::needs_task(self.supervised, parent.supervised) {
-            return crate::runtime::supervise(parent, move |ctx| self.execute_inner(ctx, input))
-                .boxed();
+            return crate::runtime::supervise(parent, move |ctx| {
+                self.execute_inner(ctx, input, fresh)
+            })
+            .boxed();
         }
-        self.execute_inner(parent, input)
+        self.execute_inner(parent, input, fresh)
     }
 
     fn execute_inner(
         self,
         parent: Context<S>,
         input: I,
+        fresh: bool,
     ) -> BoxFuture<'static, Outcome<O, G::Combined<E>>> {
         async move {
             let ctx = parent.enter(self.id, self.kind);
@@ -477,9 +474,10 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
             }
             let _scope = ctx.scope();
             let finalizers = self.finally.len();
-            let (read, write) = crate::core::snapshot_needs(
+            let (read, write, history) = crate::core::snapshot_needs(
                 ctx.capture() as u8,
-                self.isolated,
+                self.access,
+                fresh,
                 self.inputs.len(),
                 self.outputs.len(),
                 finalizers,
@@ -548,7 +546,9 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
                 ctx.record_error(crate::error::bounded(format_args!("{}", error)));
                 error
             });
-            ctx.finish(None);
+            if history {
+                ctx.finish(None);
+            }
             result
         }
         .boxed()

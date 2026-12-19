@@ -582,7 +582,7 @@ where
         );
         // Split receives typed handles, join receives results and each job
         // enters its own frame. Only outer hooks can observe this frame.
-        p.isolated = true;
+        p.access = crate::core::Access::History;
         p.supervised = self.supervises();
         p
     }

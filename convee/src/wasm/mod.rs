@@ -607,7 +607,7 @@ impl<B: Bindings, I: Data, O: Data, E: Domain, S: State> Process<S> for Export<B
             },
         );
         // Export bindings only receive the guest and the owned input.
-        plan.isolated = true;
+        plan.access = crate::core::Access::None;
         plan
     }
 }

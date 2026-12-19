@@ -86,18 +86,35 @@ pub(crate) fn retain(tag: u8) -> (bool, bool) {
     (tag == 2, tag == 1 || tag == 2)
 }
 
+/// The strongest view a body can expose, before input, output and cleanup hooks.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Access {
+    /// A callback may inspect or retain its invocation context.
+    Live,
+    /// A child may retain the shared history, but cannot see the parent's live values.
+    History,
+    /// The function receives only the owned input.
+    None,
+}
+
 /// A context-aware body or any hook may inspect live values independently
 /// of the history projection. Only unobserved values can skip those clones.
 pub(crate) fn snapshot_needs(
     tag: u8,
-    isolated: bool,
+    access: Access,
+    fresh: bool,
     inputs: usize,
     outputs: usize,
     finalizers: usize,
-) -> (bool, bool) {
-    let observed = !isolated || inputs != 0 || outputs != 0 || finalizers != 0;
+) -> (bool, bool, bool) {
+    let observed = access == Access::Live || inputs != 0 || outputs != 0 || finalizers != 0;
+    let history = observed || !fresh || access != Access::None;
     let (input, output) = retain(tag);
-    (observed || input, observed || output)
+    (
+        observed || input && history,
+        observed || output && history,
+        history,
+    )
 }
 
 /// A hook may own a different diagnostic than the invocation that contains
