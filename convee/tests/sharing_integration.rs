@@ -724,7 +724,7 @@ async fn owned_chain_entry_preserves_typed_prefix_errors_and_skips_the_tail() {
         .await
         .unwrap_err();
     assert_eq!(denied.domain(), Some(&Either::Left("empty")));
-    assert_eq!(runs.load(SeqCst), 0);
+    assert_eq!(count.load(SeqCst), 0);
     assert!(ctx.get(&tail.id()).is_none());
     let accepted = chain
         .definition()
@@ -733,5 +733,5 @@ async fn owned_chain_entry_preserves_typed_prefix_errors_and_skips_the_tail() {
         .await
         .unwrap();
     assert_eq!(accepted, 3);
-    assert_eq!(runs.load(SeqCst), 1);
+    assert_eq!(count.load(SeqCst), 1);
 }
