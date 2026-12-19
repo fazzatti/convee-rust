@@ -66,6 +66,7 @@ fn inc(x: u32) -> u32 {
 fn payloads() {
     let small = step(inc);
     let large = step(std::convert::identity::<Vec<u8>>);
+    let pipeline = pipe(large.clone()).then(large.clone()).then(large.clone());
     for (capture, label) in [
         (Capture::None, "none"),
         (Capture::Outputs, "outputs"),
@@ -80,6 +81,11 @@ fn payloads() {
         measure(&format!("64 KiB {label}"), 7, || {
             let input = black_box(std::mem::take(&mut bytes));
             bytes = black_box(large.run_with(&ctx, input).unwrap());
+            u32::from(bytes[0])
+        });
+        measure(&format!("64 KiB three steps {label}"), 7, || {
+            let input = black_box(std::mem::take(&mut bytes));
+            bytes = black_box(pipeline.run_with(&ctx, input).unwrap());
             u32::from(bytes[0])
         });
     }
@@ -171,6 +177,14 @@ fn bridge() {
     let bound = owner.step::<u32, u32, ()>("increment", |_, x| Ok(x + 1));
     measure("persistent binding", 2, || {
         block_on(bound(black_box(1))).unwrap()
+    });
+    let echo = owner.step::<Vec<u8>, Vec<u8>, ()>("echo", |_, bytes| Ok(bytes));
+    let ctx = Context::with_capture((), Capture::None);
+    let mut bytes = vec![7; 65536];
+    measure("64 KiB binding none", 7, || {
+        let input = black_box(std::mem::take(&mut bytes));
+        bytes = black_box(block_on(echo.run_with(&ctx, input)).unwrap());
+        u32::from(bytes[0])
     });
     block_on(owner.close()).unwrap();
 }

@@ -132,26 +132,19 @@ fn inject_context(ty: &Type) -> syn::Result<Tokens> {
     }
 }
 
-fn expand_step(attr: Tokens, mut item: ItemFn) -> syn::Result<Tokens> {
-    let name = item.sig.ident.clone();
-    let ident = format_ident!("__ConveeStep_{}", name);
-    let original = format_ident!("__convee_body_{}", name);
-    let vis = item.vis.clone();
-    let attrs = &item.attrs;
-    let mut id = quote!(stringify!(#name));
-    if !attr.is_empty() {
-        let expr: syn::MetaNameValue = syn::parse2(attr)?;
-        if !expr.path.is_ident("id") {
-            return Err(Error::new_spanned(expr.path, "expected id"));
-        }
-        let v = expr.value;
-        id = quote!(const { #v });
-    }
+struct StepInputs {
+    input_ty: Tokens,
+    vars: Vec<Tokens>,
+    args: Vec<Tokens>,
+    state: Option<Type>,
+}
+
+fn step_inputs(sig: &syn::Signature) -> syn::Result<StepInputs> {
     let mut inputs = vec![];
     let mut vars = vec![];
     let mut args = vec![];
     let mut state = None;
-    for arg in &item.sig.inputs {
+    for arg in &sig.inputs {
         let FnArg::Typed(pat) = arg else {
             return Err(Error::new_spanned(arg, "expected a free function"));
         };
@@ -188,6 +181,35 @@ fn expand_step(attr: Tokens, mut item: ItemFn) -> syn::Result<Tokens> {
     } else {
         quote!((#(#inputs),*))
     };
+    Ok(StepInputs {
+        input_ty,
+        vars,
+        args,
+        state,
+    })
+}
+
+fn expand_step(attr: Tokens, mut item: ItemFn) -> syn::Result<Tokens> {
+    let name = item.sig.ident.clone();
+    let ident = format_ident!("__ConveeStep_{}", name);
+    let original = format_ident!("__convee_body_{}", name);
+    let vis = item.vis.clone();
+    let attrs = &item.attrs;
+    let mut id = quote!(stringify!(#name));
+    if !attr.is_empty() {
+        let expr: syn::MetaNameValue = syn::parse2(attr)?;
+        if !expr.path.is_ident("id") {
+            return Err(Error::new_spanned(expr.path, "expected id"));
+        }
+        let v = expr.value;
+        id = quote!(const { #v });
+    }
+    let StepInputs {
+        input_ty,
+        vars,
+        args,
+        state,
+    } = step_inputs(&item.sig)?;
     let (output, error, fallible) = result(&item.sig.output);
     let (mode, wait) = if item.sig.asyncness.is_some() {
         (quote!(::convee::Async), quote!(.await))

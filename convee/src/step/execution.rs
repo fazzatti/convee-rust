@@ -27,7 +27,9 @@ pub struct Plan<I, O, E, S, G = std::convert::Infallible> {
     pub(crate) inputs: Vec<Transform<I, S, G>>,
     pub(crate) outputs: Vec<Transform<O, S, G>>,
     pub(crate) finally: Vec<Finalizer<S>>,
-    isolated: bool,
+    // True only when user code has no access to this invocation's live context.
+    // Hook presence is checked after composition. Recovery always resets this bit.
+    pub(crate) isolated: bool,
     enter: Option<Admission<S>>,
     release: Option<Release<S>>,
     pub(crate) kind: crate::FrameKind,

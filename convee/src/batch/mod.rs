@@ -230,6 +230,7 @@ pub(crate) struct Config {
 ///
 /// Choose execution limits and an error policy before supplying the split. Configuring the
 /// builder runs no tasks and allocates no worker threads.
+#[must_use = "define a split and join to build a runnable step"]
 pub struct Builder<G, K, M = All> {
     pub(crate) groups: G,
     pub(crate) config: Config,
@@ -242,8 +243,9 @@ type Joiner<J, O> = Arc<dyn Fn(J) -> BoxFuture<'static, Result<O, BatchError>> +
 
 /// The split is typed. Join can now infer the exact shape and error mode of its input.
 ///
-/// The builder owns the split callback. Finish the definition with `join`, `try_join` or
-/// `join_async`. Each returns a callable asynchronous step.
+/// The builder owns the split callback. Finish with `join_values`, `join`, `try_join`
+/// or `join_async`. Each returns a callable asynchronous step.
+#[must_use = "finish the split with join_values(), join(), try_join() or join_async()"]
 pub struct Partition<G: Groups<K>, K, M, I, B> {
     builder: Builder<G, K, M>,
     split: Splitter<G::Handles, I, B>,
@@ -578,6 +580,9 @@ where
                 def.invoke(input, ctx, generation, &owner).await
             },
         );
+        // Split receives typed handles, join receives results and each job
+        // enters its own frame. Only outer hooks can observe this frame.
+        p.isolated = true;
         p.supervised = self.supervises();
         p
     }

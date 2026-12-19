@@ -20,6 +20,37 @@ fn adapter_faults_limit_characters_without_splitting_unicode() {
     }
 }
 
+#[tokio::test]
+async fn binding_can_move_an_owned_buffer_without_copying_into_history() {
+    #[derive(Debug)]
+    struct Payload(Arc<AtomicUsize>);
+
+    impl Clone for Payload {
+        fn clone(&self) -> Self {
+            self.0.fetch_add(1, SeqCst);
+            Self(self.0.clone())
+        }
+    }
+
+    let module = wasm(Counts::default());
+    let owner = module.persistent(Policy::default());
+    let fresh = module.fresh();
+    for exports in [&fresh, &*owner] {
+        let echo = exports.step::<Payload, Payload, ()>("echo", |_, v| Ok(v));
+        let ctx = Context::with_capture((), Capture::None);
+        let value = echo.run_with(&ctx, Payload(Arc::default())).await.unwrap();
+        assert_eq!(value.0.load(SeqCst), 0);
+        let observed = echo.with_plugin(plugin().on_input_with(|v: Payload, c: &Context| {
+            assert!(c.current().input::<Payload>().is_some());
+            v
+        }));
+        let value = observed.run_with(&ctx, value).await.unwrap();
+        assert_eq!(value.0.load(SeqCst), 3);
+        assert!(ctx.output_of(&echo).is_none());
+    }
+    owner.close().await.unwrap();
+}
+
 #[derive(Clone, Default)]
 struct Counts {
     loads: Arc<AtomicUsize>,

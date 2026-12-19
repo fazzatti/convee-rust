@@ -593,7 +593,7 @@ impl<B: Bindings, I: Data, O: Data, E: Domain, S: State> Process<S> for Export<B
             });
         }
         let call = self.call.clone();
-        Plan::leased(
+        let mut plan = Plan::leased(
             self.name.clone(),
             self.pool.clone(),
             move |input, _, lease| async move {
@@ -605,7 +605,10 @@ impl<B: Bindings, I: Data, O: Data, E: Domain, S: State> Process<S> for Export<B
                     })
                     .await
             },
-        )
+        );
+        // Export bindings only receive the guest and the owned input.
+        plan.isolated = true;
+        plan
     }
 }
 
@@ -652,6 +655,7 @@ impl<B: Bindings> Exports<B> {
 ///
 /// Unlike a module handle, this value can hold mutable guest state between invocations.
 /// Await `close()` or `dispose()` to observe release errors.
+#[must_use = "keep the session owner alive while calling its exports"]
 pub struct Persistent<B: Bindings> {
     exports: Exports<B>,
 }

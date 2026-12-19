@@ -108,6 +108,7 @@ pub use worker::{
 ///
 /// Use `step()` to obtain a callable view, `ready()` to warm it and `close()` to drain it.
 /// The supplied policy determines whether another call can create a fresh generation.
+#[must_use = "keep the worker owner alive while calling its step"]
 pub struct Persistent<D: Unit> {
     unit: Step<D>,
     pool: Arc<Pool<Generation>>,

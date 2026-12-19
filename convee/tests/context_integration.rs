@@ -59,6 +59,39 @@ async fn callback_modes_preserve_values_and_failures_with_the_same_signature() {
 }
 
 #[test]
+fn nested_pipeline_snapshots_respect_both_outer_hooks_and_child_views() {
+    let inner = step_with(|n: Counted, ctx: &Context| {
+        assert!(ctx.current().input::<Counted>().is_some());
+        n
+    });
+    let outer = pipe(pipe(inner)).then(step(std::convert::identity::<Counted>));
+    let ctx = Context::with_capture((), Capture::None);
+    let value = outer.run_with(&ctx, Counted(Arc::default())).unwrap();
+    assert_eq!(value.0.load(Ordering::SeqCst), 2);
+    let observed = outer.with_plugin(plugin().on_output_with(|v: Counted, c: &Context| {
+        let live = c.current();
+        assert!(live.input::<Counted>().is_some());
+        assert!(live.output::<Counted>().is_some());
+        v
+    }));
+    let value = observed.run_with(&ctx, value).unwrap();
+    // Two child snapshots and three for the parent (input, before and after the hook).
+    assert_eq!(value.0.load(Ordering::SeqCst), 7);
+    assert!(ctx.previous().unwrap().output::<Counted>().is_none());
+}
+
+#[tokio::test]
+async fn batch_split_can_consume_the_original_payload() {
+    let batch = concurrent(step(std::convert::identity::<Counted>))
+        .supervision(false)
+        .split(|group, v| group.job(v))
+        .join_values();
+    let ctx = Context::with_capture((), Capture::None);
+    let value = batch.run_with(&ctx, Counted(Arc::default())).await.unwrap();
+    assert_eq!(value.0.load(Ordering::SeqCst), 0);
+}
+
+#[test]
 fn live_observers_see_effective_payloads_even_without_history() {
     let ctx = Context::with_capture((), Capture::None);
     let inspect = step_with(|v: u8, c: &Context| {

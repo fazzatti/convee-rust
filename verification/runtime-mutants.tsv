@@ -140,3 +140,6 @@ skip-output-observer	step/execution.rs	self.outputs.len()	0	live_observers_see_e
 omit-borrowed-lookup	context/store.rs	lock(&self.0).get(&lookup as &dyn Key).cloned()	None	borrowed_store_keys_match_owned_names_and_types
 ready-cancelled	batch/scheduler.rs	return token.check().is_ok();	return true;	cancellation_after_dispatch_still_rejects_an_immediate_permit
 skip-first-job	batch/job.rs	inputs.into_iter().map(|input| self.job(input)).collect()	inputs.into_iter().skip(1).map(|input| self.job(input)).collect()	iterator_jobs_and_identity_join_keep_order_and_admission_atomic
+outer-snapshot-always	pipe/mod.rs	p.isolated = C::CHILD_SCOPES_ONLY;	p.isolated = false;	nested_pipeline_snapshots_respect_both_outer_hooks_and_child_views
+copy-batch-input	batch/mod.rs	p.isolated = true;	p.isolated = false;	batch_split_can_consume_the_original_payload
+copy-guest-input	wasm/mod.rs	plan.isolated = true;	plan.isolated = false;	binding_can_move_an_owned_buffer_without_copying_into_history

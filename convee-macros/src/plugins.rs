@@ -29,11 +29,45 @@ fn normalize_state(sig: &mut Signature) {
     }
 }
 
+type Method = (String, Signature, Tokens);
+
+fn hook_method(m: &mut syn::ImplItemFn) -> syn::Result<Option<Method>> {
+    let mut phases = m.attrs.iter().enumerate().filter(|(_, a)| {
+        ["input", "output", "error", "finally"]
+            .iter()
+            .any(|s| a.path().is_ident(s))
+    });
+    if let Some((ix, phase)) = phases.next() {
+        phase.meta.require_path_only()?;
+        if phases.next().is_some() {
+            return Err(Error::new_spanned(
+                &m.sig,
+                "mark each method with one lifecycle phase",
+            ));
+        }
+        let receiver = m
+            .sig
+            .receiver()
+            .ok_or_else(|| Error::new_spanned(&m.sig, "plugin methods require &self"))?;
+        if receiver.reference.is_none() || receiver.mutability.is_some() {
+            return Err(Error::new_spanned(receiver, "plugin methods require &self"));
+        }
+        let a = m.attrs.remove(ix);
+        let name = &m.sig.ident;
+        return Ok(Some((
+            a.path().get_ident().unwrap().to_string(),
+            m.sig.clone(),
+            quote!(__config.#name),
+        )));
+    }
+    Ok(None)
+}
+
 struct Hooks {
     def: Tokens,
     ty: Type,
     id: Tokens,
-    methods: Vec<(String, Signature, Tokens)>,
+    methods: Vec<Method>,
 }
 
 fn parse(attr: Tokens, item: Item) -> syn::Result<Hooks> {
@@ -80,32 +114,8 @@ fn parse(attr: Tokens, item: Item) -> syn::Result<Hooks> {
             let mut methods = vec![];
             for item in &mut block.items {
                 let ImplItem::Fn(m) = item else { continue };
-                let mut phases = m.attrs.iter().enumerate().filter(|(_, a)| {
-                    ["input", "output", "error", "finally"]
-                        .iter()
-                        .any(|s| a.path().is_ident(s))
-                });
-                if let Some((ix, phase)) = phases.next() {
-                    phase.meta.require_path_only()?;
-                    if phases.next().is_some() {
-                        return Err(Error::new_spanned(
-                            &m.sig,
-                            "mark each method with one lifecycle phase",
-                        ));
-                    }
-                    let receiver = m.sig.receiver().ok_or_else(|| {
-                        Error::new_spanned(&m.sig, "plugin methods require &self")
-                    })?;
-                    if receiver.reference.is_none() || receiver.mutability.is_some() {
-                        return Err(Error::new_spanned(receiver, "plugin methods require &self"));
-                    }
-                    let a = m.attrs.remove(ix);
-                    let name = &m.sig.ident;
-                    methods.push((
-                        a.path().get_ident().unwrap().to_string(),
-                        m.sig.clone(),
-                        quote!(__config.#name),
-                    ));
+                if let Some(method) = hook_method(m)? {
+                    methods.push(method);
                 }
             }
             Ok(Hooks {
@@ -289,6 +299,35 @@ fn recover(id: &Tokens, call: Tokens, fallible: bool) -> Tokens {
     })
 }
 
+// Resolve only the bounds requested by this plugin. Missing phases leave
+// the corresponding associated types unconstrained.
+#[derive(Default)]
+struct SignatureBounds {
+    input: Option<Type>,
+    output: Option<Type>,
+    error: Option<Type>,
+    asynchronous: bool,
+}
+
+impl SignatureBounds {
+    fn emit(self) -> Tokens {
+        let mut constraints = vec![];
+        if let Some(t) = self.error {
+            constraints.push(quote!(BodyError=#t));
+        }
+        if self.asynchronous {
+            constraints.push(quote!(Mode = ::convee::Async));
+        }
+        if let Some(t) = self.input {
+            constraints.push(quote!(Input=#t));
+        }
+        if let Some(t) = self.output {
+            constraints.push(quote!(Output=#t));
+        }
+        quote!(__D: ::convee::Unit<#(#constraints),*>)
+    }
+}
+
 pub(crate) fn expand(attr: Tokens, item: Item) -> syn::Result<Tokens> {
     let Hooks {
         def,
@@ -302,10 +341,7 @@ pub(crate) fn expand(attr: Tokens, item: Item) -> syn::Result<Tokens> {
             "declare at least one lifecycle hook",
         ));
     }
-    let mut constraints = vec![];
-    let mut input_type = None;
-    let mut output_type = None;
-    let mut async_hook = false;
+    let mut signature = SignatureBounds::default();
     let mut phases = vec![];
     let mut callbacks = vec![];
     let mut error = quote!(__D::BodyError);
@@ -320,7 +356,7 @@ pub(crate) fn expand(attr: Tokens, item: Item) -> syn::Result<Tokens> {
         }
         requirements.collect(&sig)?;
         let hook = invocation(&kind, &sig, method, &mut requirements)?;
-        async_hook |= sig.asyncness.is_some();
+        signature.asynchronous |= sig.asyncness.is_some();
         match kind.as_str() {
             "input" | "output" => {
                 let t = hook
@@ -328,10 +364,10 @@ pub(crate) fn expand(attr: Tokens, item: Item) -> syn::Result<Tokens> {
                     .first()
                     .ok_or_else(|| Error::new_spanned(&sig, "expected a value"))?;
                 if kind == "input" {
-                    input_type = Some(t.clone());
+                    signature.input = Some(t.clone());
                     phases.push(quote!(::convee::Phase::Input));
                 } else {
-                    output_type = Some(t.clone());
+                    signature.output = Some(t.clone());
                     phases.push(quote!(::convee::Phase::Output));
                 }
                 callbacks.push(gate(&kind, &id, hook, &mut gates));
@@ -345,10 +381,10 @@ pub(crate) fn expand(attr: Tokens, item: Item) -> syn::Result<Tokens> {
                     .values
                     .first()
                     .ok_or_else(|| Error::new_spanned(&sig, "expected an error"))?;
-                constraints.push(quote!(BodyError=#t));
-                output_type = Some(hook.output);
+                signature.error = Some(t.clone());
+                signature.output = Some(hook.output);
                 if let Some(i) = hook.values.get(1) {
-                    input_type = Some(i.clone())
+                    signature.input = Some(i.clone())
                 }
                 let next = hook.next;
                 error = quote!(#next);
@@ -363,22 +399,13 @@ pub(crate) fn expand(attr: Tokens, item: Item) -> syn::Result<Tokens> {
             }
         }
     }
-    if async_hook {
-        constraints.push(quote!(Mode = ::convee::Async))
-    }
-    if let Some(t) = input_type {
-        constraints.push(quote!(Input=#t))
-    }
-    if let Some(t) = output_type {
-        constraints.push(quote!(Output=#t))
-    }
     let (state, extra) = match requirements.state {
         Some(s) => (quote!(#s), quote!()),
         None => (quote!(__S), quote!(,__S: ::convee::State)),
     };
     let extra_params = requirements.params.into_values();
     let requirements = requirements.bounds;
-    let bound = quote!(__D: ::convee::Unit<#(#constraints),*>);
+    let bound = signature.emit();
     Ok(quote! {
         #def
         impl<#bound> ::convee::plugin::Attach<__D> for #ty {

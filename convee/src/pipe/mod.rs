@@ -60,6 +60,9 @@ pub trait Chain: Data {
 
 #[doc(hidden)]
 pub trait Execute<S: State>: Chain {
+    // Custom executors can inspect the enclosing context. Built-in sequences
+    // expose a separate invocation to each child.
+    const CHILD_SCOPES_ONLY: bool = false;
     fn sequence(
         &self,
         ctx: Context<S>,
@@ -82,6 +85,7 @@ impl<D: Unit> Chain for First<D> {
 }
 
 impl<D: Process<S>, S: State> Execute<S> for First<D> {
+    const CHILD_SCOPES_ONLY: bool = true;
     fn sequence(
         &self,
         ctx: Context<S>,
@@ -113,6 +117,7 @@ impl<A: Execute<S>, B: Process<S, Input = A::Output>, S: State> Execute<S> for T
 where
     A::Mode: Merge<B::Mode>,
 {
+    const CHILD_SCOPES_ONLY: bool = A::CHILD_SCOPES_ONLY;
     fn sequence(
         &self,
         ctx: Context<S>,
@@ -185,6 +190,7 @@ impl<C: Execute<S>, S: State> Process<S> for Pipe<C> {
         let chain = self.chain.clone();
         let mut p = Plan::new(self.id(), move |i, c| chain.sequence(c, i));
         p.kind = Self::KIND;
+        p.isolated = C::CHILD_SCOPES_ONLY;
         p.supervised = self.supervises();
         p.invalid = self.check_ids().err().map(|e| e.0);
         p
