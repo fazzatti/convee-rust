@@ -2,6 +2,25 @@
 
 The [workflow](../.github/workflows/ci.yml) tests the workspace, the packaged crates and real hosts. It runs the original [TypeScript suite at a fixed revision](https://github.com/fazzatti/convee/tree/8309494b229c7e74bc932cfe20e8bf6e3bc59e59) alongside Rust. The tables below describe what a passing run establishes.
 
+## SDK parity
+
+Start with the `sdk-parity` workflow artifact. Its `target/parity/overview.md` links every public name to the original source and the corresponding Rust implementation or host boundary. `report.json` contains the counts and `reference.json` contains the declarations read by the TypeScript parser. The [audit](parity/surface.py) accounts for all 282 files in TypeScript 2.4.1. A missing, extra or duplicate entry fails the check.
+
+| Review question | Inventory |
+| --- | --- |
+| What can a consumer import? | [Six entry points](parity/surface.tsv), 34 values, 276 type exports and a worker bootstrap |
+| What happens to a method, field or capability? | [411 directly declared member names](parity/members.tsv) and [57 capabilities](parity/capabilities.tsv) with implementation anchors, semantics and test evidence |
+| What happens to a failure? | [36 error codes](parity/errors.tsv) mapped to runtime errors, compiler diagnostics or JavaScript transport checks |
+| How does each implementation map? | [77 production modules](parity/modules.tsv), [tooling and fixtures](parity/tools.tsv) and [support files](parity/support.tsv) |
+| Which jobs enforce the contract? | [33 tasks, 14 workflow jobs and three coverage policies](parity/checks.tsv) |
+| What is the WASM boundary? | [56 ABI groups](parity/abi.tsv) covering 59 WIT exports. Rust checks 54 groups. The original host checks invalid JavaScript inputs and coercions. |
+
+The [parser](parity/surface.ts) follows re-exports with the reference SDK's own resolver. Direct members count a name once within a declaration, including alternatives of a union. They exclude inherited members and private implementation details. An overload can have several signatures under one name. The type tests and execution checks cover behavior separately.
+
+For example, Rust rejects an invalid named child selection at compile time. A panic reaches the runtime failure channel. Native worker threads exchange typed values. Vite rewriting, worker module URLs and structured cloning stay in the JavaScript tests. The [negative controls](parity/surface_unit_test.py) exercise missing entries, stale links, changed declarations, wrong diagnostics and misclassified host behavior.
+
+Both package checks run without publishing. The Rust workflow enforces complete instrumented coverage, including changed code, and retains local reports. Codecov uploads, PR comments, registry writes and release tags are disabled.
+
 ## Test parity
 
 [Cases](parity/cases.tsv) records the file, line, title and multiplicity of each declaration in 68 TypeScript test files. [Routes](parity/routes.tsv) links those declarations to Rust tests and tools. A parameterized test can exercise many inputs. The counts below refer to the 1,032 individual BDD cases registered by 495 declarations.
@@ -65,12 +84,37 @@ cargo llvm-cov report --branch --fail-under-regions 100 --fail-under-lines 100 -
 cargo llvm-cov report --branch --json --output-path target/branches.json
 python3 verification/branches.py target/branches.json
 python3 verification/inventory.py target/branches.json
+cargo llvm-cov report --branch --lcov --output-path target/branches.lcov
+cargo test --locked --manifest-path verification/quality/Cargo.toml
+python3 -B verification/quality_unit_test.py
+python3 -B verification/quality.py target/branches.json target/branches.lcov target/quality.json
 unset RUSTUP_TOOLCHAIN
 ```
 
 Both reports pass a [source inventory check](inventory.py). Each production file must have function, line and region counters. Their sums must match the workspace totals. Unit tests live in separate files so running a test cannot inflate the production counts. The `convee` root only declares and re-exports modules and types. Adding definitions there requires reviewing the inventory.
 
 The [branch gate](branches.py) requires a nonempty branch count and every reported outcome covered. LLVM coverage measures compiler-instrumented locations. It cannot establish correctness for every input, execution path or thread schedule.
+
+## Complexity and CRAP
+
+The [quality check](quality.py) requires 100% instrumented line, function, region and branch coverage. It rejects functions or closures with complexity above 20, even at full coverage. Both SDKs report a Change Risk Anti-Patterns (CRAP) score using executed lines as a proxy. For complexity `C` and the fraction `L` of instrumented lines executed in the source span, the score is `C + C² × (1 − L)³`. A fully covered function scores its complexity. A function of complexity 4 at half coverage scores 6.
+
+The [Rust parser](quality/src/main.rs) scores functions, implemented methods and closures separately before macro expansion. It counts Rust decisions such as `?`, short-circuit operators, guards and extra match arms. Nested spans can share instrumented lines. The source count therefore differs from LLVM's function count. The check compares LCOV coordinates and hits against LLVM segments and rejects missing measurements. Use the score to choose code to review. A score alone says little about thread interleavings or untested paths.
+
+CI saves `target/quality.json` and the branch LCOV in `complexity-and-branch-coverage`, the stable HTML and LCOV in `stable-coverage`, and the original Deno quality report in `typescript-quality`.
+
+## Benchmarks
+
+With the reference checkout from [Cross-language checks](#cross-language-checks), run the [Rust harness](../convee/benches/runtime.rs) and its TypeScript counterpart from the repository root.
+
+```sh
+cargo bench --locked -p convee --bench runtime
+(cd examples/document/reference && deno task bench)
+cp examples/document/reference/.artifacts/bench.json target/typescript-bench.json
+python3 -B verification/benchmarks.py
+```
+
+The [comparison](benchmarks.py) requires valid timings for the same 16 workload names. The `benchmark-trends` artifact contains both raw samples and `trends.json`. Compare Rust medians or Deno means over time on comparable machines. The sampling procedures differ, so their ratio cannot establish a speedup.
 
 ## Formal scope
 
@@ -113,6 +157,11 @@ Use the checkout path and revision below so the guest, WIT, runtime fixtures and
 git clone https://github.com/fazzatti/convee.git examples/document/reference
 git -C examples/document/reference checkout --detach 8309494b229c7e74bc932cfe20e8bf6e3bc59e59
 python3 -B verification/parity/evidence.py reference
+mkdir -p target
+(cd examples/document/reference && deno run --config=deno.json --allow-env --allow-read=src,deno.json ../../../verification/parity/surface.ts) > target/surface.json
+python3 -B verification/parity/surface.py target/surface.json
+python3 -B verification/parity/surface_unit_test.py target/surface.json
+(cd examples/document/reference && deno task coverage)
 (cd examples/document/reference && deno task formal:setup)
 python3 -B verification/parity/bridge.py
 (cd examples/document/reference && deno task test:formal)
@@ -141,6 +190,7 @@ python3 -B verification/parity/compiler.py
 
 - The [document guest](../examples/document/README.md) runs natively and through two real hosts. The [native host test](abi/tests/component_integration.rs) also executes guest steps on separate worker groups, checks plugin scopes, preserves a typed WIT application failure through collect mode, and closes, reopens and disposes the pool.
 - The Deno example runs with the packaged JSR imports first and then with the same source tree used for the differential checks.
+- The [host consumer](hosts/consumer.mjs) runs the rebuilt Rust guest on Node 22.12 and 24.1, Bun, Chromium, Firefox and WebKit. The browsers exercise Vite development and production bundles. CI runs the original JavaScript runtime suite in each environment and separately rebuilds the original text, host, ABI and component-pair fixtures.
 - [Property capture](parity/properties.py) runs a temporary copy of the original six stress properties with their assertions intact. [Rust replay](abi/tests/properties_integration.rs) checks the same 60,000 generated inputs, including plugin registration sequences, tuple transport, concurrent runs and recovery.
 - The [catalog driver](abi/catalog.ts) and [Rust checks](abi/tests/catalog_integration.rs) compare message overrides and all eight equality combinations for 144 identities, including empty strings and distinct Unicode normalizations.
 - The [lifecycle driver](abi/traces.ts) generates four execution modes times 256 fault masks. [Rust](abi/tests/lifecycle_integration.rs) compares all 1,024 event sequences, result values or failures and checks cleanup precedence.
