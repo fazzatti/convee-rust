@@ -547,3 +547,88 @@ fn a_weak_observer_cannot_recover_an_in_place_edit() {
     assert_eq!(edited.bytes[0], 6);
     assert_eq!(edited.copies.load(SeqCst), 0);
 }
+
+#[plugin(input)]
+fn inspect_owned(mut doc: Document) {
+    doc.bytes[0] = 99;
+}
+
+#[plugin(output)]
+fn check_owned(mut doc: Document) -> Result<(), u16> {
+    doc.bytes[0] += 1;
+    if doc.bytes[0] == 10 { Err(10) } else { Ok(()) }
+}
+
+#[test]
+fn by_value_observers_keep_one_private_copy_and_forward_the_shared_version() {
+    let flow = inspect_document
+        .with_plugin(inspect_owned)
+        .with_plugin(check_owned);
+    let ctx = Context::with_capture((), Capture::All);
+    let source = Arc::new(Document::new(2));
+    let out = flow.run_shared_with(&ctx, source.clone()).unwrap();
+    assert!(Arc::ptr_eq(&out, &source));
+    assert_eq!(out.bytes[0], 2);
+    assert_eq!(out.copies.load(SeqCst), 2);
+    let error = flow.run_with(&ctx, Document::new(9)).unwrap_err();
+    assert_eq!(error.domain(), Some(&Either::Left(10)));
+    let last = ctx.plugin("check_owned").unwrap();
+    assert_eq!(last.output::<Document>().unwrap().bytes[0], 9);
+    assert!(last.error.is_some());
+}
+
+#[plugin(input)]
+async fn check_current(doc: &Document, ctx: &Context) -> Result<(), u16> {
+    tokio::task::yield_now().await;
+    assert_eq!(
+        doc.address(),
+        ctx.current().input::<Document>().unwrap().address()
+    );
+    Ok(())
+}
+
+#[plugin(output)]
+fn checked_replace(doc: Document) -> Result<Document, u8> {
+    if doc.bytes[0] == 4 { Err(4) } else { Ok(doc) }
+}
+
+#[tokio::test]
+async fn inline_rejections_stay_typed_when_followed_by_awaiting_hooks() {
+    let flow = inspect_document
+        .as_async()
+        .with_plugin(validate_input)
+        .with_plugin(checked_replace)
+        .with_plugin(check_current)
+        .with_plugin(validate_output);
+    let ctx = Context::with_capture((), Capture::None);
+    for n in [0, 1, 4] {
+        let err = flow.run_with(&ctx, Document::new(n)).await.unwrap_err();
+        let frame = err.trace.first().unwrap();
+        let id = match n {
+            0 => "validate_input",
+            1 => "validate_output",
+            _ => "checked_replace",
+        };
+        assert_eq!(frame.plugin.as_deref(), Some(id));
+        assert_eq!(
+            frame.phase,
+            if n == 0 { Phase::Input } else { Phase::Output }
+        );
+    }
+    let accepted = flow.run_with(&ctx, Document::new(5)).await.unwrap();
+    assert_eq!(accepted.bytes[0], 5);
+}
+
+#[test]
+fn fallible_owned_transforms_skip_unreachable_live_snapshots() {
+    let read = marker
+        .with_plugin(plugin().try_input(Ok::<Document, u8>))
+        .with_plugin(plugin().try_output(Ok::<u8, u16>));
+    for (policy, expected) in [(Capture::None, 0), (Capture::Outputs, 0), (Capture::All, 1)] {
+        let ctx = Context::with_capture((), policy);
+        let doc = Document::new(5);
+        let copies = doc.copies.clone();
+        assert_eq!(read.run_with(&ctx, doc).unwrap(), 5);
+        assert_eq!(copies.load(SeqCst), expected);
+    }
+}

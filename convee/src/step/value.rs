@@ -42,7 +42,7 @@ impl<T: Data> Payload<T> {
         }
     }
 
-    pub(crate) fn take(self) -> T {
+    pub fn take(self) -> T {
         match self {
             Self::Owned(value) => value,
             Self::Shared(value) => Arc::unwrap_or_clone(value),

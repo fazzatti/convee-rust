@@ -44,7 +44,9 @@ impl<I: Data, S: State, H: Domain, F: Fn(I) -> Result<I, H> + Data> Input<I, S> 
         p: Plan<I, O, E, S, G>,
     ) -> Plan<I, O, E, S, crate::Either<H, G>> {
         let f = self.0.clone();
-        p.try_input(id, move |v, _| async move { f(v) })
+        p.try_input_inline(id, false, move |v| {
+            f(v.take()).map(crate::step::Payload::Owned)
+        })
     }
 }
 impl<
@@ -92,7 +94,9 @@ impl<O: Data, S: State, H: Domain, F: Fn(O) -> Result<O, H> + Data> Output<O, S>
         p: Plan<I, O, E, S, G>,
     ) -> Plan<I, O, E, S, crate::Either<H, G>> {
         let f = self.0.clone();
-        p.try_output(id, move |v, _| async move { f(v) })
+        p.try_output_inline(id, false, move |v| {
+            f(v.take()).map(crate::step::Payload::Owned)
+        })
     }
 }
 impl<

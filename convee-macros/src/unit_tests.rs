@@ -612,15 +612,25 @@ fn borrowed_gates_can_forward_or_replace_success_values() {
         ("fn f(n: &u8) {}", "add_input_inline"),
         (
             "fn f(n: &mut u8) -> Result<(), u8> { Ok(()) }",
-            "try_input_borrowed",
+            "try_input_inline",
         ),
         ("fn f(n: &u8) -> u8 { *n }", "add_input_inline"),
         (
             "fn f(n: &u8) -> Result<u8, u8> { Ok(*n) }",
-            "try_input_borrowed",
+            "try_input_inline",
         ),
-        ("fn f(n: &u8, c: &Context) {}", "add_input_borrowed"),
-        ("async fn f(n: &u8) {}", "add_input_borrowed"),
+        ("fn f(n: &u8, c: &Context) {}", "add_input_payload"),
+        ("async fn f(n: &u8) {}", "add_input_payload"),
+        (
+            "async fn f(n: &u8) -> Result<(), u8> { Ok(()) }",
+            "try_input_payload",
+        ),
+        (
+            "fn f(n: u8, c: &Context) -> Result<u8, u8> { Ok(n) }",
+            "try_input_payload",
+        ),
+        ("fn f(n: u8) -> u8 { n }", "add_input_inline"),
+        ("fn f(n: u8) {}", "add_input_inline"),
     ] {
         let generated = plugins::expand(quote!(input), syn::parse_str(sig).unwrap()).unwrap();
         assert!(generated.to_string().contains(method));

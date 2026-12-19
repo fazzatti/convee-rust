@@ -187,8 +187,9 @@ fn value_argument(
         Some(r) if r.mutability.is_some() => quote!(&mut #x),
         Some(_) => quote!(&#x),
         None if unit && matches!(kind, "input" | "output") => {
-            quote!(::std::clone::Clone::clone(&#x))
+            quote!(::std::clone::Clone::clone(#x.view()))
         }
+        None if matches!(kind, "input" | "output") => quote!(#x.take()),
         None => x,
     })
 }
@@ -272,39 +273,35 @@ fn gate(kind: &str, hook: Invocation, gates: &mut Tokens) -> Tokens {
         asynchronous,
         ..
     } = hook;
-    let live = borrows.then(|| quote!(#injected,));
-    let suffix = if borrows { "_borrowed" } else { "" };
-    let call = match (borrows && !unit, fallible) {
-        (true, true) => quote!(#call.map(::convee::step::Payload::Owned)),
-        (true, false) => quote!(::convee::step::Payload::Owned(#call)),
-        _ => call,
+    // By-value observers take one private copy and forward the existing version.
+    // Only a by-value replacement actually consumes the current payload.
+    let borrow_payload = borrows || unit;
+    let out = match (unit, fallible) {
+        (true, true) => quote!(#call.map(|()| __v)),
+        (true, false) => quote!(#call; __v),
+        (false, true) => quote!(#call.map(::convee::step::Payload::Owned)),
+        (false, false) => quote!(::convee::step::Payload::Owned(#call)),
     };
-    if fallible {
-        *gates = quote!(::convee::Either<#next,#gates>);
-        let attach = format_ident!("try_{}{}", kind, suffix);
-        let out = if unit {
-            quote!(#call.map(|()|__v))
-        } else {
-            call
-        };
-        quote! {
-            let __config=self.clone();
-            let mut __plan=__plan.#attach(__convee_id.clone(), #live move |mut __v, __ctx|async move{#out});
-        }
+    let (suffix, callback) = if !injected && !asynchronous {
+        ("inline", quote!(move |mut __v| { #out }))
     } else {
-        let out = if unit { quote!(#call;__v) } else { call };
-        if borrows && !injected && !asynchronous {
-            let add = format_ident!("add_{}_inline", kind);
-            return quote! {
-                let __config=self.clone();
-                __plan.#add(__convee_id.clone(),true,move |mut __v| { #out });
-            };
-        }
-        let add = format_ident!("add_{}{}", kind, suffix);
-        quote! {
-            let __config=self.clone();
-            __plan.#add(__convee_id.clone(), #live move |mut __v, __ctx|async move { #out });
-        }
+        (
+            "payload",
+            quote!(#injected, move |mut __v, __ctx| async move { #out }),
+        )
+    };
+    let args = quote!(__convee_id.clone(), #borrow_payload, #callback);
+    let install = if fallible {
+        *gates = quote!(::convee::Either<#next,#gates>);
+        let attach = format_ident!("try_{}_{}", kind, suffix);
+        quote!(let mut __plan = __plan.#attach(#args);)
+    } else {
+        let add = format_ident!("add_{}_{}", kind, suffix);
+        quote!(__plan.#add(#args);)
+    };
+    quote! {
+        let __config = self.clone();
+        #install
     }
 }
 
