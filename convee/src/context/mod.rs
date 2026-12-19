@@ -308,7 +308,9 @@ impl<S> Context<S> {
     /// Use the snapshot for observation while the callback runs. A retained context returns
     /// `None` after its scope ends, including on an abandoned future.
     pub fn try_current(&self) -> Option<Snapshot> {
-        self.active().load(Ordering::Acquire).then(|| self.current())
+        self.active()
+            .load(Ordering::Acquire)
+            .then(|| self.current())
     }
 
     /// Current metadata. Outside execution, data obeys the run capture policy.

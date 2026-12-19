@@ -128,7 +128,7 @@ stop-after-transform	step/execution.rs	value = result?;	value = result?; break;	
 omit-snapshot-entry	context/store.rs	*kind == id	false	store_membership_and_snapshots_preserve_typed_identity
 lose-step-lookup	context/mod.rs	lock(&self.root.history).steps.get(id).cloned()	None	effective_input_recovery_and_order
 lose-plugin-lookup	context/mod.rs	lock(&self.root.history).plugins.get(id).cloned()	None	repeated_plugin_id_shares_state_without_redirecting_active_frames
-always-no-current	context/mod.rs	self.active().load(Ordering::Acquire).then(|| self.current())	None	repeated_plugin_id_shares_state_without_redirecting_active_frames
+always-no-current	context/mod.rs	self.active()\n            .load(Ordering::Acquire)\n            .then(|| self.current())	None	repeated_plugin_id_shares_state_without_redirecting_active_frames
 reset-plugin-store	context/mod.rs	lock(&self.root.history)\n            .plugin_stores\n            .entry(id)\n            .or_default()\n            .clone()	Store::default()	repeated_plugin_id_shares_state_without_redirecting_active_frames
 stale-gate-record	step/execution.rs	        record(&value);	        ();	effective_input_recovery_and_order
 skip-output-plugins	core.rs	output(result).await	Ok(result)	all_six_builder_orders_keep_the_same_effective_input_and_output

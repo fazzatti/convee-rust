@@ -127,7 +127,11 @@ impl<I: Data, O: Data, E: Domain, S: State> Plan<I, O, E, S> {
         id: impl Into<Arc<str>>,
         f: impl FnOnce(I, Context<S>) -> F + Send + 'static,
     ) -> Self {
-        Self::build(id, move |input, ctx| f(input, ctx.clone()), Self::application)
+        Self::build(
+            id,
+            move |input, ctx| f(input, ctx.clone()),
+            Self::application,
+        )
     }
 
     fn application(result: Result<O, E>, ctx: &Context<S>) -> Outcome<O, E> {
