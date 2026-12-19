@@ -14,6 +14,11 @@ import tempfile
 SUITE = Path(__file__).resolve().parent
 ROOT = SUITE.parent
 MUTATIONS = {
+    "an_unconfirmed_constructor_must_be_disconnected": [
+        ("launched && (expired || clock_failed)", "expired || clock_failed"),
+        ("launched && (expired || clock_failed)", "launched && expired"),
+        ("launched && (expired || clock_failed)", "launched && clock_failed"),
+    ],
     "admission_returns_the_exact_occupancy_or_nothing": [
         ("then(|| used + incoming)", "then(|| used)"),
         ("fits(used, incoming, bound).then", "fits(used, 0, bound).then"),

@@ -108,3 +108,15 @@ fn formatting_budget_never_underflows_and_stops_exactly_at_zero() {
         assert_eq!(after + 1, remaining);
     }
 }
+
+#[kani::proof]
+fn an_unconfirmed_constructor_must_be_disconnected() {
+    let (launched, expired, lost_clock) = kani::any();
+    let orphaned = abandon_start(launched, expired, lost_clock);
+    assert_eq!(!orphaned, !launched || (!expired && !lost_clock));
+    let (used, limit, previously_ready) = kani::any();
+    if orphaned {
+        assert!(!may_restart(used, limit, previously_ready, orphaned));
+        assert_eq!(after_close(false, true, orphaned), Phase::Closed);
+    }
+}

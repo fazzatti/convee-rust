@@ -13,7 +13,7 @@ ROOT = SUITE.parent
 SRC = ROOT / "convee" / "src"
 
 FAMILIES = {
-    "worker": {"Step", "Progress", "NoReplay", "Reachable"},
+    "worker": {"Startup", "Step", "Progress", "NoReplay", "Reachable"},
     "batch": {"RoundTripAt", "Positions", "ExactJoin", "IndependentCompletions"},
     "composition": {"StrictOrder", "ExactSelection", "Append", "FirstFailureWins", "ComposedFilters", "StableConcatenation", "Derivation", "LookupConflict"},
     "context": {"CloseFrame", "HookHistory", "IndependentCompletions", "Retention", "LatestCompletionWins"},

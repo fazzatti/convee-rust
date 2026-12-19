@@ -424,6 +424,13 @@ pub(crate) fn must_drain(orphan: bool, startup: bool) -> bool {
     orphan || startup
 }
 
+/// A deadline cannot confirm the constructor was dropped. If the clock
+/// failed before launch or a reply arrived normally, no thread is lost.
+#[cfg(any(kani, feature = "parallel"))]
+pub(crate) fn abandon_start(launched: bool, expired: bool, clock_failed: bool) -> bool {
+    launched && (expired || clock_failed)
+}
+
 #[cfg(kani)]
 #[path = "proofs/mod.rs"]
 mod proofs;

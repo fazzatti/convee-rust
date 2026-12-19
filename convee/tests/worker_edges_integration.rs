@@ -118,13 +118,25 @@ async fn caller_gate_failures_are_collected_without_entering_task_recovery() {
         .with_plugin(
             plugin()
                 .try_input(move |n: u8| {
-                    if phase == Phase::Input { Err("input") } else { Ok(n) }
+                    if phase == Phase::Input {
+                        Err("input")
+                    } else {
+                        Ok(n)
+                    }
                 })
                 .try_output(move |n: u8| {
-                    if phase == Phase::Output { Err("output") } else { Ok(n) }
+                    if phase == Phase::Output {
+                        Err("output")
+                    } else {
+                        Ok(n)
+                    }
                 })
                 .try_finally(move |_: Context| {
-                    if phase == Phase::Finally { Err("cleanup") } else { Ok(()) }
+                    if phase == Phase::Finally {
+                        Err("cleanup")
+                    } else {
+                        Ok(())
+                    }
                 }),
         )
         .with_plugin(
@@ -164,12 +176,23 @@ async fn a_stale_job_rejects_even_its_valid_sibling_before_the_first_hook() {
     let saved = Mutex::new(None);
     let run = parallel(target)
         .split(move |w, n: u8| {
-            let prior = saved.lock().unwrap().get_or_insert_with(|| w.job(n)).clone();
-            if n == 1 { vec![] } else { vec![w.job(n), prior] }
+            let prior = saved
+                .lock()
+                .unwrap()
+                .get_or_insert_with(|| w.job(n))
+                .clone();
+            if n == 1 {
+                vec![]
+            } else {
+                vec![w.job(n), prior]
+            }
         })
         .join(|xs| xs);
     assert!(run(1).await.unwrap().is_empty());
-    assert_eq!(run(2).await.unwrap_err().domain().unwrap().code, "WRK_CONFIG");
+    assert_eq!(
+        run(2).await.unwrap_err().domain().unwrap().code,
+        "WRK_CONFIG"
+    );
     assert_eq!(hooks.load(SeqCst), 0);
 }
 
@@ -308,7 +331,8 @@ async fn pending_quota_covers_job_hooks_while_idle_excludes_hooks_and_join() {
                 n
             })
             .async_finally(move |_: Context| {
-                let (started, blocked, cleanup) = (started.clone(), blocked.clone(), cleanup.clone());
+                let (started, blocked, cleanup) =
+                    (started.clone(), blocked.clone(), cleanup.clone());
                 async move {
                     if cleanup.fetch_add(1, SeqCst) == 0 {
                         started.notify_one();
@@ -332,12 +356,19 @@ async fn pending_quota_covers_job_hooks_while_idle_excludes_hooks_and_join() {
                 Ok(n)
             }
         })
-        .persistent(Policy::default().idle_timeout(Duration::from_millis(20)).reopen_on_use(true));
+        .persistent(
+            Policy::default()
+                .idle_timeout(Duration::from_millis(20))
+                .reopen_on_use(true),
+        );
     let run = owner.step();
     tokio::time::timeout(LIMIT, async {
         let first = tokio::spawn(run(1));
         entered.notified().await;
-        assert_eq!(run(2).await.unwrap_err().domain().unwrap().code, "WRK_CAPACITY");
+        assert_eq!(
+            run(2).await.unwrap_err().domain().unwrap().code,
+            "WRK_CAPACITY"
+        );
         assert_eq!(hooks.load(SeqCst), 1);
         tokio::time::sleep(Duration::from_millis(60)).await;
         assert_eq!(owner.status().phase, Lifecycle::Open);
@@ -378,7 +409,10 @@ async fn escaped_steps_cannot_restart_a_dropped_owner() {
             assert_eq!(run(8).await.unwrap(), 8);
             run
         };
-        assert_eq!(run(9).await.unwrap_err().domain().unwrap().code, "WRK_CLOSED");
+        assert_eq!(
+            run(9).await.unwrap_err().domain().unwrap().code,
+            "WRK_CLOSED"
+        );
         assert_eq!(starts.load(SeqCst), i);
     }
 }
@@ -389,9 +423,11 @@ async fn large_typed_failures_keep_their_values_bound_reports_and_leave_capacity
     let boot = starts.clone();
     let w = worker_with(move || {
         boot.fetch_add(1, SeqCst);
-        Ok::<_, ()>(|n: usize, _: &Context| {
-            if n == 0 { Ok(1) } else { Err("π".repeat(n)) }
-        })
+        Ok::<_, ()>(
+            |n: usize, _: &Context| {
+                if n == 0 { Ok(1) } else { Err("π".repeat(n)) }
+            },
+        )
     })
     .max_restarts(0);
     let owner = parallel(w)

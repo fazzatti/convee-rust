@@ -320,7 +320,7 @@ async fn termination_during_initial_start_cannot_publish_a_ready_worker() {
 }
 
 #[tokio::test]
-async fn panicking_deadline_poll_drains_setup_and_active_work() {
+async fn panicking_deadline_poll_disconnects_setup_and_drains_active_work() {
     struct BadClock;
     impl Runtime for BadClock {
         fn spawn(&self, _: Task) -> Result<(), RuntimeError> {
@@ -342,13 +342,19 @@ async fn panicking_deadline_poll_drains_setup_and_active_work() {
             Ok(Box::new(|_, _, _| Ok(())))
         }),
     );
-    let mut warm = g.ready(Arc::new(BadClock));
-    assert!(futures::poll!(&mut warm).is_pending());
+    // Losing the timer mid-setup must settle even if the initializer
+    // cannot return until the caller resumes.
+    let warm = tokio::time::timeout(
+        std::time::Duration::from_secs(3),
+        g.ready(Arc::new(BadClock)),
+    )
+    .await
+    .unwrap();
+    assert_eq!(warm.unwrap_err().code, "RT_EXECUTOR");
     started.notified().await;
-    go.send(()).unwrap();
-    assert_eq!(warm.await.unwrap_err().code, "RT_EXECUTOR");
     assert!(!g.available());
-    g.release().unwrap();
+    assert!(matches!(g.release(), Err(OwnerError::Cleanup(_))));
+    go.send(()).unwrap();
     let done = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let flag = done.clone();
     let g = Threads::<(), (), (), ()>::new(

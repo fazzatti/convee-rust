@@ -313,3 +313,97 @@ async fn termination_reaches_the_constructor_and_does_not_retry_it() {
     terminated.unwrap();
     assert_eq!(owner.ready().await.unwrap_err().code, "WRK_CLOSED");
 }
+
+#[tokio::test]
+async fn ordinary_and_idle_release_report_cleanup_without_losing_the_job_result() {
+    use convee::ownership::Phase as Lifecycle;
+    let released = Arc::new(AtomicUsize::new(0));
+    let count = released.clone();
+    let group = worker_with(move || {
+        let resource = RejectDisposal(count.clone());
+        Ok::<_, ()>(move |fail: bool, _: &Context| {
+            let _ = &resource;
+            if fail { Err("domain") } else { Ok(17) }
+        })
+    });
+    let op = parallel(group).split(|w, fail: bool| w.job(fail)).join(|v| v);
+    for fail in [false, true] {
+        let error = op(fail).await.unwrap_err();
+        assert_eq!(error.code(), "RT_000");
+        assert_eq!(error.cleanup.len(), 1);
+        assert_eq!(error.domain().is_some(), fail);
+        if fail {
+            assert_eq!(error.domain().unwrap().failures[0].path, Vec::<usize>::new());
+        }
+    }
+    let owner = op.persistent(
+        Policy::default()
+            .idle_timeout(Duration::from_millis(25))
+            .reopen_on_use(true),
+    );
+    assert_eq!(owner.step()(false).await.unwrap(), 17);
+    tokio::time::timeout(LIMIT, async {
+        while owner.status().phase != Lifecycle::Closed {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+    assert!(owner.close().await.is_err());
+    assert_eq!(owner.ready().await.unwrap_err().code, "WRK_CLEANUP");
+    assert_eq!(released.load(SeqCst), 3);
+}
+
+#[tokio::test]
+async fn exhausted_budget_cancels_active_siblings_and_rejects_queued_work() {
+    let starts = Arc::new(AtomicUsize::new(0));
+    let calls = Arc::new(AtomicUsize::new(0));
+    let (created, invoked) = (starts.clone(), calls.clone());
+    let (send, recv) = std::sync::mpsc::channel();
+    let waiting = Arc::new(std::sync::Mutex::new(recv));
+    let w = worker_with(move || {
+        created.fetch_add(1, SeqCst);
+        let (send, waiting, invoked) = (send.clone(), waiting.clone(), invoked.clone());
+        Ok::<_, ()>(move |n: u8, ctx: &Context| {
+            invoked.fetch_add(1, SeqCst);
+            if n == 0 {
+                waiting.lock().unwrap().recv_timeout(LIMIT).unwrap();
+                panic!("no replacement permitted")
+            }
+            send.send(()).unwrap();
+            let limit = std::time::Instant::now() + LIMIT;
+            while ctx.check_cancelled().is_ok() {
+                assert!(std::time::Instant::now() < limit);
+                std::thread::yield_now();
+            }
+            Ok::<_, ()>(n)
+        })
+    })
+    .count(2)
+    .max_restarts(0);
+    let owner = parallel(w)
+        .collect()
+        .split(|w, _: ()| [w.job(0), w.job(1), w.job(2)])
+        .join(|v| v)
+        .persistent(Policy::default());
+    owner.ready().await.unwrap();
+    let results = tokio::time::timeout(LIMIT, owner.step()(()))
+        .await
+        .unwrap()
+        .unwrap();
+    let codes = results.map(|r| r.unwrap_err().error.domain().unwrap().code());
+    assert_eq!(codes, ["WRK_CRASH", "WRK_UNAVAILABLE", "WRK_UNAVAILABLE"]);
+    assert_eq!(owner.step()(()).await.unwrap_err().domain().unwrap().code, "WRK_UNAVAILABLE");
+    assert_eq!(calls.load(SeqCst), 2);
+    assert_eq!(starts.load(SeqCst), 2);
+    owner.close().await.unwrap();
+}
+
+#[tokio::test]
+async fn one_synchronous_slot_returns_every_queued_reply_in_order() {
+    let op = parallel(worker(step(|n: u32| n + 1)))
+        .max_pending(4096)
+        .split(|w, _: ()| (0..4096).map(|n| w.job(n)).collect::<Vec<_>>())
+        .join(|v| v);
+    assert!(op(()).await.unwrap().into_iter().eq(1..=4096));
+}

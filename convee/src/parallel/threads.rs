@@ -54,7 +54,7 @@ impl<I, O, E, X> Thread<I, O, E, X> {
 }
 
 fn unconfirmed() -> OwnerError {
-    OwnerError::Cleanup("initializer exceeded its deadline, cleanup is unconfirmed".into())
+    OwnerError::Cleanup("startup deadline expired or failed, cleanup is unconfirmed".into())
 }
 
 // A polled startup can outlive its waiter. Keep the handshake in the
@@ -255,19 +255,23 @@ impl<I: Data, O: Data, E: Domain, X: Data + Default> Inner<I, O, E, X> {
                     self.stop.check().map_err(|_| WorkerError::Unavailable)?;
                     return Ok(());
                 }
-                Err(WorkerError::StartupTimeout) => {
-                    // Disconnect the private channels. A late initializer
-                    // cannot be given a request. Never replace it on an
-                    // unconfirmed shutdown, even with unused budget.
-                    drop(slot.thread.take());
-                    let mut budget = lock(&self.budget);
-                    budget.unavailable = true;
-                    budget.failures.push(unconfirmed());
-                    drop(budget);
-                    self.stop.cancel();
-                    return Err(WorkerError::StartupTimeout);
-                }
                 Err(e) => {
+                    if core::abandon_start(
+                        slot.thread.is_some(),
+                        matches!(e, WorkerError::StartupTimeout),
+                        matches!(e, WorkerError::Runtime),
+                    ) {
+                        // Neither deadline expiry nor a broken clock proves
+                        // that the constructor stopped. Remove its channels
+                        // and keep the owner from reopening this generation.
+                        drop(slot.thread.take());
+                        let mut budget = lock(&self.budget);
+                        budget.unavailable = true;
+                        budget.failures.push(unconfirmed());
+                        drop(budget);
+                        self.stop.cancel();
+                        return Err(e);
+                    }
                     self.retire(slot);
                     if lock(&self.budget).unavailable {
                         return Err(e);
@@ -336,9 +340,8 @@ impl<I: Data, O: Data, E: Domain, X: Data + Default> Inner<I, O, E, X> {
                     startup.cancel();
                     Err(WorkerError::StartupTimeout)
                 }
-                Either::Right((Err(_), rx)) => {
+                Either::Right((Err(_), _)) => {
                     startup.cancel();
-                    let _ = rx.await;
                     Err(WorkerError::Runtime)
                 }
             }

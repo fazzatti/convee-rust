@@ -243,6 +243,7 @@ module Agreement {
     match p
       case Empty => H.HostPhase.empty
       case Starting => H.HostPhase.loading
+      case Replacing => H.HostPhase.loading
       case Ready => H.HostPhase.ready
       case Busy => H.HostPhase.busy
       case Draining => H.HostPhase.busy
@@ -260,7 +261,7 @@ module Agreement {
       H.mayDispatch(Host(s.phase).failed?,Host(s.phase).ready?,Host(s.phase).busy?,queued)
   {
     match s.phase {
-      case Empty => case Starting => case Ready => case Busy =>
+      case Empty => case Starting => case Replacing => case Ready => case Busy =>
       case Draining => case Failed => case Closed =>
     }
   }
