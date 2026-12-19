@@ -2,7 +2,7 @@
 from pathlib import Path
 import unittest
 
-from quality import build, enforce, read_lines, score
+from quality import build, enforce, read_lines, score, verify_locations
 
 
 FILE = Path("fixture.rs")
@@ -37,6 +37,22 @@ class QualityTests(unittest.TestCase):
                           record.replace("DA:2,4", "DA:2,-1"), record.split("end_of_")[0]):
             with self.assertRaises(ValueError):
                 read_lines(malformed, {FILE})
+
+    def test_overlapping_functions_and_independent_segment_validation(self):
+        record = "SF:fixture.rs\nDA:2,3\nDA:3,3\nDA:4,7\nLF:4\nLH:4\nend_of_record\n"
+        # A closure and its enclosing method share one source location.
+        summaries = {FILE: {"lines": {"count": 4, "covered": 4}}}
+        files = read_lines(record, {FILE}, summaries)
+        segments = [[2, 1, 3, True, True, False], [4, 2, 7, True, True, False],
+                    [4, 5, 0, False, False, False]]
+        items = [dict(filename=str(FILE.resolve()), segments=segments)]
+        verify_locations(items, files)
+        with self.assertRaisesRegex(ValueError, "stale LCOV totals"):
+            read_lines(record.replace("LH:4", "LH:3"), {FILE}, summaries)
+        for fault in ("", "DA:3,0\n", "DA:3,4\n"):
+            modified = record.replace("DA:3,3\n", fault)
+            with self.assertRaisesRegex(ValueError, "source lines disagree"):
+                verify_locations(items, read_lines(modified, {FILE}, summaries))
 
     def test_score_order_and_mismatched_reports(self):
         data = dict(files=[dict(filename=str(FILE.resolve()), summary=SUMMARY)], totals=SUMMARY)

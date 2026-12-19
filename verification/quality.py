@@ -43,10 +43,11 @@ def scan(paths):
     return functions, imports
 
 
-def read_lines(source, expected):
+def read_lines(source, expected, summaries=None):
     """Reject stale, duplicated or incomplete files. Uninstrumented lines never count as hits."""
     files = {}
     current = None
+    totals = {}
     for raw in source.splitlines():
         if raw.startswith("SF:"):
             check(current is None, "LCOV record without terminator")
@@ -58,8 +59,17 @@ def read_lines(source, expected):
             line, count = map(int, raw[3:].split(",")[:2])
             check(line > 0 and count >= 0 and line not in current, f"invalid line {raw}")
             current[line] = count
+        elif raw.startswith(("LF:", "LH:")):
+            key = raw[:2]
+            check(current is not None and key not in totals, "unexpected LCOV totals")
+            totals[key] = int(raw[3:])
         elif raw == "end_of_record":
             check(current, "empty coverage record")
+            if summaries is not None:
+                lines = summaries[file]["lines"]
+                check(totals == {"LF": lines["count"], "LH": lines["covered"]},
+                      f"stale LCOV totals for {file}: {totals} vs {lines}")
+            totals = {}
             current = None
     check(current is None and files.keys() == expected, "missing LCOV records")
     return files
@@ -76,6 +86,34 @@ def score(function, lines):
                 crapLineProxy=complexity ** 2 * (1 - fraction) ** 3 + complexity)
 
 
+def verify_locations(items, files):
+    """Compare LCOV source coordinates with the file segments in the same LLVM run.
+
+    LF and LH are aggregate function statistics. One source line can be
+    counted in overlapping functions, e.g. a closure inside a method. The
+    DA records instead identify individual source lines.
+    """
+    for item in items:
+        path = Path(item["filename"]).resolve().relative_to(ROOT)
+        segments = defaultdict(list)
+        for line, column, hits, counted, start, gap in item["segments"]:
+            segments[line].append((counted, start, gap, hits))
+        check(segments, f"no LLVM segments in {path}")
+        actual = {}
+        wrapped = None
+        for line in range(min(segments), max(segments) + 1):
+            spans = segments.get(line, [])
+            skipped = spans and not spans[0][0] and spans[0][1]
+            entries = [hits for counted, start, gap, hits in spans if counted and start and not gap]
+            if (not skipped and wrapped is not None) or any(c and start for c, start, _, _ in spans):
+                actual[line] = max([wrapped or 0, *entries])
+            if spans:
+                counted, _, _, hits = spans[-1]
+                wrapped = hits if counted else None
+        delta = sorted(actual.items() ^ files[path].items())
+        check(not delta, f"LCOV and LLVM source lines disagree in {path}: {delta[:10]}")
+
+
 def build(data, files, functions):
     by_file = {Path(f["filename"]).resolve().relative_to(ROOT): f["summary"] for f in data["files"]}
     check(by_file.keys() == files.keys(), "different LCOV and LLVM inventories")
@@ -86,9 +124,10 @@ def build(data, files, functions):
     for path, lines in sorted(files.items()):
         summary = by_file[path]
         misses = [line for line, hits in lines.items() if not hits]
-        check(len(lines) == summary["lines"]["count"] and
-              len(lines) - len(misses) == summary["lines"]["covered"], f"stale LCOV for {path}: {len(lines)} lines, {len(misses)} missed vs {summary['lines']}")
+        check(lines and (not misses) == (summary["lines"]["count"] == summary["lines"]["covered"]),
+              f"stale LCOV for {path}")
         rows.append(dict(file=str(path), lines=len(lines), covered=len(lines) - len(misses),
+                         llvmLines=summary["lines"]["count"], llvmCovered=summary["lines"]["covered"],
                          missing=misses, branches=summary["branches"]["count"],
                          coveredBranches=summary["branches"]["covered"],
                          functions=summary["functions"]["count"],
@@ -140,7 +179,9 @@ def enforce(report):
 def main(llvm_json, lcov, output):
     expected = sources()
     [data] = json.loads(llvm_json.read_text())["data"]
-    files = read_lines(lcov.read_text(), expected)
+    summaries = {Path(f["filename"]).resolve().relative_to(ROOT): f["summary"] for f in data["files"]}
+    files = read_lines(lcov.read_text(), expected, summaries)
+    verify_locations(data["files"], files)
     functions, imports = scan(expected)
     print(f"Inspected {len(functions)} Rust definitions using syn", flush=True)
     for f in sorted(functions, key=lambda f: -f["complexity"])[:10]:
