@@ -26,6 +26,13 @@ jobs:
         with:
           deno-version: "2.9.6"
       - run: python3 -B verification/parity/evidence.py reference
+      - name: Inventory the public TypeScript names and directly declared members
+        working-directory: examples/document/reference
+        run: |
+          deno check --config=deno.json ../../../verification/parity/surface.ts
+          deno run --config=deno.json --allow-env --allow-read=src,deno.json ../../../verification/parity/surface.ts > "$RUNNER_TEMP/surface.json"
+          jq -c '.declarations[] | select(.members | length > 0) | [.name, .members]' "$RUNNER_TEMP/surface.json"
+      - run: git ls-files -z '*.ts' '*.mjs' | xargs -0 deno fmt --check
       - name: Verify TypeScript formatting, lint, API docs and package dry run
         working-directory: examples/document/reference
         run: |
@@ -83,7 +90,6 @@ jobs:
       - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
         with:
           deno-version: "2.9.6"
-      - run: git ls-files -z '*.ts' '*.mjs' | xargs -0 deno fmt --check
       - run: rustup target add wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:

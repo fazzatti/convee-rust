@@ -1,6 +1,6 @@
 // This fixture runs against the compiled package in the isolated consumer.
 import { concurrent, pipe, plugin } from "./package/index.js";
-import { WasmError, persistentWasm, wasm } from "./package/wasm/index.js";
+import { persistentWasm, wasm, WasmError } from "./package/wasm/index.js";
 import { parallel } from "./package/workers/index.js";
 import { bindings } from "./document-bindings.mjs";
 import definition from "./document.worker.mjs";
@@ -19,10 +19,12 @@ async function exercise() {
   const normalize = guest.step("normalize", { id: "clean" });
   const count = guest.step("countWords", { id: "count" });
   const trace = [];
-  normalize.use(plugin().onOutput((value) => {
-    trace.push(value);
-    return value + " extra";
-  }));
+  normalize.use(
+    plugin().onOutput((value) => {
+      trace.push(value);
+      return value + " extra";
+    }),
+  );
   equal(await pipe([normalize, count])(source), 4, "hook between exports");
   equal(trace.join("|"), "olá\t世界 🌍", "unicode");
   equal(await guest.step("summary")(source), 3, "guest pipeline");
