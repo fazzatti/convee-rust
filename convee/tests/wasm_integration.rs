@@ -472,3 +472,23 @@ async fn failed_startup_rollback_prevents_every_future_generation() {
     }
     assert_eq!(c.starts.load(SeqCst), 3);
 }
+
+#[tokio::test]
+async fn persistent_exports_release_all_owned_results_before_shutdown() {
+    let counts = Counts::default();
+    let owner = wasm(counts.clone()).persistent(Policy::default());
+    let bytes = owner.step("bytes", |_: &mut Instance, n: u32| {
+        Ok::<_, WasmError<()>>(Arc::new(n.to_le_bytes().to_vec()))
+    });
+    let mut references = Vec::new();
+    for n in 0..1000 {
+        let value = bytes(n).await.unwrap();
+        assert_eq!(value.as_slice(), n.to_le_bytes());
+        references.push(Arc::downgrade(&value));
+    }
+    assert_eq!(counts.starts.load(SeqCst), 1);
+    assert_eq!(counts.disposals.load(SeqCst), 0);
+    assert!(references.iter().all(|r| r.upgrade().is_none()));
+    owner.dispose().await.unwrap();
+    assert_eq!(counts.disposals.load(SeqCst), 1);
+}

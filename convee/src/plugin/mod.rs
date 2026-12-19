@@ -120,17 +120,17 @@ impl<F: Data, H: Domain, T: Data> Slot for Wait<F, H, T> {
 }
 impl<F: Data, H: Domain, T: Data> Present for Wait<F, H, T> {}
 #[doc(hidden)]
-pub struct Scoped<F, S>(F, std::marker::PhantomData<fn(&S)>);
-impl<F: Clone, S> Clone for Scoped<F, S> {
+pub struct Scoped<F, S, M = Immediate>(F, std::marker::PhantomData<fn(&S) -> M>);
+impl<F: Clone, S, M> Clone for Scoped<F, S, M> {
     fn clone(&self) -> Self {
         Self(self.0.clone(), std::marker::PhantomData)
     }
 }
-impl<F: Data, S: State> Slot for Scoped<F, S> {
-    type Mode = Immediate;
+impl<F: Data, S: State, M: Mode> Slot for Scoped<F, S, M> {
+    type Mode = M;
     const PRESENT: bool = true;
 }
-impl<F: Data, S: State> Present for Scoped<F, S> {}
+impl<F: Data, S: State, M: Mode> Present for Scoped<F, S, M> {}
 #[doc(hidden)]
 #[derive(Clone)]
 pub struct Inspect<F>(pub F);
@@ -418,6 +418,33 @@ impl<A, B, D> Plugin<A, B, Empty, D> {
             id: self.id,
         }
     }
+    /// Handle a failure while retaining access to the live asynchronous error frame.
+    ///
+    /// The callback owns the full error, the effective input in an `Arc` and this
+    /// invocation's hook context. Its future may resume output with `Ok(O)` or
+    /// propagate an `Outcome<O, N>` failure. Returning success explicitly accepts
+    /// any pending cleanup failures. Return a mapped error to retain them.
+    pub fn async_error_with<
+        S: State,
+        I: Data,
+        O: Data,
+        E: Domain,
+        N: Domain,
+        F: Fn(ConveeError<E>, Arc<I>, Context<S>) -> Fut + Data,
+        Fut: Future<Output = Outcome<O, N>> + Send + 'static,
+    >(
+        self,
+        f: F,
+    ) -> Plugin<A, B, Scoped<F, S, Async>, D> {
+        Plugin {
+            input: self.input,
+            output: self.output,
+            error: Scoped(f, std::marker::PhantomData),
+            finally: self.finally,
+            id: self.id,
+        }
+    }
+
     /// Asynchronously handle a complete failure and effective input.
     ///
     /// The callback receives a `ConveeError<E>` and `Arc<I>`. Its future resolves to
@@ -639,6 +666,14 @@ impl<
     F: Fn(ConveeError<E>, Arc<I>) -> Fut + Data,
     Fut: Future<Output = Outcome<O, N>>,
 > ErrorSlot<I, O, E> for Await<F>
+{
+    type Out = N;
+}
+
+impl<I, O, E, N: Domain, S: State, F, Fut> ErrorSlot<I, O, E> for Scoped<F, S, Async>
+where
+    F: Fn(ConveeError<E>, Arc<I>, Context<S>) -> Fut + Data,
+    Fut: Future<Output = Outcome<O, N>>,
 {
     type Out = N;
 }

@@ -272,6 +272,18 @@ where
         plan.recover(id.clone(), Box::new(move |(e, i), _| f(e, i).boxed()))
     }
 }
+impl<I: Data, O: Data, E: Domain, N: Domain, S: State, F, Fut> Handle<I, O, E, S>
+    for Scoped<F, S, Async>
+where
+    F: Fn(ConveeError<E>, Arc<I>, Context<S>) -> Fut + Data,
+    Fut: Future<Output = Outcome<O, N>> + Send + 'static,
+{
+    fn handle<G: Gates>(&self, id: &Arc<str>, plan: Plan<I, O, E, S, G>) -> Plan<I, O, N, S, G> {
+        let f = self.0.clone();
+        plan.recover(id.clone(), Box::new(move |(e, i), c| f(e, i, c).boxed()))
+    }
+}
+
 impl<U: Unit, S: State, A, B, C, D> Install<U, S> for Plugin<A, B, C, D>
 where
     A: Transform<U::Input> + Compatible<U::Mode> + Input<U::Input, S>,

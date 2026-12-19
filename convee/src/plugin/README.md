@@ -24,13 +24,13 @@ assert!(parse(" 107 ".into()).is_err());
 | Phase | Methods | What happens |
 | --- | --- | --- |
 | Input | `on_input`, `on_input_with`, `try_input`, `async_input` | Each registration transforms the previous effective input. A rejection skips the body |
-| Error | `on_error`, `on_error_with_input`, `on_error_with`, `recover` | A failed body supplies its typed error. Return `Err(next)` to continue or `Ok(output)` to recover |
+| Error | `on_error`, `on_error_with_input`, `on_error_with`, `recover`, `async_error`, `async_error_with` | A failed body supplies its typed error. Return `Err(next)` to continue or `Ok(output)` to recover |
 | Output | `on_output`, `on_output_with`, `try_output`, `async_output` | Transform the successful or recovered output |
 | Finally | `on_finally`, `on_finally_with`, `try_finally`, `async_finally` | Run all cleanup handlers, including those whose earlier hooks were skipped |
 
 Registrations run in attachment order within each phase. Handler declaration order is immaterial. A rejected input or output skips recovery at that level. An enclosing pipe can handle it. An unwinding error handler stops sibling recovery. Cleanup failures are aggregated in registration order.
 
-`on_failure` and `async_error` have access to the full `ConveeError` and effective input, including runtime and child cleanup failures. A successful return from those handlers explicitly accepts the failure. Prefer typed domain recovery when cleanup failures must remain visible.
+`on_failure`, `async_error` and `async_error_with` have access to the full `ConveeError` and effective input, including runtime and child cleanup failures. A successful return from those handlers explicitly accepts the failure. Prefer typed domain recovery when cleanup failures must remain visible.
 
 ```rust
 use convee::prelude::*;
@@ -49,6 +49,24 @@ let ctx = Context::new(3u32);
 assert_eq!(unit.run_with(&ctx, 4).unwrap(), 12);
 assert_eq!(ctx.plugin_state("scale").get::<u32>("last").as_deref(), Some(&4));
 assert_eq!(unit.without_plugin("scale").run_with(&ctx, 4).unwrap(), 4);
+```
+
+Use `async_error_with` when recovery needs services or the current invocation. The frame remains available across an await. A copied context loses access to the live frame when that hook exits.
+
+```rust
+use convee::prelude::*;
+use std::sync::Arc;
+
+async fn example() {
+    let load = async_step(|key: u32| async move { Err::<u32, _>(key) });
+    let cached = load.with_plugin(plugin().async_error_with(
+        |error: ConveeError<u32>, key: Arc<u32>, ctx: Context<u32>| async move {
+            if *key == 7 { Ok(*ctx.state()) } else { Err(error) }
+        },
+    ));
+    assert_eq!(cached.run_with(&Context::new(42u32), 7).await.unwrap(), 42);
+}
+# tokio::runtime::Builder::new_current_thread().build().unwrap().block_on(example());
 ```
 
 `plugins()` returns registration metadata. `without_plugin(id)` omits matching outer registrations when the error type stays the same. `without_last_plugin()` restores the previous type even when the most recent plugin changed it.
