@@ -378,6 +378,8 @@ jobs:
       - run: python3 -B verification/architecture.py
       - run: python3 -B verification/consumer.py
       - run: python3 -B verification/registry_consumer.py
+      - name: Rehearse both uploads without credentials or registry writes
+        run: cargo publish --workspace --locked --registry crates-io --dry-run
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: package-consumer-and-type-depth

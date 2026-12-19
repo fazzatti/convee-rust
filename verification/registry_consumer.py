@@ -33,8 +33,10 @@ def staged_files(package, version, base):
         # Only the release pair lives here. Upstream dependencies keep their
         # real source. A reference to the macro crate must resolve locally.
         for dep in metadata["deps"]:
-            if dep["name"] not in CRATES:
-                dep["registry"] = CRATES_IO
+            name = dep.get("package") or dep["name"]
+            # An explicit crates.io URL in Cargo's overlay also needs remapping.
+            # In an index row, null means the registry serving this package.
+            dep["registry"] = None if name in CRATES else CRATES_IO
         data["/" + path] = json.dumps(metadata).encode() + b"\n"
         data[f"/dl/{crate}/{version}"] = body
     return data
