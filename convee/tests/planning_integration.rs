@@ -153,3 +153,46 @@ async fn a_panicked_worker_plan_retires_the_slot_without_replaying_the_job() {
     assert_eq!(good.unwrap(), 12);
     assert_eq!(changing.plans.load(SeqCst), 2);
 }
+
+#[cfg(all(feature = "tokio", feature = "parallel"))]
+#[tokio::test]
+async fn caller_setup_panics_release_capacity_before_any_worker_receives_the_job() {
+    struct Policy(Arc<AtomicBool>);
+
+    impl Clone for Policy {
+        fn clone(&self) -> Self {
+            assert!(!self.0.swap(false, SeqCst), "caller setup failed");
+            Self(self.0.clone())
+        }
+    }
+
+    impl Policy {
+        fn apply(&self, input: u8) -> u8 {
+            assert!(!self.0.load(SeqCst));
+            input + 1
+        }
+    }
+
+    let calls = Arc::new(AtomicUsize::new(0));
+    let seen = calls.clone();
+    let policy = Policy(Arc::new(AtomicBool::new(true)));
+    let group = worker(step(move |n: u8| {
+        seen.fetch_add(1, SeqCst);
+        n
+    }))
+    .count(1)
+    .max_restarts(0)
+    .with_plugin(plugin().on_input(move |n| policy.apply(n)));
+    let run = parallel(group)
+        .collect()
+        .split(|slot, n: u8| [slot.job(n), slot.job(n + 1)])
+        .join(|v| v);
+    let [bad, good] = run(11).await.unwrap();
+    let failure = bad.unwrap_err();
+    assert_eq!(failure.path, [0]);
+    assert_eq!(failure.error.code(), "RT_PANIC");
+    let cause = failure.error.runtime_cause().unwrap();
+    assert!(cause.message.contains("caller setup failed"));
+    assert_eq!(good.unwrap(), 13);
+    assert_eq!(calls.load(SeqCst), 1);
+}
