@@ -108,6 +108,7 @@ dependencies = [
  "convee-macros",
  "event-listener",
  "futures",
+ "serde",
  "sha2",
  "tokio",
  "wasmtime",
@@ -118,6 +119,8 @@ name = "convee-abi-suite"
 version = "0.0.0"
 dependencies = [
  "convee",
+ "futures",
+ "serde_json",
  "tokio",
 ]
 

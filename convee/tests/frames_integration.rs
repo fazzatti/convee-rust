@@ -23,13 +23,19 @@ impl Gate {
         if frame.phase == Phase::Run {
             assert!(frame.plugin.is_none());
         } else {
-            assert_eq!(frame.plugin.as_deref(), Some(format!("hook-{slot}").as_str()));
+            assert_eq!(
+                frame.plugin.as_deref(),
+                Some(format!("hook-{slot}").as_str())
+            );
         }
         ctx.invocation().set("slot", slot);
         ctx.state().views.lock().unwrap().push((slot, ctx.clone()));
         ctx.state().release[slot].notified().await;
         assert_eq!(ctx.try_current().unwrap().frame, frame);
-        assert_eq!(ctx.invocation().get::<usize>("slot").as_deref(), Some(&slot));
+        assert_eq!(
+            ctx.invocation().get::<usize>("slot").as_deref(),
+            Some(&slot)
+        );
         value + 10
     }
 }
@@ -52,27 +58,30 @@ async fn shared_frames_across_every_capture_phase_and_completion_order() {
                 };
                 let parent = Context::with_capture(state, level);
                 let make = |slot| {
-                    let hooks = plugin()
-                        .named(format!("hook-{slot}"))
-                        .async_input(|n: usize, c: Context<Gate>| async move {
-                            Ok::<_, ()>(Gate::visit(c, n).await)
-                        })
-                        .async_output(|n: usize, c: Context<Gate>| async move {
-                            Ok::<_, ()>(Gate::visit(c, n).await)
-                        })
-                        .async_error_with(
-                            |error: ConveeError<usize>, input: Arc<usize>, ctx: Context<Gate>| {
-                                async move {
-                                    assert_eq!(error.domain(), Some(&*input));
-                                    Ok::<_, ConveeError<u8>>(Gate::visit(ctx, *input).await)
-                                }
-                            },
-                        )
-                        .async_finally(|ctx: Context<Gate>| async move {
-                            let input = *ctx.current().input::<usize>().unwrap();
-                            Gate::visit(ctx, input).await;
-                            Ok::<_, ()>(())
-                        });
+                    let hooks =
+                        plugin()
+                            .named(format!("hook-{slot}"))
+                            .async_input(|n: usize, c: Context<Gate>| async move {
+                                Ok::<_, ()>(Gate::visit(c, n).await)
+                            })
+                            .async_output(|n: usize, c: Context<Gate>| async move {
+                                Ok::<_, ()>(Gate::visit(c, n).await)
+                            })
+                            .async_error_with(
+                                |error: ConveeError<usize>,
+                                 input: Arc<usize>,
+                                 ctx: Context<Gate>| {
+                                    async move {
+                                        assert_eq!(error.domain(), Some(&*input));
+                                        Ok::<_, ConveeError<u8>>(Gate::visit(ctx, *input).await)
+                                    }
+                                },
+                            )
+                            .async_finally(|ctx: Context<Gate>| async move {
+                                let input = *ctx.current().input::<usize>().unwrap();
+                                Gate::visit(ctx, input).await;
+                                Ok::<_, ()>(())
+                            });
                     async_step_with(|n: usize, c: Context<Gate>| async move {
                         if c.state().phase == Phase::Error {
                             return Err(n);
@@ -155,23 +164,27 @@ fn nested_history_tracks_child_completion_and_its_own_live_parent() {
         let ctx = Context::with_capture((), level);
         let first = step(|n: u32| n + 1).named("first");
         let second = step(|n: u32| n * 2).named("second");
-        let inner = pipe(first).then(second).named("inner").with_plugin(
-            plugin().on_output_with(move |n: u32, c: &Context| {
+        let inner = pipe(first)
+            .then(second)
+            .named("inner")
+            .with_plugin(plugin().on_output_with(move |n: u32, c: &Context| {
                 let previous = c.previous().unwrap();
                 assert_eq!(previous.frame.step.as_ref(), "second");
-                assert_eq!(previous.input::<u32>(), (level == Capture::All).then_some(&3));
+                assert_eq!(
+                    previous.input::<u32>(),
+                    (level == Capture::All).then_some(&3)
+                );
                 assert_eq!(c.current().frame.step.as_ref(), "inner");
                 assert_eq!(c.current().output::<u32>(), Some(&6));
                 n + 1
-            }),
-        );
-        let outer = pipe(inner).named("outer").with_plugin(
-            plugin().on_output_with(|n: u32, c: &Context| {
+            }));
+        let outer = pipe(inner)
+            .named("outer")
+            .with_plugin(plugin().on_output_with(|n: u32, c: &Context| {
                 assert_eq!(c.current().frame.step.as_ref(), "outer");
                 assert_eq!(c.previous().unwrap().frame.step.as_ref(), "inner");
                 n * 2
-            }),
-        );
+            }));
         assert!(ctx.get("unknown").is_none());
         assert!(ctx.previous().is_none());
         assert!(ctx.all().is_empty());
