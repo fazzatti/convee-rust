@@ -120,3 +120,100 @@ async fn real_guest_executes_across_all_three_worker_plugin_scopes() {
     assert_eq!(inside.load(Ordering::SeqCst), 9);
     assert_eq!(caller.load(Ordering::SeqCst), 9);
 }
+
+#[tokio::test]
+async fn three_hundred_seeded_guest_transitions_match_the_reference_owner() {
+    let module = wasm(Component::file(
+        "../../examples/document/generated/document.component.wasm",
+    ))
+    .max_restarts(2);
+    let owner = module.persistent(Policy::default().reopen_on_use(true));
+    let inc = owner.function::<(), (u32,)>("increment");
+    let trap = owner.function::<(), (u32,)>("trap");
+    let divide = owner.fallible::<(u32, u32), u32, String>("divide");
+    let (mut seed, mut count, mut budget, mut retired) = (1082_u32, 0, 2, false);
+    let mut visits = [0; 7];
+    for i in 0..300 {
+        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+        let action = (seed % 7) as usize;
+        visits[action] += 1;
+        if action == 0 {
+            owner.close().await.unwrap();
+            (count, budget, retired) = (0, 2, false);
+            continue;
+        }
+
+        let expected = if retired && budget == 0 {
+            Err("WASM_UNAVAILABLE")
+        } else {
+            if retired {
+                budget -= 1;
+                count = 0;
+                retired = false;
+            }
+            match action {
+                1 => Ok(0),
+                2 => {
+                    retired = true;
+                    Err("WASM_TRAP")
+                }
+                3 => Err("WASM_APPLICATION"),
+                _ => {
+                    count += 1;
+                    Ok(count)
+                }
+            }
+        };
+        let actual = match action {
+            1 => owner.ready().await.map(|()| 0).map_err(|e| e.code),
+            2 => trap(()).await.map(|v| v.0).map_err(|e| e.domain().unwrap().code()),
+            3 => divide((1, 0)).await.map_err(|e| e.domain().unwrap().code()),
+            _ => inc(()).await.map(|v| v.0).map_err(|e| e.domain().unwrap().code()),
+        };
+        assert_eq!(actual, expected, "transition {i}, action {action}");
+    }
+    assert!(visits.iter().all(|&n| n > 0));
+    owner.dispose().await.unwrap();
+}
+
+#[tokio::test]
+async fn two_linked_core_modules_retire_each_malformed_lift_before_recovery() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    const PAIR: &str = "../../examples/document/reference/examples/component-pair/pair.wat";
+    let count = Arc::new(AtomicUsize::new(0));
+    let clean = count.clone();
+    let module = wasm(Component::file(PAIR).on_dispose(move |_| {
+        clean.fetch_add(1, Ordering::SeqCst);
+        Ok(())
+    }))
+    .max_restarts(4);
+    module.preload().await.unwrap();
+    let owner = module.persistent(Policy::default());
+    let add = owner.unary::<u32, u32>("add");
+    assert_eq!(add(25).await.unwrap(), 42);
+    let cleaned = count.clone();
+    let invalid = owner
+        .function::<(), (char,)>("bad-char")
+        .with_plugin(plugin().recover(move |error: WasmError| {
+            assert_eq!(error.code(), "WASM_TRAP");
+            assert_eq!(cleaned.load(Ordering::SeqCst), 1);
+            ('?',)
+        }));
+    assert_eq!(invalid(()).await.unwrap(), ('?',));
+    assert_eq!(add(1).await.unwrap(), 18);
+
+    for (i, name) in ["bad-utf8", "bad-string-pointer"].into_iter().enumerate() {
+        let bad = owner.function::<(), (String,)>(name);
+        assert_eq!(bad(()).await.unwrap_err().domain().unwrap().code(), "WASM_TRAP");
+        assert_eq!(count.load(Ordering::SeqCst), i + 2);
+        assert_eq!(add(25).await.unwrap(), 42);
+    }
+    let bad = owner.function::<(), (Vec<u8>,)>("out-of-bounds-list");
+    assert_eq!(bad(()).await.unwrap_err().domain().unwrap().code(), "WASM_TRAP");
+    assert_eq!(count.load(Ordering::SeqCst), 4);
+    assert_eq!(add(25).await.unwrap(), 42);
+    owner.dispose().await.unwrap();
+    assert_eq!(count.load(Ordering::SeqCst), 5);
+}

@@ -35,14 +35,33 @@ async fn canonical_abi_round_trips_on_both_sides_of_an_import() {
         },
     );
     let module = wasm(engine).eager().await.unwrap();
+    matrix(&module.fresh()).await;
     let owner = module.persistent(Policy::default());
     owner.ready().await.unwrap();
+    matrix(&owner).await;
+    owner.dispose().await.unwrap();
 
+    let isolated = module.fresh().unary::<u32, u32>("echo-u32");
+    let via_threads = parallel(worker(isolated).count(2))
+        .split(|w, values: Vec<u32>| values.into_iter().map(|v| w.job(v)).collect::<Vec<_>>())
+        .join(|v| v);
+    assert_eq!(
+        via_threads(vec![0, 5, u32::MAX]).await.unwrap(),
+        vec![0, 5, u32::MAX]
+    );
+}
+
+const CHARS: [char; 10] = [
+    '\0', '\u{7f}', '\u{80}', '\u{7ff}', '\u{800}', '\u{d7ff}', '\u{e000}', '\u{ffff}', '🌍', char::MAX,
+];
+const NAMES: [&str; 6] = ["", "\0", "a\0b", "Olá 世界 🌍", "e\u{301}", "\u{feff}start"];
+
+async fn matrix(owner: &convee::wasm::Exports<Component>) {
     macro_rules! scalar {
         ($name:literal,$ty:ty,$cases:expr) => {{
             let echo = owner.unary::<$ty, $ty>(concat!("echo-", $name));
             let reverse = owner.unary::<Vec<$ty>, Vec<$ty>>(concat!("list-", $name));
-            let mut cases: Vec<$ty> = Vec::from($cases);
+            let mut cases: Vec<$ty> = $cases.into_iter().collect();
             for item in cases.iter().cloned() {
                 assert_eq!(echo(item.clone()).await.unwrap(), item);
             }
@@ -52,47 +71,54 @@ async fn canonical_abi_round_trips_on_both_sides_of_an_import() {
             assert!(reverse(Vec::new()).await.unwrap().is_empty());
         }};
     }
-    scalar!("bool", bool, [false, true]);
-    scalar!("u8", u8, [u8::MIN, 0, 1, u8::MAX]);
-    scalar!("s8", i8, [i8::MIN, 0, 1, i8::MAX]);
-    scalar!("u16", u16, [u16::MIN, 0, 1, u16::MAX]);
-    scalar!("s16", i16, [i16::MIN, 0, 1, i16::MAX]);
-    scalar!("u32", u32, [u32::MIN, 0, 1, u32::MAX]);
-    scalar!("s32", i32, [i32::MIN, 0, 1, i32::MAX]);
-    scalar!("u64", u64, [u64::MIN, 0, 1, u64::MAX]);
-    scalar!("s64", i64, [i64::MIN, 0, 1, i64::MAX]);
-    scalar!(
-        "f32",
-        f32,
-        [
-            f32::MIN,
-            -0.,
-            0.,
-            f32::MIN_POSITIVE,
-            f32::MAX,
-            f32::INFINITY,
-            f32::NEG_INFINITY
-        ]
-    );
-    scalar!(
-        "f64",
-        f64,
-        [
-            f64::MIN,
-            -0.,
-            0.,
-            f64::MIN_POSITIVE,
-            f64::MAX,
-            f64::INFINITY,
-            f64::NEG_INFINITY
-        ]
-    );
-    scalar!("char", char, ['\0', 'é', '界', '🌍', char::MAX]);
-    scalar!(
-        "string",
-        String,
-        [String::new(), "a\0b".into(), "你好 🌍".repeat(4096)]
-    );
+    scalar!("bool", bool, [true, false, true, true]);
+    scalar!("u8", u8, (0..=u8::MAX));
+    scalar!("s8", i8, (i8::MIN..=i8::MAX));
+    scalar!("u16", u16, [0, 1, 255, 256, 32768, u16::MAX]);
+    scalar!("s16", i16, [i16::MIN, -32767, -1, 0, 1, i16::MAX]);
+    scalar!("u32", u32, [0, 1, 65536, 1 << 31, u32::MAX]);
+    scalar!("s32", i32, [i32::MIN, -2147483647, -1, 0, 1, i32::MAX]);
+    scalar!("u64", u64, [0, 1, (1 << 53) - 1, 1 << 53, (1 << 53) + 1, u64::MAX]);
+    scalar!("s64", i64, [i64::MIN, -(1 << 53) - 1, -1, 0, 1, (1 << 53) + 1, i64::MAX]);
+    scalar!("char", char, CHARS);
+    let mut strings = NAMES.map(String::from).to_vec();
+    strings.push("x".repeat(65536));
+    strings.push(String::from_utf16_lossy(&[0xd800, 120, 0xdfff]));
+    scalar!("string", String, strings.clone());
+
+    // Equality loses signed zero and rejects NaN. Check both scalar and
+    // indirect representations through the actual guest at the bit level.
+    macro_rules! floats {
+        ($kind:literal, $ty:ty, $bits:ty) => {{
+            let echo = owner.unary::<$ty, $ty>(concat!("echo-", $kind));
+            let bits = owner.unary::<$ty, $bits>(concat!("bits-", $kind));
+            let reverse = owner.unary::<Vec<$ty>, Vec<$ty>>(concat!("list-", $kind));
+            let values = vec![
+                0., -0., 1., -1., 1. / 3., <$ty>::from_bits(1),
+                <$ty>::MIN_POSITIVE, <$ty>::MAX, <$ty>::MIN,
+                -9007199254740991., 9007199254740991.,
+                <$ty>::INFINITY, <$ty>::NEG_INFINITY, <$ty>::NAN,
+            ];
+            for &x in &values {
+                let v = echo(x).await.unwrap();
+                let b = bits(x).await.unwrap();
+                if x.is_nan() {
+                    assert!(v.is_nan() && <$ty>::from_bits(b).is_nan());
+                } else {
+                    assert_eq!(v.to_bits(), x.to_bits());
+                    assert_eq!(b, x.to_bits());
+                }
+            }
+            let out = reverse(values.clone()).await.unwrap();
+            assert_eq!(out.len(), values.len());
+            for (v, x) in out.iter().zip(values.iter().rev()) {
+                assert!(v.to_bits() == x.to_bits() || (v.is_nan() && x.is_nan()));
+            }
+            assert!(reverse(Vec::new()).await.unwrap().is_empty());
+        }};
+    }
+    floats!("f32", f32, u32);
+    floats!("f64", f64, u64);
 
     macro_rules! same {
         ($name:literal,$ty:ty,$value:expr) => {{
@@ -102,51 +128,81 @@ async fn canonical_abi_round_trips_on_both_sides_of_an_import() {
         }};
     }
     macro_rules! flags {
-        ($name:literal,$ty:ident,$last:ident) => {
-            same!($name, $ty, $ty::B0 | $ty::$last);
-            same!($name, $ty, $ty::empty());
-        };
+        ($name:literal,$ty:ident,$bits:ident) => {{
+            let echo = owner.unary::<$ty, $ty>($name);
+            let mut full = $ty::empty();
+            assert_eq!(echo(full).await.unwrap(), full);
+            for bit in $bits {
+                assert_eq!(echo(bit).await.unwrap(), bit);
+                full |= bit;
+            }
+            assert_eq!(echo(full).await.unwrap(), full);
+        }};
     }
-    flags!("flags-1", Flags1, B0);
-    flags!("flags-8", Flags8, B7);
-    flags!("flags-9", Flags9, B8);
-    flags!("flags-16", Flags16, B15);
-    flags!("flags-17", Flags17, B16);
-    flags!("flags-32", Flags32, B31);
+    flags!("flags-1", Flags1, BITS1);
+    flags!("flags-8", Flags8, BITS8);
+    flags!("flags-9", Flags9, BITS9);
+    flags!("flags-16", Flags16, BITS16);
+    flags!("flags-17", Flags17, BITS17);
+    flags!("flags-32", Flags32, BITS32);
+    let flags8 = owner.unary::<Flags8, Flags8>("flags-8");
+    for mask in 0..=u8::MAX {
+        let mut flags = Flags8::empty();
+        for (i, bit) in BITS8.into_iter().enumerate() {
+            if mask & (1 << i) != 0 {
+                flags |= bit;
+            }
+        }
+        assert_eq!(flags8(flags).await.unwrap(), flags);
+    }
     let all = owner.unary::<Enum256, Enum256>("enum-256");
     for case in CASES {
         assert_eq!(all(case).await.unwrap(), case)
     }
-    same!("enum-257", Enum257, Enum257::C256);
-    same!("echo-shade", Shade, Shade::Blue);
+    let wide = owner.unary::<Enum257, Enum257>("enum-257");
+    for case in CASES257 {
+        assert_eq!(wide(case).await.unwrap(), case);
+    }
+    for shade in [Shade::Red, Shade::Green, Shade::Blue] {
+        same!("echo-shade", Shade, shade);
+    }
     let aligned = Aligned {
-        a: 1,
+        a: u8::MAX,
         b: u64::MAX,
         c: u16::MAX,
         d: i32::MIN,
-        e: 1.25,
-        f: -2,
-        g: -3.125,
+        e: -0.0,
+        f: i8::MIN,
+        g: f64::from_bits(1),
         h: i16::MIN,
         enabled: true,
     };
     same!("echo-aligned", Aligned, aligned);
     let list = owner.unary::<Vec<Aligned>, Vec<Aligned>>("list-aligned");
-    let updated = Aligned { b: 4, ..aligned };
+    let updated = Aligned {
+        a: 0,
+        b: 1,
+        c: 1,
+        d: i32::MAX,
+        e: 1. / 3.,
+        f: i8::MAX,
+        g: f64::INFINITY,
+        h: i16::MAX,
+        enabled: false,
+    };
+    assert!(list(Vec::new()).await.unwrap().is_empty());
     assert_eq!(
         list(vec![aligned, updated]).await.unwrap(),
         vec![updated, aligned]
     );
 
-    let bits32 = owner.unary::<f32, u32>("bits-f32");
-    let bits64 = owner.unary::<f64, u64>("bits-f64");
-    assert_eq!(bits32(-0.).await.unwrap(), 1 << 31);
-    assert_eq!(bits64(-0.).await.unwrap(), 1 << 63);
-    assert!(f32::from_bits(bits32(f32::NAN).await.unwrap()).is_nan());
-    assert!(f64::from_bits(bits64(f64::NAN).await.unwrap()).is_nan());
     let inspect = owner.unary::<ScalarValue, String>("inspect-scalar-value");
     for (value, detail) in [
-        (ScalarValue::U32Value(2), "u32:2"),
+        (ScalarValue::U32Value(u32::MAX), "u32:4294967295"),
+        (ScalarValue::S32Value(i32::MIN), "s32:-2147483648"),
+        (ScalarValue::S64Value(i64::MIN), "s64:-9223372036854775808"),
+        (ScalarValue::F32Value(1.0), "f32:3f800000"),
+        (ScalarValue::F64Value(-0.0), "f64:8000000000000000"),
         (ScalarValue::S32Value(-1), "s32:-1"),
         (ScalarValue::U64Value(u64::MAX), "u64:18446744073709551615"),
         (ScalarValue::S64Value(-2), "s64:-2"),
@@ -156,68 +212,51 @@ async fn canonical_abi_round_trips_on_both_sides_of_an_import() {
         same!("echo-scalar-value", ScalarValue, value);
         assert_eq!(inspect(value).await.unwrap(), detail);
     }
-    let point = Point {
-        x: i32::MIN,
-        label: "世界".into(),
-    };
-    let choices = vec![
-        Choice::None,
-        Choice::Number(i64::MIN),
-        Choice::Text("Olá".into()),
-        Choice::Points(vec![point.clone()]),
-    ];
-    for choice in choices.clone() {
-        same!("echo-choice", Choice, choice);
-    }
-    let packet = Packet {
-        id: u64::MAX,
-        name: "🦀".into(),
-        enabled: true,
-        anchor: point.clone(),
-        values: vec![point.clone()],
-        choices,
-        optional: Some(None),
-        verdicts: vec![Ok(7), Err("bad".into())],
-        pair: (2.5, "value".into()),
-        shade: Shade::Green,
-        bytes: vec![0, 127, 255],
-    };
+    let packet = abi_packet();
     same!("echo-packet", Packet, packet.clone());
     let details = owner.unary::<Packet, String>("inspect-packet");
     assert_eq!(
         details(packet.clone()).await.unwrap(),
-        "18446744073709551615|🦀|true|-2147483648:世界|1|4|382"
+        "18446744073709551615|A\0🌍|true|-123:anchor|2|4|383"
     );
     let observe = owner.unary::<Packet, Packet>("through-host");
     let echoed = observe(packet.clone()).await.unwrap();
     assert_eq!(
         echoed,
         Packet {
-            name: "host:🦀".into(),
-            ..packet
+            name: "host:A\0🌍".into(),
+            ..packet.clone()
         }
     );
+    owned_packets(owner, &packet).await;
 
     same!(
         "echo-tuple",
         (i64, String, bool, Vec<u16>),
-        (i64::MIN, "abc".into(), true, vec![0, u16::MAX])
+        (i64::MIN, "tuple".into(), true, vec![0, 256, u16::MAX])
     );
-    same!("echo-nested", Vec<Vec<Point>>, vec![vec![], vec![point]]);
-    for n in [None, Some(None), Some(Some("☀".into()))] {
+    let point = |x, label: &str| Point { x, label: label.into() };
+    same!("echo-nested", Vec<Vec<Point>>, Vec::new());
+    same!(
+        "echo-nested",
+        Vec<Vec<Point>>,
+        vec![vec![], vec![point(1, "one")], packet.values.clone()]
+    );
+    for n in [None, Some(None), Some(Some(String::new())), Some(Some("present".into()))] {
         same!("echo-option", Option<Option<String>>, n);
     }
     let result =
         owner.fallible::<(Result<Option<String>, Choice>,), Option<String>, Choice>("echo-result");
-    assert_eq!(result((Ok(None),)).await.unwrap(), None);
-    assert_eq!(
-        result((Ok(Some("x".into())),)).await.unwrap(),
-        Some("x".into())
-    );
-    assert_eq!(
-        result((Err(Choice::None),)).await.unwrap_err().domain(),
-        Some(&WasmError::Application(Choice::None))
-    );
+    for x in [None, Some(String::new()), Some("x".to_owned())] {
+        assert_eq!(result((Ok(x.clone()),)).await.unwrap(), x);
+    }
+    for choice in packet.choices {
+        same!("echo-choice", Choice, choice.clone());
+        assert_eq!(
+            result((Err(choice.clone()),)).await.unwrap_err().domain(),
+            Some(&WasmError::Application(choice))
+        );
+    }
     let ok = owner.fallible::<(bool,), u32, ()>("result-ok");
     let err = owner.fallible::<(bool,), (), String>("result-err");
     let unit = owner.fallible::<(bool,), (), ()>("result-unit");
@@ -237,13 +276,16 @@ async fn canonical_abi_round_trips_on_both_sides_of_an_import() {
         Some(&WasmError::Application(()))
     );
     same!("echo-identifier", Identifier, u64::MAX);
-
-    assert_eq!(
-        owner.unary::<char, u32>("char-code")('🌍').await.unwrap(),
-        0x1f30d
-    );
+    same!("echo-identifier", Identifier, (1 << 53) + 1);
+    let code = owner.unary::<char, u32>("char-code");
+    for ch in CHARS {
+        assert_eq!(code(ch).await.unwrap(), ch as u32);
+    }
     let codes = owner.unary::<String, Vec<u32>>("string-codes");
-    assert_eq!(codes("a\0🌍".into()).await.unwrap(), vec![97, 0, 0x1f30d]);
+    for s in strings {
+        let expected = s.chars().map(u32::from).collect::<Vec<_>>();
+        assert_eq!(codes(s).await.unwrap(), expected);
+    }
     assert_eq!(
         owner.function::<(), (String,)>("no-args")(())
             .await
@@ -269,14 +311,117 @@ async fn canonical_abi_round_trips_on_both_sides_of_an_import() {
         .map_err(binding)
     });
     assert_eq!(flat(()).await.unwrap(), 1785);
+}
 
-    let isolated = module.fresh().unary::<u32, u32>("echo-u32");
-    let via_threads = parallel(worker(isolated).count(2))
-        .split(|w, values: Vec<u32>| values.into_iter().map(|v| w.job(v)).collect::<Vec<_>>())
-        .join(|v| v);
-    assert_eq!(
-        via_threads(vec![0, 5, u32::MAX]).await.unwrap(),
-        vec![0, 5, u32::MAX]
-    );
+async fn owned_packets(owner: &convee::wasm::Exports<Component>, packet: &Packet) {
+    let echo = owner.unary::<Packet, Packet>("echo-packet");
+    let mut input = packet.clone();
+    let mut output = echo(input.clone()).await.unwrap();
+    input.bytes.fill(17);
+    input.values[0].label = "caller mutation".into();
+    let grow = owner.unary::<Vec<u8>, Vec<u8>>("list-u8");
+    assert_eq!(grow(vec![4; 2_000_000]).await.unwrap(), vec![4; 2_000_000]);
+    assert_eq!(&output, packet);
+    assert_eq!(output.pair.0.to_bits(), (-0.0f64).to_bits());
+    output.bytes.fill(27);
+    assert_eq!(&echo(packet.clone()).await.unwrap(), packet);
+
+    // Same generator, call order and data as abi-cases.ts seeded-aggregates.
+    let mut seed = 0x13579bdf_u32;
+    let mut next = || {
+        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+        seed
+    };
+    for n in 0..128 {
+        let mut value = packet.clone();
+        value.id = (u64::from(next()) << 32) | u64::from(next());
+        value.name = NAMES[next() as usize % NAMES.len()].into();
+        value.enabled = next() & 1 == 0;
+        value.anchor.x = next() as i32;
+        value.values = (0..next() % 8)
+            .map(|_| Point {
+                x: next() as i32,
+                label: CHARS[next() as usize % CHARS.len()].to_string(),
+            })
+            .collect();
+        value.choices.truncate(next() as usize % 5);
+        value.bytes = (0..next() % 64).map(|_| next() as u8).collect();
+        value.optional = (next() & 1 == 0).then(|| (n % 2 == 0).then(|| value.name.clone()));
+        assert_eq!(echo(value.clone()).await.unwrap(), value, "packet {n}");
+    }
+}
+
+fn abi_packet() -> Packet {
+    let point = |x, label: &str| Point {
+        x,
+        label: label.into(),
+    };
+    Packet {
+        id: u64::MAX,
+        name: "A\0🌍".into(),
+        enabled: true,
+        anchor: point(-123, "anchor"),
+        values: vec![point(1, "first"), point(-2, "second")],
+        choices: vec![
+            Choice::None,
+            Choice::Number(i64::MIN),
+            Choice::Text("variant".into()),
+            Choice::Points(vec![point(7, "nested")]),
+        ],
+        optional: Some(None),
+        verdicts: vec![Ok(u32::MAX), Err("failure".into())],
+        pair: (-0., "tuple".into()),
+        shade: Shade::Blue,
+        bytes: vec![0, 128, 255],
+    }
+}
+
+#[tokio::test]
+async fn a_failing_host_import_retires_the_guest_and_never_replays_the_packet() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let created = Arc::new(AtomicUsize::new(0));
+    let disposed = Arc::new(AtomicUsize::new(0));
+    let calls = Arc::new(AtomicUsize::new(0));
+    let starts = created.clone();
+    let ends = disposed.clone();
+    let visits = calls.clone();
+    let engine = Component::file("../../examples/document/generated/abi.component.wasm")
+        .host(
+            move || Ok(starts.fetch_add(1, Ordering::SeqCst)),
+            move |linker| {
+                let seen = visits.clone();
+                linker
+                    .root()
+                    .func_wrap("observe", move |store, (mut p,): (Packet,)| {
+                        seen.fetch_add(1, Ordering::SeqCst);
+                        assert_eq!(p, abi_packet());
+                        if *store.data() == 0 {
+                            return Err(wasmtime::Error::msg("host failed"));
+                        }
+                        p.name = "second".into();
+                        Ok((p,))
+                    })
+                    .map_err(|e| Fault::new("WASM_IMPORT", e.to_string()))
+            },
+        )
+        .on_dispose(move |_| {
+            ends.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        });
+    let module = wasm(engine).max_restarts(1);
+    let owner = module.persistent(Policy::default());
+    let observe = owner.unary::<Packet, Packet>("through-host");
+    let failure = observe(abi_packet()).await.unwrap_err();
+    assert_eq!(failure.domain().unwrap().code(), "WASM_TRAP");
+    assert_eq!(created.load(Ordering::SeqCst), 1);
+    assert_eq!(disposed.load(Ordering::SeqCst), 1);
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    let packet = observe(abi_packet()).await.unwrap();
+    assert_eq!(packet, Packet { name: "second".into(), ..abi_packet() });
     owner.dispose().await.unwrap();
+    assert_eq!(created.load(Ordering::SeqCst), 2);
+    assert_eq!(disposed.load(Ordering::SeqCst), 2);
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
 }

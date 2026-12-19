@@ -43,6 +43,7 @@ module Agreement {
   lemma Start(counts: seq<nat>, limits: seq<nat>, cap: nat, total: nat, q: nat, k: nat)
     requires S.Fits(counts,limits,total,q,cap) && cap <= 9007199254740991
     requires k < |counts| && counts[k] < limits[k] && S.Sum(counts) < total && q > 0
+    ensures counts[k] <= S.Sum(counts)
     ensures var nextCounts := counts[k := counts[k]+1];
       A.dispatchCounts(q,S.Sum(counts),counts[k]) == A.RunningCounts(S.Sum(nextCounts),nextCounts[k])
   {
@@ -55,6 +56,7 @@ module Agreement {
   lemma Release(counts: seq<nat>, limits: seq<nat>, cap: nat, total: nat, q: nat, k: nat)
     requires S.Fits(counts,limits,total,q,cap) && cap <= 9007199254740991
     requires k < |counts| && counts[k] > 0
+    ensures counts[k] <= S.Sum(counts)
     ensures var nextCounts := counts[k := counts[k]-1];
       A.settleCounts(S.Sum(counts),counts[k]) == A.RunningCounts(S.Sum(nextCounts),nextCounts[k])
   {

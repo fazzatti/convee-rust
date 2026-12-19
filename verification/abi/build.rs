@@ -55,6 +55,18 @@ fn main() {
     }});"#
     )
     .unwrap();
+    out.push_str("pub const CASES257:[Enum257;257]=[");
+    for n in 0..257 {
+        writeln!(out, "Enum257::C{n},").unwrap();
+    }
+    out.push_str("];\n");
+    for n in [1, 8, 9, 16, 17, 32] {
+        writeln!(out, "pub const BITS{n}:[Flags{n};{n}]=[").unwrap();
+        for i in 0..n {
+            writeln!(out, "Flags{n}::B{i},").unwrap();
+        }
+        out.push_str("];\n");
+    }
     fs::write(
         PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("bindings.rs"),
         out,
