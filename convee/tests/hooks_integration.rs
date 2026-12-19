@@ -188,11 +188,12 @@ fn a_panicking_snapshot_clone_cannot_skip_cleanup() {
     let unit = step(|_: Fragile| ()).with_plugin(plugin().on_finally(move || {
         cleanup.fetch_add(1, Ordering::SeqCst);
     }));
-    assert_eq!(
-        unit(Fragile).unwrap_err().runtime_cause().unwrap().code,
-        "RT_PANIC"
-    );
+    let ctx = Context::with_capture((), Capture::All);
+    let failure = unit.run_with(&ctx, Fragile).unwrap_err();
+    assert_eq!(failure.runtime_cause().unwrap().code, "RT_PANIC");
     assert_eq!(calls.load(Ordering::SeqCst), 1);
+    unit(Fragile).unwrap();
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
 }
 
 #[test]

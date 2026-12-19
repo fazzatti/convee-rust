@@ -94,6 +94,6 @@ assert_eq!(*size.run_shared(result).unwrap(), 3);
 
 Use `run_shared` for a fresh invocation or `run_shared_with` for a caller-supplied context. Each accepts a value or an existing `Arc<T>` and returns an `Outcome<Arc<O>, E>` in the step's normal execution mode. A new shared handle can require an allocation. For an ordinary scalar, use a normal call.
 
-An editor gets exclusive access to its version. With full history, an earlier version can remain live through many steps. `Capture::None` limits retention after completion. Context-aware callbacks and recovery can still require a live snapshot. Dropping the last strong handle releases its value. No global payload cache is involved.
+An editor gets exclusive access to its version. With full history, an earlier version can remain live through many steps. `Capture::None` limits retention after completion. A context-aware callback or a recovery handler taking the effective input can still require a live snapshot. An error-only handler or a finalizer without context adds no such requirement. Dropping the last strong handle releases its value. No global payload cache is involved.
 
 Keep values immutable behind shared references. Interior mutation, including through a nested `Arc<Mutex<_>>`, can affect other readers and older snapshots. Use a value with an independent `Clone` for isolated edits. If a step already accepts `Arc<[u8]>`, keep using its normal call to avoid an extra layer of handles.

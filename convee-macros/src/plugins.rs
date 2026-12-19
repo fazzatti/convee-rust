@@ -168,28 +168,25 @@ fn value_argument(
     first: bool,
     unit: bool,
 ) -> syn::Result<Tokens> {
-    let x = if first { quote!(__v) } else { quote!(__i) };
     let borrow = borrowed(&parameter.ty);
+    if matches!(kind, "input" | "output") {
+        return Ok(match borrow {
+            Some(r) if r.mutability.is_some() => quote!(__v.edit()),
+            Some(_) => quote!(__v.view()),
+            None if unit => quote!(::std::clone::Clone::clone(__v.view())),
+            None => quote!(__v.take()),
+        });
+    }
     if kind == "error" && !first && borrow.is_none_or(|r| r.mutability.is_some()) {
         return Err(Error::new_spanned(
             parameter,
             "borrow the effective input as &T in an error hook",
         ));
     }
+    let x = if first { quote!(__v) } else { quote!(__i) };
     Ok(match borrow {
-        Some(r) if matches!(kind, "input" | "output") => {
-            if r.mutability.is_some() {
-                quote!(#x.edit())
-            } else {
-                quote!(#x.view())
-            }
-        }
         Some(r) if r.mutability.is_some() => quote!(&mut #x),
         Some(_) => quote!(&#x),
-        None if unit && matches!(kind, "input" | "output") => {
-            quote!(::std::clone::Clone::clone(#x.view()))
-        }
-        None if matches!(kind, "input" | "output") => quote!(#x.take()),
         None => x,
     })
 }
@@ -312,14 +309,23 @@ fn finalizer(hook: Invocation) -> Tokens {
     } else {
         quote!(Ok(#call))
     };
+    let live = hook.injected;
     quote! {
         let __config=self.clone();
-        __plan.add_finally(__convee_id.clone(),move |__ctx|async move{#out});
+        __plan.add_cleanup(__convee_id.clone(),#live,move |__ctx|async move{#out});
     }
 }
 
-fn recover(call: Tokens, fallible: bool) -> Tokens {
+fn recover(call: Tokens, fallible: bool, needs_input: bool) -> Tokens {
     let call = if fallible { call } else { quote!(Ok(#call)) };
+    if !needs_input {
+        return quote!({
+            let __config=self.clone();
+            __plan.recover_error(__convee_id.clone(),move |__err| {
+                ::convee::plugin::replace_async(__err,move |mut __v|async move{#call})
+            })
+        });
+    }
     quote!({
         let __config=self.clone();
         __plan.recover(__convee_id.clone(),Box::new(move |(__err,__i),__ctx|Box::pin(async move {
@@ -418,7 +424,8 @@ pub(crate) fn expand(attr: Tokens, item: Item) -> syn::Result<Tokens> {
                 let next = hook.next;
                 error = quote!(#next);
                 phases.push(quote!(::convee::Phase::Error));
-                recovery = recover(hook.call, hook.fallible);
+                let needs_input = hook.injected || hook.values.len() > 1;
+                recovery = recover(hook.call, hook.fallible, needs_input);
             }
             _ => {
                 return Err(Error::new_spanned(

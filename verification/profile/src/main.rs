@@ -184,11 +184,24 @@ fn readers_and_editors(label: &str, capture: Capture) {
         .with_plugin(inspect_result)
         .with_plugin(inspect_result);
     let flow = pipe(pipe(inspect)).then(observe.clone());
+    let recovered = try_step(|bytes: Vec<u8>| {
+        if bytes[0] == 7 {
+            Ok(7u32)
+        } else {
+            Err(0u8)
+        }
+    })
+    .with_plugin(plugin().recover(|_: u8| 1u32))
+    .with_plugin(plugin().on_finally(|| {}));
     let source = vec![7; 65536];
     let ctx = Context::with_capture((), capture);
     if label.contains("nested readers") {
         measure(label, 7, || {
             flow.run_with(&ctx, black_box(source.clone())).unwrap()
+        });
+    } else if label.contains("cleanup") {
+        measure(label, 7, || {
+            recovered.run_with(&ctx, black_box(source.clone())).unwrap()
         });
     } else if label.contains("validators") {
         measure(label, 7, || {
@@ -435,7 +448,7 @@ fn main() {
         if label.starts_with("adoption ") || label.starts_with("manual Arc ") {
             return shared_workloads(&label);
         }
-        if ["readers", "editors", "validators"]
+        if ["readers", "editors", "validators", "cleanup"]
             .iter()
             .any(|kind| label.contains(kind))
         {
@@ -466,7 +479,7 @@ fn main() {
         (Capture::Outputs, "outputs"),
         (Capture::All, "all"),
     ] {
-        for kind in ["readers", "editors", "validators", "nested readers"] {
+        for kind in ["readers", "editors", "validators", "cleanup", "nested readers"] {
             readers_and_editors(&format!("64 KiB {kind} {label}"), capture);
         }
     }

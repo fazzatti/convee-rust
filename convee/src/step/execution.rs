@@ -26,7 +26,21 @@ pub(crate) struct Transform<T, S, G> {
     live: bool,
     hook: TransformHook<T, S, G>,
 }
-pub(crate) type Finalizer<S> = (Arc<str>, Hook<(), Result<(), Diagnostic>, S>);
+pub(crate) struct Finalizer<S> {
+    id: Arc<str>,
+    live: bool,
+    hook: Hook<(), Result<(), Diagnostic>, S>,
+}
+
+impl<S> Finalizer<S> {
+    pub(crate) fn new(
+        id: Arc<str>,
+        live: bool,
+        hook: Hook<(), Result<(), Diagnostic>, S>,
+    ) -> Self {
+        Self { id, live, hook }
+    }
+}
 type Release<S> = Hook<(), Result<(), Diagnostic>, S>;
 type Admission<S> = Box<dyn FnOnce(&Context<S>) + Send>;
 type RecoveryHook<I, O, E, N, S> = Hook<(ConveeError<E>, Arc<I>), Outcome<O, N>, S>;
@@ -432,6 +446,31 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
         id: Arc<str>,
         hook: RecoveryHook<I, O, E, N, S>,
     ) -> Plan<I, O, N, S, G> {
+        self.recovery(id, Access::Live, move |error, frame| {
+            hook((error, frame.current_input::<I>()), frame.clone())
+        })
+    }
+
+    // A domain-only handler cannot inspect the input. Preserve the strongest
+    // access required by the original body or any earlier recovery.
+    #[doc(hidden)]
+    pub fn recover_error<N: Domain, F: Future<Output = Outcome<O, N>> + Send + 'static>(
+        self,
+        id: Arc<str>,
+        hook: impl FnOnce(ConveeError<E>) -> F + Send + 'static,
+    ) -> Plan<I, O, N, S, G> {
+        let access = self.access;
+        self.recovery(id, access, move |error, _| hook(error).boxed())
+    }
+
+    fn recovery<N: Domain>(
+        self,
+        id: Arc<str>,
+        access: Access,
+        hook: impl FnOnce(ConveeError<E>, &Context<S>) -> BoxFuture<'static, Outcome<O, N>>
+        + Send
+        + 'static,
+    ) -> Plan<I, O, N, S, G> {
         let Plan {
             access: _,
             borrows,
@@ -447,7 +486,7 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
             id: step,
         } = self;
         Plan {
-            access: Access::Live,
+            access,
             borrows,
             enter,
             release,
@@ -469,7 +508,6 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
                             trace: e.trace,
                         });
                     }
-                    let input = ctx.current_input::<I>();
                     let error = result.err().expect("checked failure");
                     let frame = ctx.hook(&id, Phase::Error);
                     let _guard = frame.scope();
@@ -477,7 +515,7 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
                     // keep the existing cleanup evidence and child frames.
                     let cleanup = error.cleanup.clone();
                     let trace = error.trace.clone();
-                    let call = async { hook((error, input), frame.clone()).await };
+                    let call = async { hook(error, &frame).await };
                     let recovered = guarded(&frame, call).await.unwrap_or_else(|d| {
                         let mut failure = ConveeError::fault(d);
                         failure.cleanup = cleanup;
@@ -661,8 +699,21 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
         id: Arc<str>,
         hook: impl FnOnce(Context<S>) -> F + Send + 'static,
     ) {
-        self.finally
-            .push((id, Box::new(move |(), c| hook(c).boxed())));
+        self.add_cleanup(id, true, hook);
+    }
+
+    #[doc(hidden)]
+    pub fn add_cleanup<F: Future<Output = Result<(), Diagnostic>> + Send + 'static>(
+        &mut self,
+        id: Arc<str>,
+        live: bool,
+        hook: impl FnOnce(Context<S>) -> F + Send + 'static,
+    ) {
+        self.finally.push(Finalizer::new(
+            id,
+            live,
+            Box::new(move |(), c| hook(c).boxed()),
+        ));
     }
 }
 
@@ -772,7 +823,7 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
             fresh,
             usize::from(self.inputs.iter().any(|hook| hook.live)),
             usize::from(self.outputs.iter().any(|hook| hook.live)),
-            finalizers,
+            usize::from(self.finally.iter().any(|hook| hook.live)),
         );
         if crate::core::direct_call(
             inputs,
@@ -850,7 +901,7 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
             let view = &ctx;
             crate::core::finalize(
                 self.finally,
-                |(id, hook)| async move {
+                |Finalizer { id, hook, .. }| async move {
                     let frame = view.hook(&id, Phase::Finally);
                     let _guard = frame.scope();
                     let task = async { hook((), frame.clone()).await };
@@ -910,6 +961,14 @@ fn outcome<S: State, O, E: Domain>(
     result
 }
 
+fn save_hook<S, T, E: Domain>(ctx: &Context<S>, frame: crate::Frame, result: &Outcome<T, E>) {
+    let failure = result
+        .as_ref()
+        .err()
+        .map(|e| crate::error::bounded(format_args!("{}", e)));
+    ctx.finish_frame(frame, failure);
+}
+
 async fn transform<T: Data, S: State, E: Domain, G: Gates>(
     ctx: &Context<S>,
     phase: Phase,
@@ -943,11 +1002,7 @@ async fn transform<T: Data, S: State, E: Domain, G: Gates>(
                 r.map_err(|e| ConveeError::application(G::combine(Err(e)), frame.clone()))
             });
         if history {
-            let failure = result
-                .as_ref()
-                .err()
-                .map(|e| crate::error::bounded(format_args!("{}", e)));
-            ctx.finish_frame(frame, failure);
+            save_hook(ctx, frame, &result);
         }
         value = result?;
     }

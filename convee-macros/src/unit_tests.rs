@@ -636,3 +636,16 @@ fn borrowed_gates_can_forward_or_replace_success_values() {
         assert!(generated.to_string().contains(method));
     }
 }
+
+#[test]
+fn only_error_handlers_with_no_input_or_context_can_release_the_input() {
+    for (sig, pure) in [
+        ("fn fallback(e: u8) -> u8 { e }", true),
+        ("fn fallback(e: &u8) -> u8 { *e }", true),
+        ("fn fallback(e: u8, v: &u8) -> u8 { *v }", false),
+        ("fn fallback(e: u8, ctx: &Context) -> u8 { e }", false),
+    ] {
+        let hook = plugins::expand(quote!(error), syn::parse_str(sig).unwrap()).unwrap();
+        assert_eq!(hook.to_string().contains("recover_error"), pure);
+    }
+}

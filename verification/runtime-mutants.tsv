@@ -155,3 +155,5 @@ duplicate-shared-result	step/value.rs	result.share()	Arc::new(result.take())	bor
 clone-unique-handoff	step/value.rs	Arc::unwrap_or_clone(value)	value.as_ref().clone()	a_single_shared_job_can_reclaim_ownership_without_cloning
 retain-pure-inputs	step/execution.rs	usize::from(self.inputs.iter().any(|hook| hook.live))	self.inputs.len()	pure_edit_gates_mutate_in_place_until_a_version_is_observable
 redundant-worker-view	parallel/worker.rs	plan.access = crate::core::Access::History;	plan.access = crate::core::Access::Live;	worker_dispatch_borrows_owned_jobs_without_a_redundant_snapshot
+force-finalizer-view	step/execution.rs	usize::from(self.finally.iter().any(|hook| hook.live))	finalizers	error_only_and_cleanup_only_handlers_leave_unobserved_edits_in_place
+forget-input-on-recovery	step/execution.rs	self.recovery(id, Access::Live, move |error, frame| {\n            hook((error, frame.current_input::<I>()), frame.clone())\n        })	self.recovery(id, Access::None, move |error, frame| { hook((error, frame.current_input::<I>()), frame.clone()) })	later_recovery_cannot_erase_an_earlier_input_requirement

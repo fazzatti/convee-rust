@@ -416,7 +416,8 @@ fn failed_materialization_preserves_cleanup_and_error_attribution() {
     let process = check_fragile.with_plugin(plugin().on_finally(move || {
         finished.fetch_add(1, SeqCst);
     }));
-    let err = process(Fragile).unwrap_err();
+    let ctx = Context::with_capture((), Capture::Outputs);
+    let err = process.run_with(&ctx, Fragile).unwrap_err();
     assert_eq!(err.code(), "RT_PANIC");
     assert_eq!(err.runtime_cause().unwrap().frame.step, process.id());
     let value = Arc::new(Fragile);
@@ -734,4 +735,80 @@ async fn owned_chain_entry_preserves_typed_prefix_errors_and_skips_the_tail() {
         .unwrap();
     assert_eq!(accepted, 3);
     assert_eq!(count.load(SeqCst), 1);
+}
+
+#[step(pass)]
+fn checked_edit(doc: &mut Document) -> Result<(), &'static str> {
+    doc.bytes[0] += 1;
+    if doc.bytes[0] == 1 {
+        Err("rejected")
+    } else {
+        Ok(())
+    }
+}
+
+#[plugin(error)]
+fn recover_only(error: &'static str) -> Document {
+    assert_eq!(error, "rejected");
+    Document::new(9)
+}
+
+#[plugin(finally)]
+fn finish_only() {}
+
+#[test]
+fn error_only_and_cleanup_only_handlers_leave_unobserved_edits_in_place() {
+    let macros = checked_edit
+        .with_plugin(recover_only)
+        .with_plugin(finish_only);
+    let builders = checked_edit
+        .with_plugin(plugin().recover(|_: &str| Document::new(9)))
+        .with_plugin(plugin().on_finally(|| {}));
+    for byte in [0, 1] {
+        for policy in [Capture::None, Capture::Outputs, Capture::All] {
+            let ctx = Context::with_capture((), policy);
+            for use_macro in [true, false] {
+                let doc = Document::new(byte);
+                let copies = doc.copies.clone();
+                let result = if use_macro {
+                    macros.run_shared_with(&ctx, doc).unwrap()
+                } else {
+                    builders.run_shared_with(&ctx, doc).unwrap()
+                };
+                assert_eq!(result.bytes[0], if byte == 0 { 9 } else { 2 });
+                assert_eq!(copies.load(SeqCst), usize::from(policy == Capture::All));
+                let last = ctx.previous().unwrap();
+                assert_eq!(
+                    last.input::<Document>().map(|v| v.bytes[0]),
+                    (policy == Capture::All).then_some(byte)
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn later_recovery_cannot_erase_an_earlier_input_requirement() {
+    let first = plugin().on_error_with_input(|_: &str, input: &Document| {
+        assert_eq!(input.bytes[0], 0);
+        Err::<Document, u8>(42)
+    });
+    let second = plugin().on_error(|n: u8| Ok::<_, ()>(Document::new(n)));
+    let flow = checked_edit.with_plugin(first).with_plugin(second);
+    let ctx = Context::with_capture((), Capture::None);
+    let doc = Document::new(0);
+    let copies = doc.copies.clone();
+    assert_eq!(flow.run_with(&ctx, doc).unwrap().bytes[0], 42);
+    assert_eq!(copies.load(SeqCst), 1);
+}
+
+#[test]
+fn a_private_rejection_keeps_the_plugin_frame_without_saving_history() {
+    let reader = marker.with_plugin(validate_input);
+    let denied = reader(Document::new(0)).unwrap_err();
+    assert_eq!(denied.domain(), Some(&Either::Left("input")));
+    let origin = denied.trace.first().unwrap();
+    assert_eq!(origin.plugin.as_deref(), Some("validate_input"));
+    assert_eq!(origin.phase, Phase::Input);
+    assert_eq!(reader(Document::new(3)).unwrap(), 3);
 }

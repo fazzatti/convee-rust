@@ -124,8 +124,9 @@ impl<S: State> Finish<S> for Empty {
 impl<S: State, F: Fn() + Data> Finish<S> for Map<F> {
     fn finish(&self, id: &Arc<str>, hooks: &mut Vec<Finalizer<S>>) {
         let f = self.0.clone();
-        hooks.push((
+        hooks.push(Finalizer::new(
             id.clone(),
+            false,
             Box::new(move |(), _| {
                 async move {
                     f();
@@ -139,8 +140,9 @@ impl<S: State, F: Fn() + Data> Finish<S> for Map<F> {
 impl<S: State, H: Domain, F: Fn(Context<S>) -> Result<(), H> + Data> Finish<S> for Try<F> {
     fn finish(&self, id: &Arc<str>, hooks: &mut Vec<Finalizer<S>>) {
         let f = self.0.clone();
-        hooks.push((
+        hooks.push(Finalizer::new(
             id.clone(),
+            true,
             Box::new(move |(), c| async move { f(c.clone()).map_err(|e| c.failure(e)) }.boxed()),
         ));
     }
@@ -152,8 +154,9 @@ where
 {
     fn finish(&self, id: &Arc<str>, hooks: &mut Vec<Finalizer<S>>) {
         let f = self.0.clone();
-        hooks.push((
+        hooks.push(Finalizer::new(
             id.clone(),
+            true,
             Box::new(move |(), c| {
                 async move { f(c.clone()).await.map_err(|e| c.failure(e)) }.boxed()
             }),
@@ -211,12 +214,9 @@ impl<I: Data, O: Data, E: Domain, N: Domain, S: State, F: Fn(E) -> Result<O, N> 
 {
     fn handle<G: Gates>(&self, id: &Arc<str>, plan: Plan<I, O, E, S, G>) -> Plan<I, O, N, S, G> {
         let f = self.0.clone();
-        plan.recover(
-            id.clone(),
-            Box::new(move |(e, _), _| {
-                async move { replace_async(e, |v| async move { f(v) }).await }.boxed()
-            }),
-        )
+        plan.recover_error(id.clone(), move |e| {
+            replace_async(e, |v| async move { f(v) })
+        })
     }
 }
 impl<I: Data, O: Data, E: Domain, S: State, F: Fn(E) -> O + Data> Handle<I, O, E, S>
@@ -228,12 +228,9 @@ impl<I: Data, O: Data, E: Domain, S: State, F: Fn(E) -> O + Data> Handle<I, O, E
         plan: Plan<I, O, E, S, G>,
     ) -> Plan<I, O, Infallible, S, G> {
         let f = self.0.clone();
-        plan.recover(
-            id.clone(),
-            Box::new(move |(e, _), _| {
-                async move { replace_async(e, |v| async move { Ok(f(v)) }).await }.boxed()
-            }),
-        )
+        plan.recover_error(id.clone(), move |e| {
+            replace_async(e, |v| async move { Ok(f(v)) })
+        })
     }
 }
 impl<I: Data, O: Data, E: Domain, N: Domain, S: State, F: Fn(E, &I) -> Result<O, N> + Data>
@@ -354,8 +351,9 @@ impl<
 impl<S: State, F: Fn(&Context<S>) + Data> Finish<S> for Scoped<F, S> {
     fn finish(&self, id: &Arc<str>, hooks: &mut Vec<Finalizer<S>>) {
         let f = self.0.clone();
-        hooks.push((
+        hooks.push(Finalizer::new(
             id.clone(),
+            true,
             Box::new(move |(), c| {
                 async move {
                     f(&c);
