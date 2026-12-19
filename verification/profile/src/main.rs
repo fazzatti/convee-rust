@@ -147,6 +147,15 @@ fn inspect_bytes(bytes: &[u8]) {
 }
 
 #[plugin(input)]
+fn check_bytes(bytes: &[u8]) -> Result<(), u8> {
+    if black_box(bytes[0]) == 7 {
+        Ok(())
+    } else {
+        Err(1)
+    }
+}
+
+#[plugin(input)]
 fn write_byte(bytes: &mut [u8]) {
     bytes[0] += 1;
 }
@@ -163,6 +172,10 @@ fn readers_and_editors(label: &str, capture: Capture) {
         .with_plugin(inspect_bytes)
         .with_plugin(inspect_bytes)
         .with_plugin(inspect_bytes);
+    let validate = read_first
+        .with_plugin(check_bytes)
+        .with_plugin(check_bytes)
+        .with_plugin(check_bytes);
     let edit = read_first
         .with_plugin(write_byte)
         .with_plugin(write_byte)
@@ -176,6 +189,10 @@ fn readers_and_editors(label: &str, capture: Capture) {
     if label.contains("nested readers") {
         measure(label, 7, || {
             flow.run_with(&ctx, black_box(source.clone())).unwrap()
+        });
+    } else if label.contains("validators") {
+        measure(label, 7, || {
+            validate.run_with(&ctx, black_box(source.clone())).unwrap()
         });
     } else if label.contains("editors") {
         measure(label, 10, || {
@@ -418,7 +435,10 @@ fn main() {
         if label.starts_with("adoption ") || label.starts_with("manual Arc ") {
             return shared_workloads(&label);
         }
-        if label.contains("readers") || label.contains("editors") {
+        if ["readers", "editors", "validators"]
+            .iter()
+            .any(|kind| label.contains(kind))
+        {
             let capture = match label.split_whitespace().last() {
                 Some("outputs") => Capture::Outputs,
                 Some("all") => Capture::All,
@@ -446,7 +466,7 @@ fn main() {
         (Capture::Outputs, "outputs"),
         (Capture::All, "all"),
     ] {
-        for kind in ["readers", "editors", "nested readers"] {
+        for kind in ["readers", "editors", "validators", "nested readers"] {
             readers_and_editors(&format!("64 KiB {kind} {label}"), capture);
         }
     }

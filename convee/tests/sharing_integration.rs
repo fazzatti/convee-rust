@@ -528,7 +528,10 @@ fn old_shared_results_outlive_history_replacement_and_release_independently() {
         .unwrap();
     assert_eq!(first.bytes[0], 1);
     assert_eq!(second.bytes[0], 2);
-    assert!(Arc::ptr_eq(&second, &ctx.output_of(&inspect_document).unwrap()));
+    assert!(Arc::ptr_eq(
+        &second,
+        &ctx.output_of(&inspect_document).unwrap()
+    ));
     drop(first);
     assert!(weak.upgrade().is_none());
 }

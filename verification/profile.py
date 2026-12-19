@@ -13,7 +13,7 @@ ORDER = ("before", "after", "after", "before") * 3
 EXPECTED = {
     *(f"{kind} {policy}" for policy in ("none", "outputs", "all")
       for kind in ("scalar", "64 KiB", "64 KiB three steps", "64 KiB readers",
-                   "64 KiB editors", "64 KiB nested readers")),
+                   "64 KiB editors", "64 KiB validators", "64 KiB nested readers")),
     "64 KiB direct call", "64 KiB shared three steps all", "step clone", "fresh context", "named step",
     "named pipeline with hook", "five hooks", "recovery success", "recovery failure",
     "validate ten", "ten steps", "previous after ten", "typed output after ten",
@@ -23,7 +23,7 @@ EXPECTED = {
 ISOLATED = (
     "isolated 64 KiB none", "isolated 64 KiB outputs", "isolated 64 KiB all",
     "isolated 16 KiB all", "isolated 256 KiB all",
-    *(f"isolated 64 KiB {kind} {policy}" for kind in ("readers", "editors", "nested readers")
+    *(f"isolated 64 KiB {kind} {policy}" for kind in ("readers", "editors", "validators", "nested readers")
       for policy in ("none", "outputs", "all")),
     "adoption shared return", "adoption 8 async readers", "adoption 8 native readers",
     "manual Arc 8 async readers", "manual Arc 8 native readers",
