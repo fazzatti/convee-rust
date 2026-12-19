@@ -52,7 +52,7 @@ recovery-dirty	step/execution.rs	ctx.fail_recovery();	();	panicked_recovery_cann
 retain-request	context/mod.rs	self.input = None;	();	plugin_inspection_and_snapshots
 retain-result	context/mod.rs	self.output = None	()	plugin_inspection_and_snapshots
 fork-root	context/mod.rs	self.root_run_id();	0;	child_roots_receive_only_explicit_state_and_parent_cancellation
-fork-deadline	context/mod.rs	self.cancel.child()	Cancellation::default()	child_roots_receive_only_explicit_state_and_parent_cancellation
+fork-deadline	context/mod.rs	self.cancel.child()	crate::Cancellation::default()	child_roots_receive_only_explicit_state_and_parent_cancellation
 frame-phase	context/mod.rs	ctx.frame.phase = phase;	ctx.frame.phase = Phase::Run;	plugin_inspection_and_snapshots
 forget-target	context/mod.rs	ctx.frame.plugin = Some(id.clone());	ctx.frame.plugin = None;	plugin_inspection_and_snapshots
 progress-history	context/mod.rs	h.last.replace(snap.clone())	None	plugin_inspection_and_snapshots
@@ -73,7 +73,7 @@ missing-ownership	batch/job.rs	occurrence(v.split, self.split, v.leaves.len(), v
 rollback-unsafe	core.rs	SetupFailure::Rollback	SetupFailure::Initial	failed_startup_rollback_prevents_every_future_generation
 empty-admission	core.rs	fits(queued, running, bound)	false	admission_and_join_include_empty_overflow_and_partial_failure
 restart-zero	core.rs	used < limit	used + 1 < limit	persistent_guest_uses_typed_application_errors_and_finite_restart_budget
-session-cold-cache	wasm/mod.rs	self.prepared.set(code.clone())	Ok::<(), ()>(())	code_preparation_is_shared_but_fresh_guests_are_not
+session-cold-cache	wasm/mod.rs	self.prepared.set(code.clone())	Ok(())	code_preparation_is_shared_but_fresh_guests_are_not
 export-metering	wasm/mod.rs	session.begin_call()?;	();	a_failed_call_budget_retires_before_entering_the_guest
 guest-blank	wasm/mod.rs	self.name.trim().is_empty()	false	blank_names_fail_before_loading_imports_or_claiming_an_owner
 guest-replacement-count	wasm/mod.rs	state.used = next;	state.used = next + 1;	persistent_guest_uses_typed_application_errors_and_finite_restart_budget
