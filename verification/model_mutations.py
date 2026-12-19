@@ -13,6 +13,28 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 
 
+def select(source, properties):
+    """Keep the exact properties under test with their proof dependencies.
+
+    A broken equation can make unrelated induction proofs diverge. Removing
+    unrelated lemmas in each disposable copy leaves the full green run intact.
+    """
+    wanted = set(properties.split(","))
+    found = set()
+
+    def keep(match):
+        name = match[1]
+        if name in wanted:
+            found.add(name)
+            return match[0]
+        return ""
+
+    subset = re.sub(r"^  (?:lemma|method) (\w+)\b.*?^  (?:\{\}|\})$", keep, source, flags=re.S | re.M)
+    if found != wanted:
+        raise ValueError(f"unknown proof dependencies: {wanted - found}")
+    return subset
+
+
 def verify(solver, scratch):
     with (HERE / "model-mutants.tsv").open(newline="") as stream:
         cases = list(csv.DictReader(stream, delimiter="\t", quoting=csv.QUOTE_NONE))
@@ -21,7 +43,7 @@ def verify(solver, scratch):
         raise ValueError("missing model controls")
     files = {}
     for n, case in enumerate(cases):
-        source = models[case["model"]]
+        source = select(models[case["model"]], case["properties"])
         start, change = case["before"], case["after"]
         if source.count(start) != 1 or start == change:
             raise ValueError(f"review fault {case}")
@@ -45,7 +67,9 @@ def verify(solver, scratch):
             problem = match[2].lower()
             if re.search(r"postcondition|invariant|assertion|precondition", problem):
                 rejected.add(match[1])
-    if (run.returncode == 0 or rejected != files.keys()
+            else:
+                raise RuntimeError(line)
+    if (run.returncode != 4 or rejected != files.keys()
             or not re.search(r"finished with \d+ verified, [1-9]\d* errors?", run.stdout)):
         print(run.stdout[:2400], "\n", run.stdout[-1000:])
         raise ValueError(f"unconfirmed model faults: {[files[f] for f in files.keys() - rejected]}")

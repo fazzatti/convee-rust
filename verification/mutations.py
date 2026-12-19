@@ -227,13 +227,17 @@ def run():
             if matches != 1:
                 raise RuntimeError(f"expected one match for {original!r}, got {matches}")
             (src / "core.rs").write_text(mutated)
-            cmd = ["cargo", "kani", "--harness", harness, "--output-format", "terse"]
+            cmd = ["cargo", "kani", "--harness", harness, "--output-format", "regular"]
             proc = subprocess.run(
                 cmd, cwd=suite, text=True, stderr=subprocess.STDOUT,
                 env={**os.environ, "CARGO_TERM_COLOR": "never"},
                 stdout=subprocess.PIPE, timeout=120, check=False,
             )
-            if proc.returncode == 0 or "VERIFICATION:- FAILED" not in proc.stdout or harness not in proc.stdout:
+            failed = proc.stdout.partition("Failed Checks:")[2].partition("VERIFICATION:-")[0]
+            if (proc.returncode == 0 or "VERIFICATION:- FAILED" not in proc.stdout
+                    or harness not in proc.stdout or not failed.strip()
+                    or re.search(r"unwinding assertion|unsupported construct|recursion depth", failed, re.I)):
+                print(f"Unconfirmed mutant in {harness}: {original} -> {replacement}")
                 print(proc.stdout)
                 failures.append((original, replacement, harness))
                 continue

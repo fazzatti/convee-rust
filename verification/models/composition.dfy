@@ -147,6 +147,12 @@ module Composition {
     else (if regs[0].id in removed then [] else [regs[0]]) + Keep(regs[1..],removed)
   }
 
+  lemma FilterOne(r: Hook, removed: set<nat>)
+    ensures Keep([r],removed) == (if r.id in removed then [] else [r])
+  {
+    assert [r][1..] == [];
+  }
+
   lemma ComposedFilters(regs: seq<Hook>, first: set<nat>, second: set<nat>)
     ensures Keep(Keep(regs,first),second) == Keep(regs,first+second)
     ensures |Keep(regs,first)| <= |regs|

@@ -281,11 +281,11 @@ module Agreement {
   method Pipeline(edges: seq<int -> P.Out>, input: int)
       returns (calls: seq<seq<int>>, results: seq<D.Outcome<int>>, last: P.Out, visited: nat)
     requires |edges| > 0
-    ensures |calls| == |results| == visited && visited > 0
+    ensures |calls| == |results| == visited && 0 < visited <= |edges|
     ensures results[visited-1] == Encode(last)
     ensures D.Chained(calls,results)
-    ensures forall i :: 0 <= i < visited ==> |calls[i]| == 1 &&
-        results[i] == Encode(edges[i](calls[i][0]))
+    ensures forall i :: 0 <= i < visited ==>
+      (|calls[i]| == 1 && results[i] == Encode(edges[i](calls[i][0])))
   {
     calls, results := D.RunChildren(Adapters(edges),[input]);
     last, visited := P.Run(edges,input);

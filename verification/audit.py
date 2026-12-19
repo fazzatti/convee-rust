@@ -14,9 +14,9 @@ SRC = ROOT / "convee" / "src"
 
 FAMILIES = {
     "worker": {"Startup", "Step", "Progress", "NoReplay", "Reachable"},
-    "batch": {"RoundTripAt", "Positions", "ExactJoin", "IndependentCompletions"},
-    "composition": {"StrictOrder", "ExactSelection", "Append", "FirstFailureWins", "ComposedFilters", "StableConcatenation", "Derivation", "LookupConflict"},
-    "context": {"CloseFrame", "HookHistory", "IndependentCompletions", "Retention", "LatestCompletionWins"},
+    "batch": {"PairOrder", "RoundTripAt", "Positions", "ExactJoin", "IndependentCompletions"},
+    "composition": {"FilterOne", "StrictOrder", "ExactSelection", "Append", "FirstFailureWins", "ComposedFilters", "StableConcatenation", "Derivation", "LookupConflict"},
+    "context": {"HistoryKey", "CloseFrame", "HookHistory", "IndependentCompletions", "Retention", "LatestCompletionWins"},
     "guest": {"LoadPolicy", "Invariant", "BoundedNoReplay", "CleanupFailureIsTerminal"},
     "lifecycle": {"ExitTrace", "PreserveCleanup", "FailureOrder", "ErrorLane", "HookOrder"},
     "ownership": {"CloseBeforeReservation", "Invariant", "AnySchedule", "TimerCannotCrossAdmission", "ReplacementBudget"},

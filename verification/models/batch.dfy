@@ -32,6 +32,11 @@ module Batch {
     case Pair(l,r) => Pair(Outline(l),Outline(r))
   }
 
+  lemma PairOrder(x: int, y: int)
+    ensures Order(Pair(Job(x),Job(y))) == [x,y]
+    ensures Rebuild(Job(y),[x]) == Job(x)
+  {}
+
   lemma Positions(t: Shape)
     ensures |Order(t)| == Width(t)
     ensures Rebuild(t,Order(t)) == t

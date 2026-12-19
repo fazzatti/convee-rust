@@ -1,31 +1,31 @@
-model	fault	before	after
-batch	copy-first	Job(results[0])	Job(0)
-batch	branch-order	Order(l)+Order(r)	Order(r)+Order(l)
-composition	parent-identity	if parent == c.name || (c.name in seen	if false || (c.name in seen
-composition	keep-removed	if regs[0].id in removed then []	if false then []
-context	save-input	if level == All then s.input else Empty	s.input
-context	omit-output	if level == None then Empty else s.output	Empty
-context	hook-failure	if failure == Empty then active.error else failure	active.error
-context	history-owner	history[id := Project(s,level)]	history[id+1 := Project(s,level)]
-guest	asset-limit	if size > bound then	if size >= bound then
-guest	bad-integrity	if configured && !agrees then	if configured && agrees then
-guest	trap-replay	if !trap then Move(s.(calls := s.calls+1)	if !trap then Move(s.(calls := s.calls+2)
-guest	application-poison	if declared then ApplicationError else Returned	Returned
-guest	budget-free	then s.restarts else s.restarts+1;	then s.restarts else s.restarts;
-lifecycle	unwind-recovery	case Throw => Run([], HookError)	case Throw => Run([], Success)
-lifecycle	skip-input	if inputFails then Run([Input], InputError)	if inputFails then Run([Input,Body], InputError)
-lifecycle	ignore-gate	if outputFails then OutputError else Success	Success
-lifecycle	swallow-cleanup	if cleanup == [] then Returned(x) else CleanupOnly	Returned(x)
-lifecycle	lost-finalizer	if failures[i] { log := log + [i]; }	if failures[i] { log := log; }
-ownership	reopen-poison	if !terminal && reopen && !failed then Dormant	if !terminal && reopen then Dormant
-ownership	admit-after-close	if terminal || s.phase !in {Open,Dormant} then noChange	if terminal then noChange
-ownership	close-too-early	if s.phase != Closing || s.active > 0 then noChange	if s.phase != Closing then noChange
-scheduling	accept-zero	total > 0 && pending > 0 && 0 !in groups	total > 0 && pending > 0
-scheduling	short-queue	Sum(counts)+queued <= cap	Sum(counts)+queued < cap
-scheduling	fifo	while selected < |queue| && !queue[selected]	while selected < |queue| && queue[selected]
-supervision	late-success	if result == CallbackFailure then result else reason	result
-supervision	duplicate-task	if requests[0] && !existing then 1 else 0	if requests[0] then 1 else 0
-worker	timeout-reuse	{Starting,Replacing} then Next(s.(phase := Closed)	{Starting,Replacing} then Next(s.(phase := Failed)
-worker	stale-reply	s.phase == Busy && token == s.live	s.phase == Busy
-worker	retry-cold	s.phase == Starting then Next(s.(phase := Closed)	s.phase == Starting then Next(s.(phase := Failed)
-worker	initial-send	if s.phase == Ready then Next(s.(phase := Busy	if s.phase == Empty then Next(s.(phase := Busy
+model	fault	before	after	properties
+batch	copy-first	Job(results[0])	Job(0)	PairOrder
+batch	branch-order	Order(l)+Order(r)	Order(r)+Order(l)	PairOrder
+composition	parent-identity	if parent == c.name || (c.name in seen	if false || (c.name in seen	LookupConflict,CheckChildren
+composition	keep-removed	if regs[0].id in removed then []	if false then []	FilterOne
+context	save-input	if level == All then s.input else Empty	s.input	Retention
+context	omit-output	if level == None then Empty else s.output	Empty	Retention
+context	hook-failure	if failure == Empty then active.error else failure	active.error	HookHistory
+context	history-owner	history[id := Project(s,level)]	history[id+1 := Project(s,level)]	HistoryKey
+guest	asset-limit	if size > bound then	if size >= bound then	LoadPolicy
+guest	bad-integrity	if configured && !agrees then	if configured && agrees then	LoadPolicy
+guest	trap-replay	if !trap then Move(s.(calls := s.calls+1)	if !trap then Move(s.(calls := s.calls+2)	Invariant
+guest	application-poison	if declared then ApplicationError else Returned	Returned	Invariant
+guest	budget-free	then s.restarts else s.restarts+1;	then s.restarts else s.restarts;	Invariant
+lifecycle	unwind-recovery	case Throw => Run([], HookError)	case Throw => Run([], Success)	ErrorLane
+lifecycle	skip-input	if inputFails then Run([Input], InputError)	if inputFails then Run([Input,Body], InputError)	ErrorLane,HookOrder
+lifecycle	ignore-gate	if outputFails then OutputError else Success	Success	ErrorLane,HookOrder
+lifecycle	swallow-cleanup	if cleanup == [] then Returned(x) else CleanupOnly	Returned(x)	PreserveCleanup
+lifecycle	lost-finalizer	if failures[i] { log := log + [i]; }	if failures[i] { log := log; }	FailureOrder,Finalize
+ownership	reopen-poison	if !terminal && reopen && !failed then Dormant	if !terminal && reopen then Dormant	Invariant
+ownership	admit-after-close	if terminal || s.phase !in {Open,Dormant} then noChange	if terminal then noChange	Invariant
+ownership	close-too-early	if s.phase != Closing || s.active > 0 then noChange	if s.phase != Closing then noChange	Invariant
+scheduling	accept-zero	total > 0 && pending > 0 && 0 !in groups	total > 0 && pending > 0	WarmupPreflight
+scheduling	short-queue	Sum(counts)+queued <= cap	Sum(counts)+queued < cap	Admit
+scheduling	fifo	while selected < |queue| && !queue[selected]	while selected < |queue| && queue[selected]	Choose
+supervision	late-success	if result == CallbackFailure then result else reason	result	Preserve
+supervision	duplicate-task	if requests[0] && !existing then 1 else 0	if requests[0] then 1 else 0	SingleTask,TasksHead
+worker	timeout-reuse	{Starting,Replacing} then Next(s.(phase := Closed)	{Starting,Replacing} then Next(s.(phase := Failed)	Step,Progress,Startup
+worker	stale-reply	s.phase == Busy && token == s.live	s.phase == Busy	Step
+worker	retry-cold	s.phase == Starting then Next(s.(phase := Closed)	s.phase == Starting then Next(s.(phase := Failed)	Step,Progress,Startup
+worker	initial-send	if s.phase == Ready then Next(s.(phase := Busy	if s.phase == Empty then Next(s.(phase := Busy	Step

@@ -37,6 +37,10 @@ module Context {
     history[id := Project(s,level)]
   }
 
+  lemma HistoryKey(h: map<nat,View>, id: nat, x: View, level: Level)
+    ensures Finish(h,id,x,level).Keys == h.Keys + {id}
+  {}
+
   lemma IndependentCompletions(h: map<nat,View>, a: nat, b: nat, x: View, y: View, level: Level)
     requires a != b
     ensures Finish(Finish(h,a,x,level),b,y,level) == Finish(Finish(h,b,y,level),a,x,level)
