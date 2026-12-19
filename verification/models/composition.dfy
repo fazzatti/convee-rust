@@ -210,4 +210,58 @@ module Composition {
       Derivation(regs[1..],mask,later);
     }
   }
+
+  // Characterize retained positions even when the same ID occurs several times.
+  function Ordinals(regs: seq<Hook>, removed: set<nat>, start: nat): seq<nat>
+    decreases |regs|
+  {
+    if regs == [] then []
+    else (if regs[0].id in removed then [] else [start]) +
+      Ordinals(regs[1..],removed,start+1)
+  }
+
+  lemma ExactSelection(regs: seq<Hook>, removed: set<nat>, start: nat)
+    ensures var positions := Ordinals(regs,removed,start);
+      |positions| == |Keep(regs,removed)| &&
+      (forall i :: 0 <= i < |positions| ==>
+        start <= positions[i] < start+|regs| &&
+        Keep(regs,removed)[i] == regs[positions[i]-start]) &&
+      (forall i,j :: 0 <= i < j < |positions| ==> positions[i] < positions[j]) &&
+      (forall i :: 0 <= i < |regs| ==> (start+i in positions <==> regs[i].id !in removed))
+    decreases |regs|
+  {
+    if |regs| > 0 {
+      var r := regs[1..];
+      var suffix := Ordinals(r,removed,start+1);
+      var pos := Ordinals(regs,removed,start);
+      var kept := Keep(regs,removed);
+      var skip := if regs[0].id in removed then 0 else 1;
+      ExactSelection(r,removed,start+1);
+      assert |pos| == skip+|suffix|;
+      assert |kept| == skip+|Keep(r,removed)|;
+      assert start !in suffix;
+      forall i | 0 <= i < |pos|
+        ensures start <= pos[i] < start+|regs| && kept[i] == regs[pos[i]-start]
+      {
+        if i >= skip {
+          assert pos[i] == suffix[i-skip];
+          assert kept[i] == Keep(r,removed)[i-skip];
+          assert r[pos[i]-start-1] == regs[pos[i]-start];
+        }
+      }
+      forall i,j | 0 <= i < j < |pos| ensures pos[i] < pos[j] {
+        assert pos[j] == suffix[j-skip];
+        if i >= skip { assert pos[i] == suffix[i-skip]; }
+        else { assert pos[i] == start; }
+      }
+      forall i | 0 <= i < |regs|
+        ensures (start+i in pos <==> regs[i].id !in removed)
+      {
+        if i > 0 {
+          assert r[i-1] == regs[i];
+          assert (start+1+(i-1) in suffix <==> r[i-1].id !in removed);
+        }
+      }
+    }
+  }
 }

@@ -136,4 +136,18 @@ module Lifecycle {
     FailureOrder(failures,0);
     rejected := original != Success || |log| > 0;
   }
+
+  // A concrete recovery callback contributes one visit. Output rejection
+  // changes the result without replaying output or initiating a second pass.
+  lemma ExitTrace(i: bool, b: bool, r: bool, o: bool)
+    ensures var lane := [if r then Throw else Recover];
+      Execute(i,b,lane,o).events+[Cleanup] ==
+        (if i then [Input,Cleanup]
+         else if !b then [Input,Body,Output,Cleanup]
+         else if r then [Input,Body,Error,Cleanup]
+         else [Input,Body,Error,Output,Cleanup])
+  {
+    assert RecoverWith([Recover]) == Run([Error], Success);
+    assert RecoverWith([Throw]) == Run([Error], HookError);
+  }
 }

@@ -163,7 +163,10 @@ impl<E> ConveeError<E> {
     /// Returns `RT_000` if any cleanup failed. Otherwise returns the framework code or
     /// `DOMAIN`. Inspect the typed value separately for a task or guest code.
     pub fn code(&self) -> &'static str {
-        crate::core::report_code(self.runtime_cause().map(|d| d.code), !self.cleanup.is_empty())
+        crate::core::report_code(
+            self.runtime_cause().map(|d| d.code),
+            !self.cleanup.is_empty(),
+        )
     }
 
     /// Convert a domain error while preserving trace and cleanup details.

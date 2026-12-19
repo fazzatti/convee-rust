@@ -189,7 +189,8 @@ impl<R: Resource> Pool<R> {
         {
             return Err(OwnerError::Configuration);
         }
-        let active = core::admitted(life.status.active, 1, self.limit).ok_or(OwnerError::Capacity)?;
+        let active =
+            core::admitted(life.status.active, 1, self.limit).ok_or(OwnerError::Capacity)?;
         let value = if self.policy.is_some() {
             if life.current.is_none() {
                 life.current = Some(Arc::new((self.create)()));

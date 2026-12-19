@@ -65,4 +65,21 @@ module Batch {
     ensures results[a := x][b := y] == results[b := y][a := x]
     ensures results[a := x][b := y][a] == x && results[a := x][b := y][b] == y
   {}
+
+  // A nested branch can start in the middle of the validated ticket queue.
+  lemma RoundTripAt(t: Shape, offset: nat, tape: seq<int>)
+    requires offset+Width(t) <= |tape|
+    ensures var result := Rebuild(t,tape[offset..offset+Width(t)]);
+      Outline(result) == Outline(t) && Order(result) == tape[offset..offset+Width(t)]
+    ensures forall i :: 0 <= i < Width(t) ==>
+      Order(Rebuild(t,tape[offset..offset+Width(t)]))[i] == tape[offset+i]
+  {
+    var chosen := tape[offset..offset+Width(t)];
+    ExactJoin(t,chosen);
+    forall i | 0 <= i < Width(t)
+      ensures Order(Rebuild(t,chosen))[i] == tape[offset+i]
+    {
+      assert chosen[i] == tape[offset+i];
+    }
+  }
 }

@@ -48,4 +48,13 @@ module Context {
     ensures Finish(Finish(h,id,x,level),id,y,level) == Finish(h,id,y,level)
     ensures |Finish(Finish(h,id,x,level),id,y,level)| <= |h|+1
   {}
+
+  lemma CloseFrame(parents: seq<View>, live: View, h: map<nat,View>, other: nat, level: Level)
+    requires other != live.id
+    ensures var stack := parents+[live];
+      stack[..|stack|-1] == parents && stack[|stack|-1] == live
+    ensures var completed := Finish(h,live.id,live,level);
+      completed[live.id] == Project(live,level) &&
+      (other in completed <==> other in h) && (other in h ==> completed[other] == h[other])
+  {}
 }

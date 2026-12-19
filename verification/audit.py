@@ -13,11 +13,12 @@ ROOT = SUITE.parent
 SRC = ROOT / "convee" / "src"
 
 FAMILIES = {
-    "batch": {"Positions", "ExactJoin", "IndependentCompletions"},
-    "composition": {"Append", "FirstFailureWins", "ComposedFilters", "StableConcatenation", "Derivation", "LookupConflict"},
-    "context": {"HookHistory", "IndependentCompletions", "Retention", "LatestCompletionWins"},
+    "worker": {"Step", "Progress", "NoReplay", "Reachable"},
+    "batch": {"RoundTripAt", "Positions", "ExactJoin", "IndependentCompletions"},
+    "composition": {"ExactSelection", "Append", "FirstFailureWins", "ComposedFilters", "StableConcatenation", "Derivation", "LookupConflict"},
+    "context": {"CloseFrame", "HookHistory", "IndependentCompletions", "Retention", "LatestCompletionWins"},
     "guest": {"LoadPolicy", "Invariant", "BoundedNoReplay", "CleanupFailureIsTerminal"},
-    "lifecycle": {"PreserveCleanup", "FailureOrder", "ErrorLane", "HookOrder"},
+    "lifecycle": {"ExitTrace", "PreserveCleanup", "FailureOrder", "ErrorLane", "HookOrder"},
     "ownership": {"Invariant", "AnySchedule", "TimerCannotCrossAdmission", "ReplacementBudget"},
     "scheduling": {"WarmupPreflight", "Change", "Dispatch", "Settle", "Admit", "CancelQueued"},
     "supervision": {"Preserve", "AllSchedules", "SingleTask", "DrainOwnership", "DescendantOnly"},
