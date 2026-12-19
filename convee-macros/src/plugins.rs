@@ -202,6 +202,7 @@ struct Invocation {
     unit: bool,
     borrows: bool,
     injected: bool,
+    asynchronous: bool,
 }
 
 fn invocation(
@@ -256,6 +257,7 @@ fn invocation(
         unit,
         borrows,
         injected,
+        asynchronous: sig.asyncness.is_some(),
     })
 }
 
@@ -267,6 +269,7 @@ fn gate(kind: &str, hook: Invocation, gates: &mut Tokens) -> Tokens {
         unit,
         borrows,
         injected,
+        asynchronous,
         ..
     } = hook;
     let live = borrows.then(|| quote!(#injected,));
@@ -289,8 +292,15 @@ fn gate(kind: &str, hook: Invocation, gates: &mut Tokens) -> Tokens {
             let mut __plan=__plan.#attach(__convee_id.clone(), #live move |mut __v, __ctx|async move{#out});
         }
     } else {
-        let add = format_ident!("add_{}{}", kind, suffix);
         let out = if unit { quote!(#call;__v) } else { call };
+        if borrows && !injected && !asynchronous {
+            let add = format_ident!("add_{}_inline", kind);
+            return quote! {
+                let __config=self.clone();
+                __plan.#add(__convee_id.clone(),true,move |mut __v| { #out });
+            };
+        }
+        let add = format_ident!("add_{}{}", kind, suffix);
         quote! {
             let __config=self.clone();
             __plan.#add(__convee_id.clone(), #live move |mut __v, __ctx|async move { #out });

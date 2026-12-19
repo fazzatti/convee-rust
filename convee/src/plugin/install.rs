@@ -33,7 +33,7 @@ impl<I: Data, S: State, F: Fn(I) -> I + Data> Input<I, S> for Map<F> {
         mut p: Plan<I, O, E, S, G>,
     ) -> Plan<I, O, E, S, G> {
         let f = self.0.clone();
-        p.add_input(id, move |v, _| async move { f(v) });
+        p.add_input_inline(id, false, move |v| crate::step::Payload::Owned(f(v.take())));
         p
     }
 }
@@ -81,7 +81,7 @@ impl<O: Data, S: State, F: Fn(O) -> O + Data> Output<O, S> for Map<F> {
         mut p: Plan<I, O, E, S, G>,
     ) -> Plan<I, O, E, S, G> {
         let f = self.0.clone();
-        p.add_output(id, move |v, _| async move { f(v) });
+        p.add_output_inline(id, false, move |v| crate::step::Payload::Owned(f(v.take())));
         p
     }
 }
@@ -370,7 +370,7 @@ impl<I: Data, S: State, F: Fn(&I) + Data> Input<I, S> for Inspect<F> {
         mut p: Plan<I, O, E, S, G>,
     ) -> Plan<I, O, E, S, G> {
         let f = self.0.clone();
-        p.add_input_borrowed(id, false, move |v, _| async move {
+        p.add_input_inline(id, true, move |v| {
             f(v.view());
             v
         });
@@ -385,7 +385,7 @@ impl<I: Data, S: State, F: Fn(&mut I) + Data> Input<I, S> for Edit<F> {
         mut p: Plan<I, O, E, S, G>,
     ) -> Plan<I, O, E, S, G> {
         let f = self.0.clone();
-        p.add_input_borrowed(id, false, move |mut v, _| async move {
+        p.add_input_inline(id, true, move |mut v| {
             f(v.edit());
             v
         });
@@ -400,7 +400,7 @@ impl<O: Data, S: State, F: Fn(&O) + Data> Output<O, S> for Inspect<F> {
         mut p: Plan<I, O, E, S, G>,
     ) -> Plan<I, O, E, S, G> {
         let f = self.0.clone();
-        p.add_output_borrowed(id, false, move |v, _| async move {
+        p.add_output_inline(id, true, move |v| {
             f(v.view());
             v
         });
@@ -415,7 +415,7 @@ impl<O: Data, S: State, F: Fn(&mut O) + Data> Output<O, S> for Edit<F> {
         mut p: Plan<I, O, E, S, G>,
     ) -> Plan<I, O, E, S, G> {
         let f = self.0.clone();
-        p.add_output_borrowed(id, false, move |mut v, _| async move {
+        p.add_output_inline(id, true, move |mut v| {
             f(v.edit());
             v
         });

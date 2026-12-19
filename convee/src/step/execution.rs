@@ -14,7 +14,10 @@ use std::{
 };
 
 pub(crate) type Hook<I, O, S> = Box<dyn FnOnce(I, Context<S>) -> BoxFuture<'static, O> + Send>;
-type TransformHook<T, S, G> = Hook<Payload<T>, Result<Payload<T>, G>, S>;
+enum TransformHook<T, S, G> {
+    Inline(Box<dyn FnOnce(Payload<T>) -> Payload<T> + Send>),
+    Deferred(Hook<Payload<T>, Result<Payload<T>, G>, S>),
+}
 pub(crate) struct Transform<T, S, G> {
     id: Arc<str>,
     borrows: bool,
@@ -50,14 +53,13 @@ pub struct Plan<I, O, E, S, G = std::convert::Infallible> {
     pub(crate) id: Arc<str>,
 }
 
-pub(crate) async fn guarded<T, S>(
+pub(crate) fn guarded<T, S>(
     ctx: &Context<S>,
     f: impl Future<Output = T>,
-) -> Result<T, Diagnostic> {
+) -> impl Future<Output = Result<T, Diagnostic>> {
     AssertUnwindSafe(f)
         .catch_unwind()
-        .await
-        .map_err(|payload| panic_fault(ctx, payload))
+        .map(move |result| result.map_err(|payload| panic_fault(ctx, payload)))
 }
 
 fn panic_fault<S>(ctx: &Context<S>, payload: Box<dyn Any + Send>) -> Diagnostic {
@@ -288,9 +290,12 @@ fn widen<T: Data, S: State, H: Domain, G: Gates>(
             id: item.id,
             borrows: item.borrows,
             live: item.live,
-            hook: Box::new(move |v, c| {
-                async move { (item.hook)(v, c).await.map_err(Either::Right) }.boxed()
-            }),
+            hook: match item.hook {
+                TransformHook::Inline(f) => TransformHook::Inline(f),
+                TransformHook::Deferred(f) => TransformHook::Deferred(Box::new(move |v, c| {
+                    async move { f(v, c).await.map_err(Either::Right) }.boxed()
+                })),
+            },
         })
         .collect()
 }
@@ -403,9 +408,24 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
             id,
             borrows: false,
             live: true,
-            hook: Box::new(move |v, c| {
+            hook: TransformHook::Deferred(Box::new(move |v, c| {
                 async move { Ok(Payload::Owned(hook(v.take(), c).await)) }.boxed()
-            }),
+            })),
+        });
+    }
+
+    #[doc(hidden)]
+    pub fn add_input_inline(
+        &mut self,
+        id: Arc<str>,
+        borrows: bool,
+        f: impl FnOnce(Payload<I>) -> Payload<I> + Send + 'static,
+    ) {
+        self.inputs.push(Transform {
+            id,
+            borrows,
+            live: false,
+            hook: TransformHook::Inline(Box::new(f)),
         });
     }
 
@@ -420,7 +440,9 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
             id,
             borrows: true,
             live,
-            hook: Box::new(move |v, c| async move { Ok(hook(v, c).await) }.boxed()),
+            hook: TransformHook::Deferred(Box::new(move |v, c| {
+                async move { Ok(hook(v, c).await) }.boxed()
+            })),
         });
     }
 
@@ -437,9 +459,24 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
             id,
             borrows: false,
             live: true,
-            hook: Box::new(move |v, c| {
+            hook: TransformHook::Deferred(Box::new(move |v, c| {
                 async move { Ok(Payload::Owned(hook(v.take(), c).await)) }.boxed()
-            }),
+            })),
+        });
+    }
+
+    #[doc(hidden)]
+    pub fn add_output_inline(
+        &mut self,
+        id: Arc<str>,
+        borrows: bool,
+        f: impl FnOnce(Payload<O>) -> Payload<O> + Send + 'static,
+    ) {
+        self.outputs.push(Transform {
+            id,
+            borrows,
+            live: false,
+            hook: TransformHook::Inline(Box::new(f)),
         });
     }
 
@@ -454,7 +491,9 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
             id,
             borrows: true,
             live,
-            hook: Box::new(move |v, c| async move { Ok(hook(v, c).await) }.boxed()),
+            hook: TransformHook::Deferred(Box::new(move |v, c| {
+                async move { Ok(hook(v, c).await) }.boxed()
+            })),
         });
     }
     /// Register a fallible input transformation.
@@ -471,7 +510,7 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
             id,
             borrows: false,
             live: true,
-            hook: Box::new(move |v, c| {
+            hook: TransformHook::Deferred(Box::new(move |v, c| {
                 async move {
                     hook(v.take(), c)
                         .await
@@ -479,7 +518,7 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
                         .map_err(Either::Left)
                 }
                 .boxed()
-            }),
+            })),
         });
         p
     }
@@ -499,9 +538,9 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
             id,
             borrows: true,
             live,
-            hook: Box::new(move |v, c| {
+            hook: TransformHook::Deferred(Box::new(move |v, c| {
                 async move { hook(v, c).await.map_err(Either::Left) }.boxed()
-            }),
+            })),
         });
         p
     }
@@ -519,7 +558,7 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
             id,
             borrows: false,
             live: true,
-            hook: Box::new(move |v, c| {
+            hook: TransformHook::Deferred(Box::new(move |v, c| {
                 async move {
                     hook(v.take(), c)
                         .await
@@ -527,7 +566,7 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
                         .map_err(Either::Left)
                 }
                 .boxed()
-            }),
+            })),
         });
         p
     }
@@ -547,9 +586,9 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
             id,
             borrows: true,
             live,
-            hook: Box::new(move |v, c| {
+            hook: TransformHook::Deferred(Box::new(move |v, c| {
                 async move { hook(v, c).await.map_err(Either::Left) }.boxed()
-            }),
+            })),
         });
         p
     }
@@ -820,11 +859,17 @@ async fn transform<T: Data, S: State, E: Domain, G: Gates>(
 ) -> Outcome<Payload<T>, G::Combined<E>> {
     for Transform {
         id, borrows, hook, ..
-    } in hooks {
+    } in hooks
+    {
         value = value.record(ctx, phase, exposure(record, borrows));
         let frame = ctx.hook(&id, phase);
         let _guard = frame.scope();
-        let call = async { hook(value, frame.clone()).await };
+        let call = async {
+            match hook {
+                TransformHook::Inline(f) => Ok(f(value)),
+                TransformHook::Deferred(f) => f(value, frame.clone()).await,
+            }
+        };
         let result = guarded(&frame, call)
             .await
             .map_err(ConveeError::fault)

@@ -550,3 +550,27 @@ fn borrowed_builder_hooks_detach_only_for_observable_versions() {
         assert_eq!(counter.load(Ordering::SeqCst), copies);
     }
 }
+
+#[test]
+fn owned_and_borrowed_variants_interoperate_with_identical_signatures() {
+    let owned = step(|x: u32| x + 1);
+    let read = step_ref(|x: &u32| x + 1);
+    let edit = step_mut(|x: &mut u32| *x += 1);
+    let checked = try_step(|x: u32| x.checked_add(1).ok_or("overflow"));
+    let checked_read = try_step_ref(|x: &u32| x.checked_add(1).ok_or("overflow"));
+    let checked_edit = try_step_mut(|x: &mut u32| {
+        *x = x.checked_add(1).ok_or("overflow")?;
+        Ok(())
+    });
+    for f in [owned, read, edit] {
+        let copy = f.clone();
+        assert_eq!(copy.id(), f.id());
+        assert_eq!(copy(9).unwrap(), 10);
+        assert_eq!(f.run_with(&Context::new(()), 2).unwrap(), 3);
+    }
+    for f in [checked, checked_read, checked_edit] {
+        let copy = f.clone();
+        assert_eq!(copy(u32::MAX).unwrap_err().domain(), Some(&"overflow"));
+        assert_eq!(copy(0).unwrap(), 1);
+    }
+}

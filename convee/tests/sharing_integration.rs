@@ -377,7 +377,10 @@ async fn shared_entry_handles_survive_await_and_are_reclaimed_after_the_last_rea
     assert_eq!(shared.copies.load(SeqCst), 0);
     drop((ctx, value, shared));
     assert!(weak.upgrade().is_none());
-    let err = verify_document.run_shared(Document::new(0)).await.unwrap_err();
+    let err = verify_document
+        .run_shared(Document::new(0))
+        .await
+        .unwrap_err();
     assert_eq!(err.domain(), Some(&"empty"));
 }
 
@@ -434,4 +437,60 @@ async fn a_single_shared_job_can_reclaim_ownership_without_cloning() {
     let value = batch.run_with(&ctx, input).await.unwrap();
     assert_eq!(value.address(), ptr);
     assert_eq!(value.copies.load(SeqCst), 0);
+}
+
+#[plugin(input)]
+fn cloned_replacement(doc: &Document) -> Document {
+    Document::new(doc.bytes[0] + 1)
+}
+
+#[plugin(output)]
+async fn delayed_editor(doc: &mut Document) {
+    tokio::task::yield_now().await;
+    doc.bytes[0] += 1;
+}
+
+#[plugin(input)]
+fn reject_after_write(doc: &mut Document) -> Result<(), u8> {
+    doc.bytes[0] += 1;
+    Err(11)
+}
+
+#[tokio::test]
+async fn inline_and_deferred_gates_widen_without_changing_order_or_leaking_failed_edits() {
+    let config = inspect_document
+        .as_async()
+        .with_plugin(cloned_replacement)
+        .with_plugin(delayed_editor)
+        .with_plugin(validate_input);
+    let ctx = Context::with_capture((), Capture::All);
+    let result = config.run_shared_with(&ctx, Document::new(6)).await.unwrap();
+    assert_eq!(result.bytes[0], 8);
+    let saved = ctx.plugin("delayed_editor").unwrap();
+    assert_eq!(saved.output::<Document>().unwrap().bytes[0], 7);
+    let bad = config.with_plugin(reject_after_write);
+    let source = Arc::new(Document::new(3));
+    let err = bad.run_shared_with(&ctx, source.clone()).await.unwrap_err();
+    assert_eq!(err.domain(), Some(&Either::Left(11)));
+    assert_eq!(source.bytes[0], 3);
+    let previous = ctx.previous().unwrap();
+    assert_eq!(previous.input::<Document>().unwrap().bytes[0], 4);
+    let failed = ctx.plugin("reject_after_write").unwrap();
+    assert_eq!(failed.input::<Document>().unwrap().bytes[0], 4);
+    assert!(failed.error.is_some());
+}
+
+#[test]
+fn context_free_hooks_still_capture_their_frames_and_type_panics() {
+    let gate = plugin().named("read").inspect_input(|_: &Document| {
+        panic!("read rejected");
+    });
+    let action = marker.with_plugin(gate);
+    let ctx = Context::with_capture((), Capture::All);
+    let failure = action.run_with(&ctx, Document::new(1)).unwrap_err();
+    let frame = &failure.runtime_cause().unwrap().frame;
+    assert_eq!(frame.plugin.as_deref(), Some("read"));
+    assert_eq!(frame.phase, Phase::Input);
+    let hook = ctx.plugin("read").unwrap();
+    assert_eq!(hook.input::<Document>().unwrap().bytes[0], 1);
 }
