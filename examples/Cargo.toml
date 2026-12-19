@@ -15,6 +15,7 @@ async = ["dep:tokio", "convee/tokio"]
 threads = ["async", "convee/parallel"]
 alternate = ["dep:futures", "convee/smol"]
 reports = ["convee/serde", "dep:serde_json"]
+bindings = ["convee/wasm"]
 components = ["async", "convee/wasmtime"]
 
 [dependencies]
@@ -187,3 +188,28 @@ required-features = ["components"]
 name = "component-limits"
 path = "wasm/component-limits.rs"
 required-features = ["components"]
+
+[[bin]]
+name = "binding-contract"
+path = "wasm/binding-contract.rs"
+required-features = ["async", "bindings"]
+
+[[bin]]
+name = "import-review"
+path = "composition/import-review.rs"
+required-features = ["async"]
+
+[[bin]]
+name = "dispatch-report"
+path = "composition/dispatch-report.rs"
+required-features = ["threads"]
+
+[[bin]]
+name = "processing-line"
+path = "composition/processing-line.rs"
+required-features = ["threads", "components"]
+
+[[bin]]
+name = "bounded-retry"
+path = "composition/bounded-retry.rs"
+required-features = ["async"]

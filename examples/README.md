@@ -20,6 +20,7 @@ You should see `7 pages need 4 sheets. Empty job needs 0.` The lesson asserts th
 - [Bounded concurrent work](concurrent/README.md) — Use futures for independent operations that spend time waiting. A split describes the jobs for this call. A join rebuilds one typed result.
 - [Native worker threads](workers/README.md) — Move work to dedicated threads, decide which hooks run there and compare per-call ownership with an explicitly reusable pool.
 - [WebAssembly as a step](wasm/README.md) — Compile one small component locally. Observe a hook between exports, compare state lifetimes and handle a trap. No browser or downloaded binary is required.
+- [Complete applications](composition/README.md) — Put the pieces together in a process with realistic input and an explicit decision about partial failure. Each application checks its own final result.
 - [Rust guest and TypeScript host](document/README.md) — build a WIT component and exercise the same functions in two languages.
 
 ## Find a lesson
@@ -61,6 +62,11 @@ You should see `7 pages need 4 sheets. Empty job needs 0.` The lesson asserts th
 | [Keep a hook between two guest functions](wasm/README.md#between-exports) | [between-exports.rs](wasm/between-exports.rs) | `cargo run --locked --quiet --features components --bin between-exports` |
 | [Distinguish compiled code from guest memory](wasm/README.md#instance-lifetime) | [instance-lifetime.rs](wasm/instance-lifetime.rs) | `cargo run --locked --quiet --features components --bin instance-lifetime` |
 | [Reject oversized input and bound guest execution](wasm/README.md#component-limits) | [component-limits.rs](wasm/component-limits.rs) | `cargo run --locked --quiet --features components --bin component-limits` |
+| [Implement engine-neutral bindings](wasm/README.md#binding-contract) | [binding-contract.rs](wasm/binding-contract.rs) | `cargo run --locked --quiet --features async,bindings --bin binding-contract` |
+| [Build a partial import with an audit trail](composition/README.md#import-review) | [import-review.rs](composition/import-review.rs) | `cargo run --locked --quiet --features async --bin import-review` |
+| [Combine async lookups with CPU workers](composition/README.md#dispatch-report) | [dispatch-report.rs](composition/dispatch-report.rs) | `cargo run --locked --quiet --features threads --bin dispatch-report` |
+| [Run three execution models in one pipeline](composition/README.md#processing-line) | [processing-line.rs](composition/processing-line.rs) | `cargo run --locked --quiet --features threads,components --bin processing-line` |
+| [Retry only an explicitly transient failure](composition/README.md#bounded-retry) | [bounded-retry.rs](composition/bounded-retry.rs) | `cargo run --locked --quiet --features async --bin bounded-retry` |
 
 ## Toolchains and features
 
@@ -73,10 +79,11 @@ Use Rust 1.88 or later for the core examples. The Wasmtime lessons need Rust 1.9
 | `async` | Convee `tokio` and a Tokio runtime |
 | `alternate` | Convee `smol` and a caller that polls futures |
 | `threads` | Tokio with Convee `parallel` |
+| `bindings` | Convee `wasm` for a custom adapter |
 | `components` | Tokio with Convee `wasmtime` |
 
 Each source file contains all the application logic. Read the comments before each block, run it, then try the change in its topic guide. None of the Rust binaries requires an account, network service or credentials. After Cargo has cached dependencies you can add `--offline`.
 
 ## Check every lesson
 
-From this directory on Rust 1.95 or later, run `python3 ../verification/examples.py` with Python 3.11 or later. It checks the commands, runs all 35 binaries and compares their output with the guides. The cross-language guest has a [separate setup](document/README.md).
+From this directory on Rust 1.95 or later, run `python3 ../verification/examples.py` with Python 3.11 or later. It checks the commands, runs all 40 binaries and compares their output with the guides. The cross-language guest has a [separate setup](document/README.md).

@@ -71,3 +71,25 @@ Oversize source rejected. Metered squares = 25, 49.
 ```
 
 **Try it yourself** — Remove engine configuration but leave the fuel request. Check the initialization error and restore the matching engine.
+
+<a id="binding-contract"></a>
+
+## Implement engine-neutral bindings
+
+Exercise the adapter contract with an in-memory session that distinguishes a declared error from a retired session. Follow [`binding-contract.rs`](binding-contract.rs).
+
+```sh
+cargo run --locked --quiet --features async,bindings --bin binding-contract
+```
+
+1. This is an adapter fixture written in Rust. The [arithmetic lesson](#between-exports) shows a real component.
+2. Prepare a reusable starting value and instantiate a guest with independent mutable state. Register a release observation on that session.
+3. A declared over-quota error keeps the remaining balance. A subsequent request spends one unit, then explicit disposal releases the fixture.
+
+Expected output
+
+```text
+Quota 5 to 2. Rejected 4. Remaining 1. One disposal.
+```
+
+**Try it yourself** — Use a fresh binding, remove the owner-specific disposal call and compare the balance after each new instance.

@@ -33,7 +33,10 @@ async fn main() {
         ("elm".into(), vec![1]),
     ];
     let rows: Vec<(String, usize)> = index(tiles).await.unwrap();
-    assert_eq!(rows, [("OAK".into(), 2), ("ASH".into(), 0), ("ELM".into(), 1)]);
+    assert_eq!(
+        rows,
+        [("OAK".into(), 2), ("ASH".into(), 0), ("ELM".into(), 1)]
+    );
     for (name, n) in rows {
         println!("{name} / {n}");
     }
