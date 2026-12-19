@@ -458,7 +458,19 @@ async fn panicking_job_setup_is_local_and_the_next_descriptor_still_runs() {
             Self(false)
         }
     }
-    let run = parallel(worker(step(|v: DataWithClone| !v.0)))
+    let group = worker(step(|v: DataWithClone| !v.0));
+    let direct = parallel(group.clone())
+        .split(|w, ()| w.job(DataWithClone(true)))
+        .join_values();
+    assert!(!direct(()).await.unwrap());
+
+    // A by-value hook with a live view requires an independent snapshot before
+    // dispatch. Without the hook, the same input moves directly to the worker.
+    let observe = plugin().on_input_with(|v: DataWithClone, ctx: &Context| {
+        assert_eq!(ctx.current().input::<DataWithClone>().unwrap().0, v.0);
+        v
+    });
+    let run = parallel(group.with_plugin(observe))
         .max_pending(2)
         .collect()
         .split(|w, _: ()| [w.job(DataWithClone(true)), w.job(DataWithClone(false))])
