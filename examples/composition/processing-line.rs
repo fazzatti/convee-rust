@@ -28,7 +28,9 @@ async fn main() {
 
     // Share prepared component code while giving each request fresh guest
     // state. Name the export so the host can inspect its output later.
-    let module = wasm(Component::bytes(include_bytes!("../wasm/counters.wat").as_slice()));
+    let module = wasm(Component::bytes(
+        include_bytes!("../wasm/counters.wat").as_slice(),
+    ));
     let scale = module.fresh().unary::<u32, u32>("double").named("scale");
     let process = pipe(gather)
         .then(owner.step())

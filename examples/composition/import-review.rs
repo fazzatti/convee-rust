@@ -31,11 +31,12 @@ fn parse(line: &str) -> Result<u16, &'static str> {
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
-    // Separate lines first. A stable name lets the audit context retrieve
-    // intermediate values without coupling the final screen to parsing.
+    // Keep the batch definition for a typed lookup later. The screen can
+    // format its output without knowing how the individual lines are parsed.
     let lines = step(|file: String| file.lines().map(str::to_owned).collect::<Vec<_>>());
     let row = parse.with_plugin(clean);
     let review = concurrent(task(row).concurrency(2))
+        .named("review")
         .collect()
         .split(|h, rows: Vec<String>| h.jobs(rows))
         .join(|values| {
@@ -52,8 +53,7 @@ async fn main() {
                 }
             }
             result
-        })
-        .named("review");
+        });
 
     // Compose a synchronous parser, an asynchronous batch and a formatter.
     // The outer policy runs just once after the complete report is ready.

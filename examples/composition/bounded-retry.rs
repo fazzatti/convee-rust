@@ -33,20 +33,18 @@ async fn main() {
     // Capture the undecorated step. Calling the derived definition from
     // its own recovery hook would re-enter the policy and lose the bound.
     let once = read.clone();
-    let retry = plugin().async_error(
-        move |error: ConveeError<Lookup>, input: Arc<u8>| {
-            let once = once.clone();
-            async move {
-                // Preserve runtime and cleanup diagnostics. Repeating the
-                // operation makes sense here only for a clean Busy failure.
-                if error.domain() != Some(&Lookup::Busy) || !error.cleanup.is_empty() {
-                    return Err(error);
-                }
-                tokio::task::yield_now().await;
-                once(*input)
+    let retry = plugin().async_error(move |error: ConveeError<Lookup>, input: Arc<u8>| {
+        let once = once.clone();
+        async move {
+            // Preserve runtime and cleanup diagnostics. Repeating the
+            // operation makes sense here only for a clean Busy failure.
+            if error.domain() != Some(&Lookup::Busy) || !error.cleanup.is_empty() {
+                return Err(error);
             }
-        },
-    );
+            tokio::task::yield_now().await;
+            once(*input)
+        }
+    });
 
     // A transient read takes two attempts. The permanent failure consumes
     // just one more call, so the final counter should be exactly three.
