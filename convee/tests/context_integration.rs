@@ -4,6 +4,82 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 
+#[derive(Debug)]
+struct Counted(Arc<AtomicUsize>);
+
+impl Clone for Counted {
+    fn clone(&self) -> Self {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        Self(self.0.clone())
+    }
+}
+
+#[tokio::test]
+async fn isolated_steps_copy_only_the_payloads_selected_for_history() {
+    let direct = step(std::convert::identity::<Counted>);
+    let deferred = async_step(|v: Counted| async move { Ok::<_, ()>(v) });
+    for (level, copies) in [(Capture::None, 0), (Capture::Outputs, 1), (Capture::All, 2)] {
+        let ctx = Context::with_capture((), level);
+        let value = Counted(Arc::default());
+        let out = direct.run_with(&ctx, value).unwrap();
+        assert_eq!(out.0.load(Ordering::SeqCst), copies);
+        let last = ctx.previous().unwrap();
+        assert_eq!(last.input::<Counted>().is_some(), level == Capture::All);
+        assert_eq!(last.output::<Counted>().is_some(), level != Capture::None);
+        let out = deferred.run_with(&ctx, out).await.unwrap();
+        assert_eq!(out.0.load(Ordering::SeqCst), 2 * copies);
+        assert_eq!(ctx.previous().unwrap().frame.step, deferred.id());
+    }
+}
+
+#[test]
+fn live_observers_see_effective_payloads_even_without_history() {
+    let ctx = Context::with_capture((), Capture::None);
+    let inspect = step_with(|v: u8, c: &Context| {
+        assert_eq!(c.current().input::<u8>(), Some(&v));
+        v + 1
+    });
+    assert_eq!(inspect.run_with(&ctx, 4).unwrap(), 5);
+
+    let recover = try_step(|_: u8| Err::<u8, _>("invalid")).with_plugin(
+        plugin().on_error_with(|_: &str, v: &u8, c: &Context| {
+            assert_eq!(c.current().input::<u8>(), Some(v));
+            Ok::<_, ()>(*v + 1)
+        }),
+    );
+    assert_eq!(recover.run_with(&ctx, 8).unwrap(), 9);
+
+    let transform = step(|v: u8| v + 1).with_plugin(
+        plugin().on_output_with(|v: u8, c: &Context| {
+            let live = c.current();
+            assert_eq!(live.input::<u8>(), Some(&10));
+            assert_eq!(live.output::<u8>(), Some(&v));
+            v * 2
+        }),
+    );
+    assert_eq!(transform.run_with(&ctx, 10).unwrap(), 22);
+    for saved in ctx.all().into_iter().chain(ctx.plugins()) {
+        assert!(saved.input::<u8>().is_none());
+        assert!(saved.output::<u8>().is_none());
+    }
+}
+
+#[test]
+fn borrowed_store_keys_match_owned_names_and_types() {
+    let store = Store::default();
+    for key in ["", "Å🌟", "a\0b", &"counter".repeat(1000)] {
+        store.set(key.to_string(), 17u32);
+        store.set(Arc::<str>::from(key), 27u16);
+        let owned = key.to_string();
+        assert!(store.contains_key::<u16>(&owned));
+        assert_eq!(store.get::<u32>(&owned).as_deref(), Some(&17));
+        assert_eq!(store.remove::<u32>(&owned).as_deref(), Some(&17));
+        assert!(!store.contains_key::<u32>(key));
+        assert_eq!(store.remove::<u16>(key).as_deref(), Some(&27));
+    }
+    assert!(store.is_empty());
+}
+
 #[test]
 fn keyed_state_is_separate_by_type_id_and_name() {
     let values = Store::default();

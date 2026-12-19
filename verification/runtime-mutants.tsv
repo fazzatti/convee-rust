@@ -51,16 +51,16 @@ identity-repeat	pipe/mod.rs	self.1.identity()	String::new()	duplicate_child_and_
 recovery-dirty	step/execution.rs	ctx.fail_recovery();	();	panicked_recovery_cannot_be_recovered_by_another_hook_of_same_unit
 retain-request	context/mod.rs	self.input = None;	();	plugin_inspection_and_snapshots
 retain-result	context/mod.rs	self.output = None	()	plugin_inspection_and_snapshots
-fork-root	context/mod.rs	Context::create(state, capture, unique(), self.root_run_id())	Context::create(state, capture, unique(), 0)	child_roots_receive_only_explicit_state_and_parent_cancellation
+fork-root	context/mod.rs	self.root_run_id()	0	child_roots_receive_only_explicit_state_and_parent_cancellation
 fork-deadline	context/mod.rs	self.cancel.child()	crate::Cancellation::default()	child_roots_receive_only_explicit_state_and_parent_cancellation
 frame-phase	context/mod.rs	ctx.frame.phase = phase;	ctx.frame.phase = Phase::Run;	plugin_inspection_and_snapshots
 forget-target	context/mod.rs	ctx.frame.plugin = Some(id.clone());	ctx.frame.plugin = None;	plugin_inspection_and_snapshots
-progress-history	context/mod.rs	h.last.replace(snap.clone())	None	plugin_inspection_and_snapshots
+progress-history	context/mod.rs	h.last.replace(self.frame.step.clone())	None	plugin_inspection_and_snapshots
 missing-frame	context/mod.rs	h.steps.insert(self.frame.step.clone(), snap)	None	plugin_inspection_and_snapshots
 plugin-history	context/mod.rs	h.plugins.insert(id.clone(), snap)	None	plugin_inspection_and_snapshots
 forget-lease	context/mod.rs	ctx.active.store(false, Ordering::Release);	();	retained_views_and_abandoned_calls_release_payloads
-skip-clean-invocation	context/mod.rs	ctx.scoped.clear();	();	retained_views_and_abandoned_calls_release_payloads
-no-failure-retention	context/mod.rs	lock(&self.live).error = Some(e);	();	hook_history_records_its_own_failure_without_leaking_it_to_sibling_finalizers
+skip-clean-invocation	context/mod.rs	scoped.clear();	();	retained_views_and_abandoned_calls_release_payloads
+no-failure-retention	context/mod.rs	lock(&self.live.values).error = Some(e);	();	hook_history_records_its_own_failure_without_leaking_it_to_sibling_finalizers
 diagnostic-source	error/report.rs	extra_trace + extra_cleanup	extra_trace	diagnostic_limits_are_inclusive_per_list_even_with_large_siblings
 format-on-failure	error/report.rs	String::from("diagnostic unavailable")	String::from("missing")	failed_formatter_without_overflow_produces_a_safe_placeholder
 drop-trace	error/report.rs	self\n                .trace\n                .iter()\n                .take(trace)	self.trace.iter().take(0)	the_logging_projection_is_bounded_and_keeps_utf8_intact
@@ -110,7 +110,7 @@ planning-frame	step/execution.rs	frame.finish(Some(fault.to_string()));	frame.fi
 slot-restart	parallel/threads.rs	slot.restart = next;	slot.restart = 0;	replacements_keep_the_index_and_reopening_resets_the_attempt
 slot-position	parallel/threads.rs	slot.index	0	worker_slot_metadata_matches_both_sides_of_each_launch
 group-blank	parallel/worker.rs	self.name.trim().is_empty()	false	empty_worker_names_fail_before_the_first_thread_starts
-store-presence	context/store.rs	lock(&self.0).contains_key(&(TypeId::of::<T>(), key.into()))	false	store_membership_and_snapshots_preserve_typed_identity
+store-presence	context/store.rs	lock(&self.0).contains_key(&lookup as &dyn Key)	false	store_membership_and_snapshots_preserve_typed_identity
 project-root	error/report.rs	f.root_run_id	f.run_id	projections_preserve_root_identity_and_distinguish_every_execution_boundary
 project-origin	error/report.rs	f.kind	FrameKind::Step	projections_preserve_root_identity_and_distinguish_every_execution_boundary
 plugin-origin	context/mod.rs	ctx.frame.kind = FrameKind::Plugin;	ctx.frame.kind = FrameKind::Step;	projections_preserve_root_identity_and_distinguish_every_execution_boundary
@@ -121,7 +121,7 @@ skip-session-retirement	wasm/mod.rs	crate::core::settle_guest(result, || state.r
 retire-application-result	wasm/mod.rs	Ok(Err(domain))	Err(Fault::new("WASM_TRAP", "misclassified application failure"))	persistent_guest_uses_typed_application_errors_and_finite_restart_budget
 guest-capacity	ownership/mod.rs	core::admitted(life.status.active, 1, self.limit)	Some(life.status.active + 1)	shared_capacity_spans_outer_hooks_and_close_waits_for_finalizers
 ignore-worker-occupancy	batch/scheduler.rs	crate::core::room(\n            queue.waiting.len(),\n            queue.running.len(),\n            leaves.len(),\n            self.limits.pending,\n        )	crate::core::room(queue.waiting.len(), 0, leaves.len(), self.limits.pending)	reservation_checks_close_before_capacity_and_group_availability
-skip-finalizers	step/execution.rs	                self.finally	                self.finally.into_iter().take(0).collect::<Vec<_>>()	cleanup_keeps_the_first_error_and_runs_skipped_registrations
+skip-finalizers	step/execution.rs	\n                self.finally	\n                self.finally.into_iter().take(0).collect::<Vec<_>>()	cleanup_keeps_the_first_error_and_runs_skipped_registrations
 stop-after-finalizer-error	core.rs	failure(e)	failure(e); break	duplicate_rejecting_finalizers_drain_in_registration_then_enclosing_order
 discard-primary-error	core.rs	attach(result.err(), failures)	attach(None, failures)	duplicate_rejecting_finalizers_drain_in_registration_then_enclosing_order
 stop-after-transform	step/execution.rs	value = result?;	value = result?; break;	tuple_plugins_transform_each_effective_value_and_one_off_derivations_are_local
@@ -133,5 +133,8 @@ reset-plugin-store	context/mod.rs	lock(&self.root.history)\n            .plugin_
 stale-gate-record	step/execution.rs	        record(&value);	        ();	effective_input_recovery_and_order
 skip-output-plugins	core.rs	output(result).await	Ok(result)	all_six_builder_orders_keep_the_same_effective_input_and_output
 skip-worker-middleware	parallel/worker.rs	crate::step::execution::child(&step.definition, ctx, input)	let mut plan = <D as crate::Process<S>>::plan(&step.definition); plan.inputs.clear(); plan.outputs.clear(); plan.execute_child(ctx, input)	groups_preserve_order_and_apply_three_separate_plugin_layers
-invert-gate-order	step/execution.rs	transform::<_, _, E, _>(view, Phase::Input, input, self.inputs)	transform::<_, _, E, _>(view, Phase::Input, input, self.inputs.into_iter().rev().collect())	tuple_plugins_transform_each_effective_value_and_one_off_derivations_are_local
+invert-gate-order	step/execution.rs	transform::<_, _, E, _>(view, Phase::Input, input, self.inputs, read)	transform::<_, _, E, _>(view, Phase::Input, input, self.inputs.into_iter().rev().collect(), read)	tuple_plugins_transform_each_effective_value_and_one_off_derivations_are_local
 reset-step-store	context/mod.rs	lock(&self.root.history)\n            .step_stores\n            .entry(id)\n            .or_default()\n            .clone()	Store::default()	typed_orders_share_request_metadata_between_independent_steps
+unneeded-clone	step/execution.rs	!snapshot	false	isolated_steps_copy_only_the_payloads_selected_for_history
+skip-output-observer	step/execution.rs	self.outputs.len()	0	live_observers_see_effective_payloads_even_without_history
+omit-borrowed-lookup	context/store.rs	lock(&self.0).get(&lookup as &dyn Key).cloned()	None	borrowed_store_keys_match_owned_names_and_types

@@ -88,6 +88,20 @@ pub(crate) fn retain(tag: u8) -> (bool, bool) {
 
 /// A hook may own a different diagnostic than the invocation that contains
 /// it. Retention applies equally to either source, including on recovery.
+// A context-aware body or any hook may inspect the live values independently
+// of the history projection. Only an isolated function can skip those clones.
+pub(crate) fn snapshot_needs(
+    tag: u8,
+    isolated: bool,
+    inputs: usize,
+    outputs: usize,
+    finalizers: usize,
+) -> (bool, bool) {
+    let observed = !isolated || inputs != 0 || outputs != 0 || finalizers != 0;
+    let (input, output) = retain(tag);
+    (observed || input, observed || output)
+}
+
 pub(crate) fn projected_error<T>(
     current: Option<T>,
     hook: Option<T>,

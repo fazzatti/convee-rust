@@ -18,6 +18,18 @@ module Context {
     ensures level == All ==> Project(s,level) == s
   {}
 
+  function Record(s: View, level: Level, observed: bool): View {
+    Scope(s.id,
+      if observed || level == All then s.input else Empty,
+      if observed || level != None then s.output else Empty,
+      s.error)
+  }
+
+  lemma VisiblePayloads(s: View, level: Level, observed: bool)
+    ensures observed ==> Record(s, level, observed) == s
+    ensures Project(Record(s, level, observed), level) == Project(s, level)
+  {}
+
   function SaveHook(active: View, failure: Field, level: Level): View {
     var selected := if failure == Empty then active.error else failure;
     Project(Scope(active.id, active.input, active.output, selected), level)

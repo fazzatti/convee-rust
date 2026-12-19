@@ -1,15 +1,13 @@
 //! Ordinary closures with an explicit state requirement and live invocation scope.
 use super::*;
 
-type Body<I, O, E, S> = dyn Fn(I, Context<S>) -> BoxFuture<'static, Result<O, E>> + Send + Sync;
-
 /// A closure whose declared state type must match the calling context.
 /// Each invocation receives an independent scope within that shared run.
 ///
 /// The caller supplies `Context<S>` through `run_with`. A context of a different type fails
 /// to compile even when the value passed to the body has the right type.
 pub struct Contextual<I, O, E, S, M> {
-    body: Arc<Body<I, O, E, S>>,
+    body: Callback<(I, Context<S>), O, E>,
     id: Arc<str>,
     identity: u64,
     mode: PhantomData<M>,
@@ -41,8 +39,12 @@ impl<I: Data, O: Data, E: Domain, S: State, M: Mode> Unit for Contextual<I, O, E
 impl<I: Data, O: Data, E: Domain, S: State, M: Mode> Base for Contextual<I, O, E, S, M> {}
 impl<I: Data, O: Data, E: Domain, S: State, M: Mode> Process<S> for Contextual<I, O, E, S, M> {
     fn plan(&self) -> Plan<I, O, E, S> {
-        let body = self.body.clone();
-        Plan::domain(self.id(), move |input, ctx| body(input, ctx))
+        match self.body.clone() {
+            Callback::Immediate(f) => {
+                Plan::domain(self.id(), move |v, ctx| std::future::ready(f((v, ctx))))
+            }
+            Callback::Async(f) => Plan::domain(self.id(), move |v, ctx| f((v, ctx))),
+        }
     }
 }
 impl<I: Data, O: Data, E: Domain, S: State, M: Mode> Step<Contextual<I, O, E, S, M>> {
@@ -58,11 +60,11 @@ impl<I: Data, O: Data, E: Domain, S: State, M: Mode> Step<Contextual<I, O, E, S,
     }
 }
 fn contextual<I: Data, O: Data, E: Domain, S: State, M: Mode>(
-    body: impl Fn(I, Context<S>) -> BoxFuture<'static, Result<O, E>> + State,
+    body: Callback<(I, Context<S>), O, E>,
 ) -> Step<Contextual<I, O, E, S, M>> {
     let identity = crate::context::unique();
     Step::new(Contextual {
-        body: Arc::new(body),
+        body,
         id: format!("step-{identity}").into(),
         identity,
         mode: PhantomData,
@@ -89,7 +91,7 @@ pub fn step_with<I: Data, O: Data, S: State>(
 pub fn try_step_with<I: Data, O: Data, E: Domain, S: State>(
     f: impl Fn(I, &Context<S>) -> Result<O, E> + State,
 ) -> Step<Contextual<I, O, E, S, Immediate>> {
-    contextual(move |v, ctx| futures::future::ready(f(v, &ctx)).boxed())
+    contextual(Callback::Immediate(Arc::new(move |(v, ctx)| f(v, &ctx))))
 }
 
 /// Move a scoped context into an asynchronous body. The closure can await
@@ -105,5 +107,5 @@ pub fn async_step_with<I: Data, O: Data, E: Domain, S: State, F>(
 where
     F: Future<Output = Result<O, E>> + Send + 'static,
 {
-    contextual(move |v, ctx| f(v, ctx).boxed())
+    contextual(Callback::Async(Arc::new(move |(v, ctx)| f(v, ctx).boxed())))
 }

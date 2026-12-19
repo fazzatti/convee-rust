@@ -3,7 +3,9 @@ use super::{Value, lock};
 use crate::State;
 use std::{
     any::TypeId,
+    borrow::Borrow,
     collections::{BTreeMap, HashMap},
+    hash::{Hash, Hasher},
     sync::{Arc, Mutex},
 };
 
@@ -16,13 +18,46 @@ use std::{
 pub struct Store(Arc<Mutex<Entries>>);
 type Entries = HashMap<(TypeId, Arc<str>), Value>;
 
+// Borrowing a tuple of references directly would require storing that tuple. Expose
+// the same two parts for owned keys and stack lookups, keeping tuple hashing intact.
+trait Key {
+    fn parts(&self) -> (TypeId, &str);
+}
+
+impl<K: AsRef<str>> Key for (TypeId, K) {
+    fn parts(&self) -> (TypeId, &str) {
+        (self.0, self.1.as_ref())
+    }
+}
+
+impl Hash for dyn Key + '_ {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.parts().hash(state)
+    }
+}
+
+impl PartialEq for dyn Key + '_ {
+    fn eq(&self, other: &Self) -> bool {
+        self.parts() == other.parts()
+    }
+}
+
+impl Eq for dyn Key + '_ {}
+
+impl<'a> Borrow<dyn Key + 'a> for (TypeId, Arc<str>) {
+    fn borrow(&self) -> &(dyn Key + 'a) {
+        self
+    }
+}
+
 impl Store {
     /// Look up a value of type T. Types with the same name are independent.
     ///
     /// The returned handle shares the stored allocation. An unknown name or missing type
     /// returns `None`.
     pub fn get<T: State>(&self, key: &str) -> Option<Arc<T>> {
-        let entry = lock(&self.0).get(&(TypeId::of::<T>(), key.into())).cloned();
+        let lookup = (TypeId::of::<T>(), key);
+        let entry = lock(&self.0).get(&lookup as &dyn Key).cloned();
         entry.map(typed)
     }
 
@@ -30,7 +65,8 @@ impl Store {
     ///
     /// The result describes membership at the time of the call. No payload is cloned.
     pub fn contains_key<T: State>(&self, key: &str) -> bool {
-        lock(&self.0).contains_key(&(TypeId::of::<T>(), key.into()))
+        let lookup = (TypeId::of::<T>(), key);
+        lock(&self.0).contains_key(&lookup as &dyn Key)
     }
 
     /// Take an ordered snapshot of all entries of one concrete type.
@@ -79,7 +115,8 @@ impl Store {
     ///
     /// A missing name or type returns `None`. Existing handles remain valid after removal.
     pub fn remove<T: State>(&self, key: &str) -> Option<Arc<T>> {
-        let old = lock(&self.0).remove(&(TypeId::of::<T>(), key.into()));
+        let lookup = (TypeId::of::<T>(), key);
+        let old = lock(&self.0).remove(&lookup as &dyn Key);
         old.map(typed)
     }
 

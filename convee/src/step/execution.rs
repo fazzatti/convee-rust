@@ -26,6 +26,7 @@ pub struct Plan<I, O, E, S, G = std::convert::Infallible> {
     pub(crate) inputs: Vec<Transform<I, S, G>>,
     pub(crate) outputs: Vec<Transform<O, S, G>>,
     pub(crate) finally: Vec<Finalizer<S>>,
+    isolated: bool,
     enter: Option<Admission<S>>,
     release: Option<Release<S>>,
     pub(crate) kind: crate::FrameKind,
@@ -104,6 +105,19 @@ pub(crate) fn child<S: State, D: Process<S>>(
 }
 
 impl<I: Data, O: Data, E: Domain, S: State> Plan<I, O, E, S> {
+    /// Build a plan for a callback with no access to its invocation context.
+    ///
+    /// The callback takes the effective input and returns a value or domain error.
+    /// Without hooks, the driver only copies payloads selected for history.
+    pub fn function<F: Future<Output = Result<O, E>> + Send + 'static>(
+        id: impl Into<Arc<str>>,
+        f: impl FnOnce(I) -> F + Send + 'static,
+    ) -> Self {
+        let mut plan = Self::domain(id, move |input, _| f(input));
+        plan.isolated = true;
+        plan
+    }
+
     /// Build a plan for a fallible application callback.
     ///
     /// The callback receives the effective input and the current context. Its future
@@ -129,6 +143,7 @@ impl<I: Data, O: Data, E: Domain, S: State> Plan<I, O, E, S> {
         f: impl FnOnce(I, Context<S>) -> F + Send + 'static,
     ) -> Self {
         Self {
+            isolated: false,
             enter: None,
             release: None,
             kind: crate::FrameKind::Step,
@@ -175,6 +190,7 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
             inputs: widen(self.inputs),
             outputs: widen(self.outputs),
             finally: self.finally,
+            isolated: self.isolated,
             enter: self.enter,
             release: self.release,
             kind: self.kind,
@@ -197,6 +213,7 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
         hook: RecoveryHook<I, O, E, N, S>,
     ) -> Plan<I, O, N, S, G> {
         let Plan {
+            isolated: _,
             enter,
             release,
             kind,
@@ -209,6 +226,7 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
             id: step,
         } = self;
         Plan {
+            isolated: false,
             enter,
             release,
             kind,
@@ -220,9 +238,8 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
             id: step,
             body: Box::new(move |v, ctx| {
                 async move {
-                    let input = ctx.current_input::<I>();
                     let result = body(v, ctx.clone()).await;
-                    let hook_failed = ctx.recovery_failed();
+                    let hook_failed = result.is_err() && ctx.recovery_failed();
                     if !crate::core::recoverable(result.is_err(), hook_failed) {
                         return result.map_err(|e| ConveeError {
                             cause: e.runtime_cause().cloned().map(Box::new).map(Cause::Runtime),
@@ -230,6 +247,7 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
                             trace: e.trace,
                         });
                     }
+                    let input = ctx.current_input::<I>();
                     let error = result.err().expect("checked failure");
                     let frame = ctx.hook(&id, Phase::Error);
                     let _guard = frame.scope();
@@ -447,14 +465,23 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
                     enter(&ctx)
                 }
                 let view = &ctx;
+                let (read, write) = crate::core::snapshot_needs(
+                    ctx.capture() as u8,
+                    self.isolated,
+                    self.inputs.len(),
+                    self.outputs.len(),
+                    self.finally.len(),
+                );
                 crate::core::run_gates(
-                    transform::<_, _, E, _>(view, Phase::Input, input, self.inputs),
+                    transform::<_, _, E, _>(view, Phase::Input, input, self.inputs, read),
                     |input| async move {
                         (self.body)(input, view.clone())
                             .await
                             .map_err(|e| e.map(|v| G::combine(Ok(v))))
                     },
-                    |output| transform::<_, _, E, _>(view, Phase::Output, output, self.outputs),
+                    |output| {
+                        transform::<_, _, E, _>(view, Phase::Output, output, self.outputs, write)
+                    },
                 )
                 .await
             };
@@ -516,7 +543,11 @@ async fn transform<T: Data, S: State, E: Domain, G: Gates>(
     phase: Phase,
     mut value: T,
     hooks: Vec<Transform<T, S, G>>,
+    snapshot: bool,
 ) -> Outcome<T, G::Combined<E>> {
+    if !snapshot {
+        return Ok(value);
+    }
     let record = |v: &T| match phase {
         Phase::Input => ctx.input(Arc::new(v.clone())),
         _ => ctx.output(Arc::new(v.clone())),

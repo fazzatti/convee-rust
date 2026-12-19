@@ -182,6 +182,7 @@ pub type Callable<D> =
 ///
 /// Use [`Step::with_plugin`] to derive another definition. A requirement on
 /// application state is checked when calling [`Step::run_with`].
+#[must_use = "steps are immutable, use the returned definition to execute or compose it"]
 pub struct Step<D: Unit> {
     #[doc(hidden)]
     pub(crate) definition: D,
@@ -355,7 +356,7 @@ impl<D: Unit> Step<D> {
     where
         D: Process<()>,
     {
-        self.run_with(&Context::new(()), input)
+        D::Mode::drive(prepare(&self.definition, input, Entry::Root)(Context::new(())))
     }
 }
 
@@ -409,11 +410,27 @@ impl<D: Process<S>, S: State> Process<S> for AsAsync<D> {
 /// The input, success type, body error and execution mode determine which plugins and
 /// pipeline connections the compiler accepts.
 pub struct Function<I, O, E, M> {
-    body: Arc<dyn Fn(I) -> BoxFuture<'static, Result<O, E>> + Send + Sync>,
+    body: Callback<I, O, E>,
     id: Arc<str>,
     identity: u64,
     mode: PhantomData<M>,
 }
+// Keep immediate callbacks unboxed at call time. An async callback erases
+// its future type only when it actually returns a future.
+enum Callback<I, O, E> {
+    Immediate(Arc<dyn Fn(I) -> Result<O, E> + Send + Sync>),
+    Async(Arc<dyn Fn(I) -> BoxFuture<'static, Result<O, E>> + Send + Sync>),
+}
+
+impl<I, O, E> Clone for Callback<I, O, E> {
+    fn clone(&self) -> Self {
+        match self {
+            Self::Immediate(f) => Self::Immediate(f.clone()),
+            Self::Async(f) => Self::Async(f.clone()),
+        }
+    }
+}
+
 impl<I, O, E, M> Clone for Function<I, O, E, M> {
     fn clone(&self) -> Self {
         Self {
@@ -441,8 +458,10 @@ impl<I: Data, O: Data, E: Domain, M: Mode> Unit for Function<I, O, E, M> {
 impl<I: Data, O: Data, E: Domain, M: Mode> Base for Function<I, O, E, M> {}
 impl<I: Data, O: Data, E: Domain, M: Mode, S: State> Process<S> for Function<I, O, E, M> {
     fn plan(&self) -> Plan<I, O, E, S> {
-        let body = self.body.clone();
-        Plan::domain(self.id(), move |v, _| body(v))
+        match self.body.clone() {
+            Callback::Immediate(f) => Plan::function(self.id(), move |v| std::future::ready(f(v))),
+            Callback::Async(f) => Plan::function(self.id(), move |v| f(v)),
+        }
     }
 }
 impl<I: Data, O: Data, E: Domain, M: Mode> Step<Function<I, O, E, M>> {
@@ -459,11 +478,11 @@ impl<I: Data, O: Data, E: Domain, M: Mode> Step<Function<I, O, E, M>> {
 }
 
 fn function<I: Data, O: Data, E: Domain, M: Mode>(
-    body: impl Fn(I) -> BoxFuture<'static, Result<O, E>> + Send + Sync + 'static,
+    body: Callback<I, O, E>,
 ) -> Step<Function<I, O, E, M>> {
     let identity = crate::context::unique();
     Step::new(Function {
-        body: Arc::new(body),
+        body,
         id: format!("step-{identity}").into(),
         identity,
         mode: PhantomData,
@@ -498,7 +517,7 @@ pub fn step<I: Data, O: Data>(
 pub fn try_step<I: Data, O: Data, E: Domain>(
     f: impl Fn(I) -> Result<O, E> + State,
 ) -> Step<Function<I, O, E, Immediate>> {
-    function(move |v| futures::future::ready(f(v)).boxed())
+    function(Callback::Immediate(Arc::new(f)))
 }
 
 /// Wrap an asynchronous function returning a typed result.
@@ -517,7 +536,7 @@ pub fn async_step<I: Data, O: Data, E: Domain, F>(
 where
     F: Future<Output = Result<O, E>> + Send + 'static,
 {
-    function(move |v| f(v).boxed())
+    function(Callback::Async(Arc::new(move |v| f(v).boxed())))
 }
 
 #[cfg(test)]

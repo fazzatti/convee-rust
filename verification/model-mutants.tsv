@@ -6,6 +6,8 @@ composition	keep-removed	if regs[0].id in removed then []	if false then []	Filte
 context	save-input	if level == All then s.input else Empty	s.input	Retention
 context	omit-output	if level == None then Empty else s.output	Empty	Retention
 context	hook-failure	if failure == Empty then active.error else failure	active.error	HookHistory
+context	miss-live-input	observed || level == All	level == All	VisiblePayloads
+context	miss-retained-output	observed || level != None	observed	VisiblePayloads
 context	history-owner	history[id := Project(s,level)]	history[id+1 := Project(s,level)]	HistoryKey
 diagnostics	other-source	actual.source == expected.source	true	ExactCatalog
 diagnostics	other-domain	actual.domain == expected.domain	true	ExactCatalog

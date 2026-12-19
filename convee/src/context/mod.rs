@@ -6,7 +6,7 @@ use std::{
     any::Any,
     collections::BTreeMap,
     sync::{
-        Arc, Mutex, MutexGuard,
+        Arc, Mutex, MutexGuard, OnceLock,
         atomic::{AtomicBool, AtomicU64, Ordering},
     },
 };
@@ -48,7 +48,6 @@ pub struct Snapshot {
     pub frame: Frame,
     /// Last failure seen, even when subsequently recovered.
     pub error: Option<String>,
-    recovery_failed: bool,
     input: Option<Value>,
     output: Option<Value>,
 }
@@ -82,11 +81,27 @@ impl Snapshot {
     }
 }
 
+// A step and its hooks share the live values, but each view owns its frame and lease.
+// Most calls never ask for an invocation store.
+#[derive(Default)]
+struct Invocation {
+    values: Mutex<Live>,
+    scoped: OnceLock<Store>,
+}
+
+#[derive(Default)]
+struct Live {
+    error: Option<String>,
+    recovery_failed: bool,
+    input: Option<Value>,
+    output: Option<Value>,
+}
+
 #[derive(Default)]
 struct History {
     steps: BTreeMap<Arc<str>, Snapshot>,
     plugins: BTreeMap<Arc<str>, Snapshot>,
-    last: Option<Snapshot>,
+    last: Option<Arc<str>>,
     step_stores: BTreeMap<Arc<str>, Store>,
     plugin_stores: BTreeMap<Arc<str>, Store>,
 }
@@ -106,9 +121,8 @@ struct Root<S> {
 pub struct Context<S = ()> {
     root: Arc<Root<S>>,
     pub(crate) frame: Frame,
-    live: Arc<Mutex<Snapshot>>,
+    live: Arc<Invocation>,
     active: Arc<AtomicBool>,
-    scoped: Store,
     pub(crate) cancel: crate::runtime::Cancellation,
     pub(crate) supervised: bool,
     pub(crate) timeout: Option<std::time::Duration>,
@@ -128,7 +142,6 @@ impl<S> Clone for Context<S> {
             frame: self.frame.clone(),
             live: self.live.clone(),
             active: self.active.clone(),
-            scoped: self.scoped.clone(),
             cancel: self.cancel.clone(),
             supervised: self.supervised,
             timeout: self.timeout,
@@ -152,10 +165,16 @@ impl<S> Context<S> {
     /// frames can still inspect their effective values while executing.
     pub fn with_capture(state: S, capture: Capture) -> Self {
         let id = unique();
-        Self::create(state, capture, id, id)
+        Self::create(state, capture, id, id, Default::default())
     }
 
-    fn create(state: S, capture: Capture, id: u64, origin: u64) -> Self {
+    fn create(
+        state: S,
+        capture: Capture,
+        id: u64,
+        origin: u64,
+        cancel: crate::runtime::Cancellation,
+    ) -> Self {
         let frame = Frame {
             root_run_id: origin,
             run_id: id,
@@ -174,16 +193,9 @@ impl<S> Context<S> {
                 history: Mutex::default(),
             }),
             active: Arc::new(AtomicBool::new(false)),
-            scoped: Store::default(),
-            live: Arc::new(Mutex::new(Snapshot {
-                frame: frame.clone(),
-                recovery_failed: false,
-                input: None,
-                output: None,
-                error: None,
-            })),
+            live: Arc::default(),
             frame,
-            cancel: Default::default(),
+            cancel,
             supervised: false,
             timeout: None,
             runtime: None,
@@ -196,8 +208,13 @@ impl<S> Context<S> {
     /// Pass the child's state and retention policy. The returned run has a distinct ID.
     /// Cancelling it leaves the parent and sibling runs alone.
     pub fn fork<T>(&self, state: T, capture: Capture) -> Context<T> {
-        let mut child = Context::create(state, capture, unique(), self.root_run_id());
-        child.cancel = self.cancel.child();
+        let mut child = Context::create(
+            state,
+            capture,
+            unique(),
+            self.root_run_id(),
+            self.cancel.child(),
+        );
         child.runtime = self.runtime.clone();
         child
     }
@@ -277,7 +294,7 @@ impl<S> Context<S> {
     /// The returned store is shared by all hooks around one body. Read temporary resources
     /// during finalization before the scope is cleared.
     pub fn invocation(&self) -> &Store {
-        &self.scoped
+        self.live.scoped.get_or_init(Store::default)
     }
 
     /// Live frame of an executing body or hook. Returns None for a root view
@@ -294,8 +311,14 @@ impl<S> Context<S> {
     /// Returns a snapshot for this view. Use `get()` for a completed step's history, since
     /// live payloads are cleared when the invocation ends.
     pub fn current(&self) -> Snapshot {
-        let mut snap = lock(&self.live).clone();
-        snap.frame = self.frame.clone();
+        let live = lock(&self.live.values);
+        let mut snap = Snapshot {
+            frame: self.frame.clone(),
+            input: live.input.clone(),
+            output: live.output.clone(),
+            error: live.error.clone(),
+        };
+        drop(live);
         if !self.active.load(Ordering::Acquire) {
             snap.retain(self.capture(), None);
         }
@@ -307,7 +330,8 @@ impl<S> Context<S> {
     /// Returns `None` before any step completes. A concurrent sibling or nested step can
     /// finish most recently, independently of pipeline order.
     pub fn previous(&self) -> Option<Snapshot> {
-        lock(&self.root.history).last.clone()
+        let history = lock(&self.root.history);
+        history.steps.get(history.last.as_ref()?).cloned()
     }
 
     /// Latest completed invocation of a named step.
@@ -347,7 +371,9 @@ impl<S> Context<S> {
     /// Returns an `Arc` to the latest output under the step's ID. A missing entry, a
     /// different output type or a value excluded by capture returns `None`.
     pub fn output_of<D: Unit>(&self, step: &Step<D>) -> Option<Arc<D::Output>> {
-        self.get(&step.id())?.output?.downcast().ok()
+        let id = step.id();
+        let output = lock(&self.root.history).steps.get(&id)?.output.clone()?;
+        output.downcast().ok()
     }
 
     /// Bind an explicit executor. This takes precedence over runtime detection.
@@ -437,9 +463,9 @@ impl<S> Context<S> {
         crate::Diagnostic::new(code, error, self.frame.clone())
     }
 
-    pub(crate) fn enter(&self, id: Arc<str>, kind: FrameKind) -> Self {
+    pub(crate) fn enter(self, id: Arc<str>, kind: FrameKind) -> Self {
         let frame = Frame {
-            root_run_id: self.root_run_id(),
+            root_run_id: self.root.root,
             run_id: self.run_id(),
             kind,
             invocation_id: unique(),
@@ -449,16 +475,9 @@ impl<S> Context<S> {
         };
         Self {
             active: Arc::new(AtomicBool::new(true)),
-            scoped: Store::default(),
-            live: Arc::new(Mutex::new(Snapshot {
-                recovery_failed: false,
-                input: None,
-                output: None,
-                error: None,
-                frame: frame.clone(),
-            })),
+            live: Arc::default(),
             frame,
-            ..self.clone()
+            ..self
         }
     }
 
@@ -472,7 +491,7 @@ impl<S> Context<S> {
     }
 
     pub(crate) fn current_input<T: Send + Sync + 'static>(&self) -> Arc<T> {
-        lock(&self.live)
+        lock(&self.live.values)
             .input
             .clone()
             .and_then(|v| v.downcast().ok())
@@ -480,22 +499,22 @@ impl<S> Context<S> {
     }
 
     pub(crate) fn recovery_failed(&self) -> bool {
-        lock(&self.live).recovery_failed
+        lock(&self.live.values).recovery_failed
     }
     pub(crate) fn fail_recovery(&self) {
-        lock(&self.live).recovery_failed = true;
+        lock(&self.live.values).recovery_failed = true;
     }
 
     pub(crate) fn input(&self, v: Value) {
-        let old = lock(&self.live).input.replace(v);
+        let old = lock(&self.live.values).input.replace(v);
         drop(old);
     }
     pub(crate) fn output(&self, v: Value) {
-        let old = lock(&self.live).output.replace(v);
+        let old = lock(&self.live.values).output.replace(v);
         drop(old);
     }
     pub(crate) fn record_error(&self, e: String) {
-        lock(&self.live).error = Some(e);
+        lock(&self.live.values).error = Some(e);
     }
 
     pub(crate) fn scope(&self) -> Scope<'_, S> {
@@ -511,7 +530,7 @@ impl<S> Context<S> {
         let (old, last) = if let Some(id) = &self.frame.plugin {
             (h.plugins.insert(id.clone(), snap), None)
         } else {
-            let last = h.last.replace(snap.clone());
+            let last = h.last.replace(self.frame.step.clone());
             (h.steps.insert(self.frame.step.clone(), snap), last)
         };
         drop(h);
@@ -527,17 +546,10 @@ impl<S> Drop for Scope<'_, S> {
         let ctx = self.0;
         ctx.active.store(false, Ordering::Release);
         if ctx.frame.plugin.is_none() {
-            let old = std::mem::replace(
-                &mut *lock(&ctx.live),
-                Snapshot {
-                    frame: ctx.frame.clone(),
-                    input: None,
-                    output: None,
-                    error: None,
-                    recovery_failed: false,
-                },
-            );
-            ctx.scoped.clear();
+            let old = std::mem::take(&mut *lock(&ctx.live.values));
+            if let Some(scoped) = ctx.live.scoped.get() {
+                scoped.clear();
+            }
             drop(old);
         }
     }

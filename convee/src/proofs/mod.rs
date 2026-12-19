@@ -69,6 +69,18 @@ fn history_respects_policy() {
 }
 
 #[kani::proof]
+fn only_unobservable_payloads_can_skip_a_snapshot() {
+    let (tag, isolated, inputs, outputs, finalizers) = kani::any();
+    let (input, output) = snapshot_needs(tag, isolated, inputs, outputs, finalizers);
+    if isolated && inputs == 0 && outputs == 0 && finalizers == 0 {
+        assert_eq!(input, tag == 2);
+        assert_eq!(output, (1..=2).contains(&tag));
+    } else {
+        assert!(input && output);
+    }
+}
+
+#[kani::proof]
 fn hook_history_respects_capture_and_isolates_sibling_failures() {
     let (tag, current, hook, sibling): (u8, Option<u8>, Option<u8>, Option<u8>) = kani::any();
     let keep = retain(tag).0;

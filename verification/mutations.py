@@ -114,6 +114,14 @@ MUTATIONS = {
         ("return Err(name);", "return Ok(());"),
         ("previous.as_ref() == Some(&key)", "previous.as_ref() != Some(&key)"),
     ],
+    "only_unobservable_payloads_can_skip_a_snapshot": [
+        ("!isolated || inputs != 0", "inputs != 0"),
+        ("!isolated || inputs != 0", "!isolated"),
+        ("outputs != 0 || finalizers != 0", "finalizers != 0"),
+        ("outputs != 0 || finalizers != 0", "outputs != 0"),
+        ("observed || input, observed || output", "observed, observed || output"),
+        ("observed || input, observed || output", "observed || input, observed"),
+    ],
     "history_respects_policy": [
         ("tag == 1 || tag == 2", "tag == 1"),
         ("tag == 1 || tag == 2", "tag < 3"),

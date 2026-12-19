@@ -200,6 +200,11 @@ fn expand_step(attr: Tokens, mut item: ItemFn) -> syn::Result<Tokens> {
     } else {
         quote!(Ok(#invoke))
     };
+    let plan = if state.is_some() {
+        quote!(::convee::Plan::domain(#id, |(#(#vars),*):Self::Input, __ctx| async move { #invoke }))
+    } else {
+        quote!(::convee::Plan::function(#id, |(#(#vars),*):Self::Input| async move { #invoke }))
+    };
     let mut generics = item.sig.generics.clone();
     let state = match state {
         Some(s) => s,
@@ -234,7 +239,7 @@ fn expand_step(attr: Tokens, mut item: ItemFn) -> syn::Result<Tokens> {
         impl #impl_g ::convee::Process<#state> for #ident #pred {
             #[allow(unused_parens)]
             fn plan(&self)->::convee::Plan<Self::Input, Self::Output, Self::Error,#state> {
-                ::convee::Plan::domain(#id, |(#(#vars),*):Self::Input, __ctx| async move { #invoke })
+                #plan
             }
         }
         #[doc(hidden)]
