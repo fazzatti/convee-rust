@@ -83,8 +83,8 @@ Use `.named(...)` for stable names in manual chains. `children()` lists direct I
 
 ## Run a complete example
 
-- [Build a pipeline from closures](https://github.com/fazzatti/convee-rust/blob/main/examples/pipelines/compose.rs) — Turn a line of inventory data into a label, then nest the same conversion in an export.
-- [Customize one child of a named pipeline](https://github.com/fazzatti/convee-rust/blob/main/examples/pipelines/named-child.rs) — Add a channel-specific prefix before counting words, then decorate the completed receipt.
-- [Edit one use of a repeated step](https://github.com/fazzatti/convee-rust/blob/main/examples/pipelines/selected-occurrence.rs) — Apply a correction after the second of three identical increments, then undo it.
+- [Build a pipeline from closures](https://github.com/fazzatti/convee-rust/blob/64a76e766e91014df271d1ea0c2b50dcd5fe960c/examples/pipelines/compose.rs) — Turn a line of inventory data into a label, then nest the same conversion in an export.
+- [Customize one child of a named pipeline](https://github.com/fazzatti/convee-rust/blob/64a76e766e91014df271d1ea0c2b50dcd5fe960c/examples/pipelines/named-child.rs) — Add a channel-specific prefix before counting words, then decorate the completed receipt.
+- [Edit one use of a repeated step](https://github.com/fazzatti/convee-rust/blob/64a76e766e91014df271d1ea0c2b50dcd5fe960c/examples/pipelines/selected-occurrence.rs) — Apply a correction after the second of three identical increments, then undo it.
 
-See the [commands and expected results](https://github.com/fazzatti/convee-rust/tree/main/examples/pipelines) or the [complete lesson index](https://github.com/fazzatti/convee-rust/tree/main/examples).
+See the [commands and expected results](https://github.com/fazzatti/convee-rust/tree/64a76e766e91014df271d1ea0c2b50dcd5fe960c/examples/pipelines) or the [complete lesson index](https://github.com/fazzatti/convee-rust/tree/64a76e766e91014df271d1ea0c2b50dcd5fe960c/examples).

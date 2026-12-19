@@ -15,14 +15,18 @@ OTHER = "b" * 40
 VERSION = "1.0.0"
 
 
-def fixture(sha=REV, dirty=False, path="convee", yanked=False, checksum=None):
+def fixture(sha=REV, dirty=False, path="convee", yanked=False, checksum=None, extra=(), readme=True):
     record = {"git": {"sha1": sha, "dirty": dirty}, "path_in_vcs": path}
-    blob = json.dumps(record).encode()
+    entries = [(".cargo_vcs_info.json", json.dumps(record).encode()),
+               ("Cargo.toml", b"normalized"), ("Cargo.lock", b"generated")]
+    if readme:
+        entries.append(("README.md", (ROOT / "convee/README.md").read_bytes()))
     data = io.BytesIO()
     with tarfile.open(fileobj=data, mode="w:gz") as archive:
-        info = tarfile.TarInfo(f"convee-{VERSION}/.cargo_vcs_info.json")
-        info.size = len(blob)
-        archive.addfile(info, io.BytesIO(blob))
+        for name, blob in [*entries, *extra]:
+            info = tarfile.TarInfo(f"convee-{VERSION}/{name}")
+            info.size = len(blob)
+            archive.addfile(info, io.BytesIO(blob))
     body = data.getvalue()
     row = {"name": "convee", "vers": VERSION, "yanked": yanked,
            "cksum": checksum or hashlib.sha256(body).hexdigest()}
@@ -52,15 +56,33 @@ class Release(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "without its required macros"):
             pending(VERSION, REV, lambda name, *_: name == "convee")
 
+    @staticmethod
+    def small_package(name):
+        return {"README.md": ROOT / name / "README.md"}
+
     def test_previously_uploaded_packages_must_belong_to_this_release(self):
         self.assertFalse(previous("convee", VERSION, REV, lambda *a, **k: None))
-        self.assertTrue(previous("convee", VERSION, REV, fixture()))
+        self.assertTrue(previous("convee", VERSION, REV, fixture(), self.small_package))
         self.assertFalse(previous("convee", "2.0.0", REV, fixture()))
         for opts in [dict(sha=OTHER), dict(dirty=True), dict(path="other"),
                      dict(yanked=True), dict(checksum="wrong")]:
             with self.subTest(opts=opts):
                 with self.assertRaises(ValueError):
-                    previous("convee", VERSION, REV, fixture(**opts))
+                    previous("convee", VERSION, REV, fixture(**opts), self.small_package)
+
+    def test_a_correct_commit_id_cannot_substitute_for_package_contents(self):
+        # Every fixture has an internally consistent registry checksum and VCS
+        # record. The comparison with the independent checkout must still fail.
+        for opts, message in [
+            (dict(readme=False), "incomplete archive"),
+            (dict(readme=False, extra=[("README.md", b"different")]), "changed source"),
+            (dict(extra=[("README.md", b"duplicate")]), "unexpected archive entry"),
+            (dict(extra=[("build.rs", b"additional script")]), "unexpected package file"),
+            (dict(extra=[("../outside", b"extra")]), "unexpected package file"),
+        ]:
+            with self.subTest(message=message):
+                with self.assertRaisesRegex(ValueError, message):
+                    previous("convee", VERSION, REV, fixture(**opts), self.small_package)
 
     def test_registry_error_is_not_a_missing_crate(self):
         def broken(*args, **kwargs):

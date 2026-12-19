@@ -11,6 +11,8 @@ from tempfile import TemporaryDirectory
 from threading import Thread
 import tomllib
 
+from release import check_contents, git
+
 ROOT = Path(__file__).resolve().parents[1]
 CRATES = ("convee-macros", "convee")
 CRATES_IO = "https://github.com/rust-lang/crates.io-index"
@@ -30,6 +32,8 @@ def staged_files(package, version, base):
         body = (package / f"{crate}-{version}.crate").read_bytes()
         require(metadata["name"] == crate and metadata["vers"] == version, f"wrong index row for {crate}")
         require(hashlib.sha256(body).hexdigest() == metadata["cksum"], f"checksum mismatch for {crate}")
+        check_contents(body, crate, version, git("rev-parse", "HEAD"))
+        print(f"Matched every packaged source in {crate} with the checked-out commit")
         # Only the release pair lives here. Upstream dependencies keep their
         # real source. A reference to the macro crate must resolve locally.
         for dep in metadata["deps"]:

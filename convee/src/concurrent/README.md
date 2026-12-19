@@ -34,8 +34,8 @@ Tasks share the parent context, so leases and application state can stay in proc
 
 ## Run a complete example
 
-- [Overlap I/O and preserve request order](https://github.com/fazzatti/convee-rust/blob/main/examples/concurrent/bounded-lookups.rs) — Run four lookups through two slots and prove that join receives request order even when the second finishes first.
-- [Choose whether a join sees failures](https://github.com/fazzatti/convee-rust/blob/main/examples/concurrent/settled-results.rs) — Compare an all-success import with a partial import using the same parser.
-- [Share an admission limit between requests](https://github.com/fazzatti/convee-rust/blob/main/examples/concurrent/shared-budget.rs) — Keep a slot occupied through asynchronous cleanup, reject an overlapping batch and retry after release.
+- [Overlap I/O and preserve request order](https://github.com/fazzatti/convee-rust/blob/64a76e766e91014df271d1ea0c2b50dcd5fe960c/examples/concurrent/bounded-lookups.rs) — Run four lookups through two slots and prove that join receives request order even when the second finishes first.
+- [Choose whether a join sees failures](https://github.com/fazzatti/convee-rust/blob/64a76e766e91014df271d1ea0c2b50dcd5fe960c/examples/concurrent/settled-results.rs) — Compare an all-success import with a partial import using the same parser.
+- [Share an admission limit between requests](https://github.com/fazzatti/convee-rust/blob/64a76e766e91014df271d1ea0c2b50dcd5fe960c/examples/concurrent/shared-budget.rs) — Keep a slot occupied through asynchronous cleanup, reject an overlapping batch and retry after release.
 
-See the [commands and expected results](https://github.com/fazzatti/convee-rust/tree/main/examples/concurrent) or the [complete lesson index](https://github.com/fazzatti/convee-rust/tree/main/examples).
+See the [commands and expected results](https://github.com/fazzatti/convee-rust/tree/64a76e766e91014df271d1ea0c2b50dcd5fe960c/examples/concurrent) or the [complete lesson index](https://github.com/fazzatti/convee-rust/tree/64a76e766e91014df271d1ea0c2b50dcd5fe960c/examples).

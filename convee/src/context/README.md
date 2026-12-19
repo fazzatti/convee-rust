@@ -100,8 +100,8 @@ Keep values immutable behind shared references. Interior mutation, including thr
 
 ## Run a complete example
 
-- [Supply a capability through a trait](https://github.com/fazzatti/convee-rust/blob/main/examples/context/capability.rs) — Run the same postage rule against two different application states.
-- [Choose what to remember](https://github.com/fazzatti/convee-rust/blob/main/examples/context/capture-history.rs) — Inspect a child step after its pipeline finishes and compare a fork with history disabled.
-- [Separate invocation data from plugin state](https://github.com/fazzatti/convee-rust/blob/main/examples/context/scoped-state.rs) — Keep a value across two hooks and deliberately retain only its length after cleanup.
+- [Supply a capability through a trait](https://github.com/fazzatti/convee-rust/blob/64a76e766e91014df271d1ea0c2b50dcd5fe960c/examples/context/capability.rs) — Run the same postage rule against two different application states.
+- [Choose what to remember](https://github.com/fazzatti/convee-rust/blob/64a76e766e91014df271d1ea0c2b50dcd5fe960c/examples/context/capture-history.rs) — Inspect a child step after its pipeline finishes and compare a fork with history disabled.
+- [Separate invocation data from plugin state](https://github.com/fazzatti/convee-rust/blob/64a76e766e91014df271d1ea0c2b50dcd5fe960c/examples/context/scoped-state.rs) — Keep a value across two hooks and deliberately retain only its length after cleanup.
 
-See the [commands and expected results](https://github.com/fazzatti/convee-rust/tree/main/examples/context) or the [complete lesson index](https://github.com/fazzatti/convee-rust/tree/main/examples).
+See the [commands and expected results](https://github.com/fazzatti/convee-rust/tree/64a76e766e91014df271d1ea0c2b50dcd5fe960c/examples/context) or the [complete lesson index](https://github.com/fazzatti/convee-rust/tree/64a76e766e91014df271d1ea0c2b50dcd5fe960c/examples).

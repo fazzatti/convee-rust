@@ -33,7 +33,7 @@ python3 -B verification/registry_consumer.py
 cargo publish --workspace --locked --registry crates-io --dry-run
 ```
 
-The first command packages the workspace and checks an independent application against its files. The second serves Cargo’s two archives on a temporary loopback registry. A new application installs them by version with no path overrides. It runs both README programs and checks that a renamed dependency works when the consumer supplies the canonical name. Third-party dependencies still come from crates.io. The final command asks Cargo to verify the intended uploads and stop before sending them.
+The first command packages the workspace and checks an independent application against its files. The second checks the recorded commit and compares every author-written file in both archives with the checkout. It rejects missing, duplicate and unexpected entries. This is the same check used before resuming a partial release. It then serves Cargo’s archives on a temporary loopback registry. A new application installs them by version with no path overrides. It runs both README programs and checks that a renamed dependency works when the consumer supplies the canonical name. Third-party dependencies still come from crates.io. The final command asks Cargo to verify the intended uploads and stop before sending them.
 
 Only the [manual workflow](../.github/workflows/release.yml) runs the public installation and docs.rs checks. It requires the requested tag to match the version on the current `main` commit. A successful rehearsal alone cannot establish that a public installation works or that docs.rs built both crates.
 
@@ -176,7 +176,7 @@ cargo kani setup
 python3 verification/mutations.py
 ```
 
-The [structural audit](audit.py) inventories the proof families, checks for disabled verification, and requires negative controls for every Kani harness. The 44 Kani harnesses call 46 production functions. Three assumptions express the preconditions for releasing a live lease or removing a queued job from a valid capacity state. The audit also checks local links in the guides. It runs at the start of `verify.sh`.
+The [structural audit](audit.py) inventories the proof families, checks for disabled verification, and requires negative controls for every Kani harness. The 44 Kani harnesses call 46 production functions. Three assumptions express the preconditions for releasing a live lease or removing a queued job from a valid capacity state. The audit also checks local links and section names in the guides, including the links from packaged Rustdoc to the example sources. It runs at the start of `verify.sh`.
 
 The Dafny runner checks the archive hash before running the solver. CI verifies the Kani bundle digest too. After the clean proof runs, [Kani controls](mutations.py) change one production decision at a time and require counterexamples for 135 changes. [Dafny controls](model_mutations.py) verify the affected properties and their dependencies against [45 altered definitions](model-mutants.tsv) across all ten families. Timeouts and tool failures do not qualify as counterexamples.
 

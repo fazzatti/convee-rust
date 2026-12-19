@@ -96,8 +96,8 @@ For expensive initialization use `worker_with_signal(|cancel| { ... })` and chec
 
 ## Run a complete example
 
-- [Assign different capacities to independent workers](https://github.com/fazzatti/convee-rust/blob/main/examples/workers/independent-groups.rs) — Distribute three tile counts and three names across worker groups and rebuild the input rows.
-- [Place plugins on the caller or the worker](https://github.com/fazzatti/convee-rust/blob/main/examples/workers/plugin-scopes.rs) — Follow a batch through a whole-batch hook, caller-side dispatch and worker-side transformation.
-- [Reuse a worker and reopen it deliberately](https://github.com/fazzatti/convee-rust/blob/main/examples/workers/persistent-owner.rs) — Keep worker-local state across calls, release idle resources and permanently dispose of the owner.
+- [Assign different capacities to independent workers](https://github.com/fazzatti/convee-rust/blob/64a76e766e91014df271d1ea0c2b50dcd5fe960c/examples/workers/independent-groups.rs) — Distribute three tile counts and three names across worker groups and rebuild the input rows.
+- [Place plugins on the caller or the worker](https://github.com/fazzatti/convee-rust/blob/64a76e766e91014df271d1ea0c2b50dcd5fe960c/examples/workers/plugin-scopes.rs) — Follow a batch through a whole-batch hook, caller-side dispatch and worker-side transformation.
+- [Reuse a worker and reopen it deliberately](https://github.com/fazzatti/convee-rust/blob/64a76e766e91014df271d1ea0c2b50dcd5fe960c/examples/workers/persistent-owner.rs) — Keep worker-local state across calls, release idle resources and permanently dispose of the owner.
 
-See the [commands and expected results](https://github.com/fazzatti/convee-rust/tree/main/examples/workers) or the [complete lesson index](https://github.com/fazzatti/convee-rust/tree/main/examples).
+See the [commands and expected results](https://github.com/fazzatti/convee-rust/tree/64a76e766e91014df271d1ea0c2b50dcd5fe960c/examples/workers) or the [complete lesson index](https://github.com/fazzatti/convee-rust/tree/64a76e766e91014df271d1ea0c2b50dcd5fe960c/examples).

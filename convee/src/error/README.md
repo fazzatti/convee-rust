@@ -74,8 +74,8 @@ Every frame keeps `root_run_id` across child contexts and native worker calls. U
 
 ## Run a complete example
 
-- [Tell input rejection from a body failure](https://github.com/fazzatti/convee-rust/blob/main/examples/errors/typed-recovery.rs) — Map reservations to two typed errors, then recover only an eligible body failure.
-- [Preserve a primary failure and a cleanup failure](https://github.com/fazzatti/convee-rust/blob/main/examples/errors/cleanup-trace.rs) — Inspect a write error and the separate release diagnostic after a transaction fails.
-- [Identify an error and serialize a report](https://github.com/fazzatti/convee-rust/blob/main/examples/errors/catalog-report.rs) — Match a known failure by catalog identity and log a small, explicit summary.
+- [Tell input rejection from a body failure](https://github.com/fazzatti/convee-rust/blob/64a76e766e91014df271d1ea0c2b50dcd5fe960c/examples/errors/typed-recovery.rs) — Map reservations to two typed errors, then recover only an eligible body failure.
+- [Preserve a primary failure and a cleanup failure](https://github.com/fazzatti/convee-rust/blob/64a76e766e91014df271d1ea0c2b50dcd5fe960c/examples/errors/cleanup-trace.rs) — Inspect a write error and the separate release diagnostic after a transaction fails.
+- [Identify an error and serialize a report](https://github.com/fazzatti/convee-rust/blob/64a76e766e91014df271d1ea0c2b50dcd5fe960c/examples/errors/catalog-report.rs) — Match a known failure by catalog identity and log a small, explicit summary.
 
-See the [commands and expected results](https://github.com/fazzatti/convee-rust/tree/main/examples/errors) or the [complete lesson index](https://github.com/fazzatti/convee-rust/tree/main/examples).
+See the [commands and expected results](https://github.com/fazzatti/convee-rust/tree/64a76e766e91014df271d1ea0c2b50dcd5fe960c/examples/errors) or the [complete lesson index](https://github.com/fazzatti/convee-rust/tree/64a76e766e91014df271d1ea0c2b50dcd5fe960c/examples).

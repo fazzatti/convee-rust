@@ -111,11 +111,11 @@ Supervision is on by default and propagates through enclosing pipes. Run inside 
 
 ## Where the configuration belongs
 
-Set `named`, `max_pending`, `timeout`, `supervision` and `collect` before `split`. Use the split callback to describe jobs. After `join` the result is callable and accepts ordinary lifecycle plugins. The [import application](https://github.com/fazzatti/convee-rust/blob/main/examples/composition/import-review.rs) shows all three stages.
+Set `named`, `max_pending`, `timeout`, `supervision` and `collect` before `split`. Use the split callback to describe jobs. After `join` the result is callable and accepts ordinary lifecycle plugins. The [import application](https://github.com/fazzatti/convee-rust/blob/64a76e766e91014df271d1ea0c2b50dcd5fe960c/examples/composition/import-review.rs) shows all three stages.
 
 ## Run a complete example
 
-- [Choose whether a join sees failures](https://github.com/fazzatti/convee-rust/blob/main/examples/concurrent/settled-results.rs) — Compare an all-success import with a partial import using the same parser.
-- [Suspend while planning and reducing a batch](https://github.com/fazzatti/convee-rust/blob/main/examples/concurrent/async-split-join.rs) — Validate an incoming manifest before dispatch and complete aggregation in a fallible async join.
+- [Choose whether a join sees failures](https://github.com/fazzatti/convee-rust/blob/64a76e766e91014df271d1ea0c2b50dcd5fe960c/examples/concurrent/settled-results.rs) — Compare an all-success import with a partial import using the same parser.
+- [Suspend while planning and reducing a batch](https://github.com/fazzatti/convee-rust/blob/64a76e766e91014df271d1ea0c2b50dcd5fe960c/examples/concurrent/async-split-join.rs) — Validate an incoming manifest before dispatch and complete aggregation in a fallible async join.
 
-See the [commands and expected results](https://github.com/fazzatti/convee-rust/tree/main/examples/concurrent) or the [complete lesson index](https://github.com/fazzatti/convee-rust/tree/main/examples).
+See the [commands and expected results](https://github.com/fazzatti/convee-rust/tree/64a76e766e91014df271d1ea0c2b50dcd5fe960c/examples/concurrent) or the [complete lesson index](https://github.com/fazzatti/convee-rust/tree/64a76e766e91014df271d1ea0c2b50dcd5fe960c/examples).

@@ -150,19 +150,26 @@ def dependencies():
     print("Core and all seven isolated feature graphs matched")
 
 
-def archive(crate, unpacked):
+def crate_sources(crate):
+    """Map every shipped author-written file to its original in this checkout."""
     root = SDK / crate
-    metadata = {"Cargo.lock", "Cargo.toml", "Cargo.toml.orig", ".cargo_vcs_info.json"}
-    expected = {"README.md", "LICENSE"}
-    expected.update(
-        f.relative_to(root).as_posix()
+    files = {"README.md": root / "README.md", "LICENSE": root / "LICENSE",
+             "Cargo.toml.orig": root / "Cargo.toml"}
+    files.update({
+        f.relative_to(root).as_posix(): f
         for f in (root / "src").rglob("*") if f.is_file()
         and not f.is_relative_to(root / "src/proofs")
         and (f.suffix == ".rs" or f.name == "README.md")
-    )
+    })
+    return files
+
+
+def archive(crate, unpacked):
+    metadata = {"Cargo.lock", "Cargo.toml", ".cargo_vcs_info.json"}
+    expected = crate_sources(crate)
     actual = {p.relative_to(unpacked).as_posix() for p in unpacked.rglob("*") if p.is_file()}
     require({"Cargo.toml", "Cargo.toml.orig", "Cargo.lock"} <= actual
-            and actual - metadata == expected, f"{crate}: {actual ^ expected}")
+            and actual - metadata == set(expected), f"{crate}: {(actual - metadata) ^ set(expected)}")
     package = tomllib.loads((SDK / "Cargo.toml").read_text())["workspace"]["package"]
     published = tomllib.loads((unpacked / "Cargo.toml").read_text())
     require(published["package"]["name"] == crate, f"incorrect name for {crate}")
@@ -171,10 +178,9 @@ def archive(crate, unpacked):
     require(not any(k in published for k in ("test", "example", "bench", "bin")), crate)
     for name, dep in published.get("dependencies", {}).items():
         require("path" not in dep and "git" not in dep, f"non-registry dependency {name}")
-    require((root / "Cargo.toml").read_bytes() == (unpacked / "Cargo.toml.orig").read_bytes(), crate)
     require((unpacked / "LICENSE").read_bytes() == (SDK / "LICENSE").read_bytes(), crate)
-    for name in expected:
-        require((unpacked / name).read_bytes() == (root / name).read_bytes(), f"rewritten {name}")
+    for name, original in expected.items():
+        require((unpacked / name).read_bytes() == original.read_bytes(), f"rewritten {name}")
     print(f"Checked {len(expected)} unchanged files and Cargo metadata for {crate}")
 
 

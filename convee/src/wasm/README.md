@@ -69,8 +69,8 @@ A custom engine implements `Bindings::prepare`, `Bindings::instantiate` and `Ses
 
 ## Run a complete example
 
-- [Keep a hook between two guest functions](https://github.com/fazzatti/convee-rust/blob/main/examples/wasm/between-exports.rs) — Prepare a component once and bind its arithmetic exports to two independent steps.
-- [Distinguish compiled code from guest memory](https://github.com/fazzatti/convee-rust/blob/main/examples/wasm/instance-lifetime.rs) — Compare fresh and persistent counters and observe the state after a trap and a close.
-- [Reject oversized input and bound guest execution](https://github.com/fazzatti/convee-rust/blob/main/examples/wasm/component-limits.rs) — Configure source limits and a fuel budget, then exercise success and rejection independently.
+- [Keep a hook between two guest functions](https://github.com/fazzatti/convee-rust/blob/64a76e766e91014df271d1ea0c2b50dcd5fe960c/examples/wasm/between-exports.rs) — Prepare a component once and bind its arithmetic exports to two independent steps.
+- [Distinguish compiled code from guest memory](https://github.com/fazzatti/convee-rust/blob/64a76e766e91014df271d1ea0c2b50dcd5fe960c/examples/wasm/instance-lifetime.rs) — Compare fresh and persistent counters and observe the state after a trap and a close.
+- [Reject oversized input and bound guest execution](https://github.com/fazzatti/convee-rust/blob/64a76e766e91014df271d1ea0c2b50dcd5fe960c/examples/wasm/component-limits.rs) — Configure source limits and a fuel budget, then exercise success and rejection independently.
 
-See the [commands and expected results](https://github.com/fazzatti/convee-rust/tree/main/examples/wasm) or the [complete lesson index](https://github.com/fazzatti/convee-rust/tree/main/examples).
+See the [commands and expected results](https://github.com/fazzatti/convee-rust/tree/64a76e766e91014df271d1ea0c2b50dcd5fe960c/examples/wasm) or the [complete lesson index](https://github.com/fazzatti/convee-rust/tree/64a76e766e91014df271d1ea0c2b50dcd5fe960c/examples).

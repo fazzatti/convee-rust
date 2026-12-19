@@ -47,7 +47,7 @@ Supply a shared adapter with `with_shared_runtime`. Keep the runtime alive throu
 
 ## Run a complete example
 
-- [Cancel work and wait for cleanup](https://github.com/fazzatti/convee-rust/blob/main/examples/asynchronous/cancel-and-drain.rs) — Signal a child invocation, await its finalizer and keep its parent context usable.
-- [Instrument a runtime adapter](https://github.com/fazzatti/convee-rust/blob/main/examples/asynchronous/custom-runtime.rs) — Observe supervised work without coupling a reusable application step to a particular executor.
+- [Cancel work and wait for cleanup](https://github.com/fazzatti/convee-rust/blob/64a76e766e91014df271d1ea0c2b50dcd5fe960c/examples/asynchronous/cancel-and-drain.rs) — Signal a child invocation, await its finalizer and keep its parent context usable.
+- [Instrument a runtime adapter](https://github.com/fazzatti/convee-rust/blob/64a76e766e91014df271d1ea0c2b50dcd5fe960c/examples/asynchronous/custom-runtime.rs) — Observe supervised work without coupling a reusable application step to a particular executor.
 
-See the [commands and expected results](https://github.com/fazzatti/convee-rust/tree/main/examples/asynchronous) or the [complete lesson index](https://github.com/fazzatti/convee-rust/tree/main/examples).
+See the [commands and expected results](https://github.com/fazzatti/convee-rust/tree/64a76e766e91014df271d1ea0c2b50dcd5fe960c/examples/asynchronous) or the [complete lesson index](https://github.com/fazzatti/convee-rust/tree/64a76e766e91014df271d1ea0c2b50dcd5fe960c/examples).

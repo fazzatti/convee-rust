@@ -17,6 +17,8 @@ import tomllib
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
+from architecture import crate_sources
+
 ROOT = Path(__file__).resolve().parents[1]
 PAIR = ("convee-macros", "convee")
 AGENT = "convee-release (https://github.com/fazzatti/convee-rust)"
@@ -58,7 +60,34 @@ def fetch(url, missing=False):
         raise
 
 
-def previous(name, version, sha, get=fetch):
+def check_contents(content, name, version, sha, sources=crate_sources):
+    """Compare packaged sources in memory. Never extract registry files onto disk."""
+    prefix = f"{name}-{version}/"
+    expected = sources(name)
+    metadata = {".cargo_vcs_info.json", "Cargo.toml", "Cargo.lock"}
+    seen = set()
+    with tarfile.open(fileobj=io.BytesIO(content), mode="r|gz") as archive:
+        for member in archive:
+            path = member.name.removeprefix(prefix)
+            check(member.isfile() and member.name == prefix + path and path not in seen,
+                  f"unexpected archive entry {member.name}")
+            seen.add(path)
+            if path in expected:
+                original = expected[path].read_bytes()
+                check(member.size == len(original) and archive.extractfile(member).read() == original,
+                      f"changed source for {name}: {path}")
+            elif path == ".cargo_vcs_info.json":
+                check(member.size < 4096, "invalid VCS metadata")
+                source = json.load(archive.extractfile(member))
+                git_info = source["git"]
+                check(source["path_in_vcs"] == name and not git_info.get("dirty")
+                      and git_info["sha1"] == sha, f"{name} {version} belongs to a different revision")
+            else:
+                check(path in metadata and member.size <= 2_000_000, f"unexpected package file {path}")
+    check(seen == set(expected) | metadata, f"incomplete archive for {name}")
+
+
+def previous(name, version, sha, get=fetch, sources=crate_sources):
     """An already indexed version is resumable only for this exact Git revision."""
     raw = get(f"https://index.crates.io/co/nv/{name}", missing=True)
     if raw is None:
@@ -73,13 +102,7 @@ def previous(name, version, sha, get=fetch):
     filename = f"{name}-{version}"
     content = get(f"https://static.crates.io/crates/{name}/{filename}.crate")
     check(hashlib.sha256(content).hexdigest() == row["cksum"], f"{name} archive checksum differs")
-    with tarfile.open(fileobj=io.BytesIO(content), mode="r:gz") as archive:
-        member = archive.getmember(f"{filename}/.cargo_vcs_info.json")
-        check(member.isfile() and member.size < 4096, "invalid VCS metadata")
-        source = json.load(archive.extractfile(member))
-    git = source["git"]
-    check(source["path_in_vcs"] == name and not git.get("dirty") and git["sha1"] == sha,
-          f"{name} {version} already belongs to a different revision")
+    check_contents(content, name, version, sha, sources)
     return True
 
 

@@ -107,7 +107,7 @@ let parse = pipe(normalize).then(check);
 assert_eq!(parse("42".into()).unwrap(), 42);
 ```
 
-The caller still supplies owned inputs. Convee borrows the entire tuple if all data parameters are references. A parameter taken by value requires an owned tuple. Context injection is independent of this decision. See [shared results and capture](https://github.com/fazzatti/convee-rust/blob/main/convee/src/context/README.md#share-versions-of-a-large-value) when retaining large values.
+The caller still supplies owned inputs. Convee borrows the entire tuple if all data parameters are references. A parameter taken by value requires an owned tuple. Context injection is independent of this decision. See [shared results and capture](https://github.com/fazzatti/convee-rust/blob/64a76e766e91014df271d1ea0c2b50dcd5fe960c/convee/src/context/README.md#share-versions-of-a-large-value) when retaining large values.
 
 Inputs and outputs satisfy `Clone + Send + Sync + 'static` for snapshots and cross-thread use. State and domain errors can be non-cloneable. The context type is checked before execution.
 
@@ -125,8 +125,8 @@ For a supervised call, `start(&ctx, input)` immediately submits work and returns
 
 ## Run a complete example
 
-- [Wrap an existing function](https://github.com/fazzatti/convee-rust/blob/main/examples/steps/first-step.rs) — Convert a page count to sheets while keeping the function usable on its own.
-- [Check a tuple and handle a domain error](https://github.com/fazzatti/convee-rust/blob/main/examples/steps/typed-input.rs) — One typed input can carry several arguments, including values that make the operation fail.
-- [Validate, edit and borrow a document](https://github.com/fazzatti/convee-rust/blob/main/examples/steps/borrow-edit.rs) — Keep a single owned String across three steps without making callers work with references.
+- [Wrap an existing function](https://github.com/fazzatti/convee-rust/blob/64a76e766e91014df271d1ea0c2b50dcd5fe960c/examples/steps/first-step.rs) — Convert a page count to sheets while keeping the function usable on its own.
+- [Check a tuple and handle a domain error](https://github.com/fazzatti/convee-rust/blob/64a76e766e91014df271d1ea0c2b50dcd5fe960c/examples/steps/typed-input.rs) — One typed input can carry several arguments, including values that make the operation fail.
+- [Validate, edit and borrow a document](https://github.com/fazzatti/convee-rust/blob/64a76e766e91014df271d1ea0c2b50dcd5fe960c/examples/steps/borrow-edit.rs) — Keep a single owned String across three steps without making callers work with references.
 
-See the [commands and expected results](https://github.com/fazzatti/convee-rust/tree/main/examples/steps) or the [complete lesson index](https://github.com/fazzatti/convee-rust/tree/main/examples).
+See the [commands and expected results](https://github.com/fazzatti/convee-rust/tree/64a76e766e91014df271d1ea0c2b50dcd5fe960c/examples/steps) or the [complete lesson index](https://github.com/fazzatti/convee-rust/tree/64a76e766e91014df271d1ea0c2b50dcd5fe960c/examples).

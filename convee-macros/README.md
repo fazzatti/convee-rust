@@ -69,4 +69,4 @@ An async child makes the complete pipeline awaitable. A synchronous target can a
 4. For repeated steps use the numbered selectors. If distinct definitions have identical IDs, assign unambiguous names before composition.
 5. If an application renames the dependency in Cargo, expose the generated path with `extern crate my_alias as convee;` at the crate root. Prefer the published name for ordinary use.
 
-Run [the three plugin lessons](https://github.com/fazzatti/convee-rust/tree/main/examples/plugins), [named pipelines](https://github.com/fazzatti/convee-rust/tree/main/examples/pipelines) and [trait-based context](https://github.com/fazzatti/convee-rust/blob/main/examples/context/capability.rs) for complete examples.
+Run [the three plugin lessons](https://github.com/fazzatti/convee-rust/tree/64a76e766e91014df271d1ea0c2b50dcd5fe960c/examples/plugins), [named pipelines](https://github.com/fazzatti/convee-rust/tree/64a76e766e91014df271d1ea0c2b50dcd5fe960c/examples/pipelines) and [trait-based context](https://github.com/fazzatti/convee-rust/blob/64a76e766e91014df271d1ea0c2b50dcd5fe960c/examples/context/capability.rs) for complete examples.

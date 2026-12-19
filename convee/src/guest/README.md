@@ -34,11 +34,11 @@ assert_eq!(Numbers::divide(7, 0), Err("zero".to_owned()));
 
 Build a `cdylib` for `wasm32-unknown-unknown` with the WIT metadata embedded, create a component, and generate host bindings. The repository example exercises the same guest through native Rust, Wasmtime and TypeScript. Keep the host's plugin boundaries where you need to inspect or modify intermediate data.
 
-See the [Rust source, WIT file, build commands and TypeScript host](https://github.com/fazzatti/convee-rust/tree/main/examples/document) to build the complete guest and test its lifecycle.
+See the [Rust source, WIT file, build commands and TypeScript host](https://github.com/fazzatti/convee-rust/tree/64a76e766e91014df271d1ea0c2b50dcd5fe960c/examples/document) to build the complete guest and test its lifecycle.
 
 ## Run a complete example
 
-- [Keep a hook between two guest functions](https://github.com/fazzatti/convee-rust/blob/main/examples/wasm/between-exports.rs) — Prepare a component once and bind its arithmetic exports to two independent steps.
-- [Implement engine-neutral bindings](https://github.com/fazzatti/convee-rust/blob/main/examples/wasm/binding-contract.rs) — Exercise the adapter contract with an in-memory session that distinguishes a declared error from a retired session.
+- [Keep a hook between two guest functions](https://github.com/fazzatti/convee-rust/blob/64a76e766e91014df271d1ea0c2b50dcd5fe960c/examples/wasm/between-exports.rs) — Prepare a component once and bind its arithmetic exports to two independent steps.
+- [Implement engine-neutral bindings](https://github.com/fazzatti/convee-rust/blob/64a76e766e91014df271d1ea0c2b50dcd5fe960c/examples/wasm/binding-contract.rs) — Exercise the adapter contract with an in-memory session that distinguishes a declared error from a retired session.
 
-See the [commands and expected results](https://github.com/fazzatti/convee-rust/tree/main/examples/wasm) or the [complete lesson index](https://github.com/fazzatti/convee-rust/tree/main/examples).
+See the [commands and expected results](https://github.com/fazzatti/convee-rust/tree/64a76e766e91014df271d1ea0c2b50dcd5fe960c/examples/wasm) or the [complete lesson index](https://github.com/fazzatti/convee-rust/tree/64a76e766e91014df271d1ea0c2b50dcd5fe960c/examples).

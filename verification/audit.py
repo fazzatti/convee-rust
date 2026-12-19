@@ -69,23 +69,46 @@ def production():
     print(f"Found {len(harnesses)} harnesses calling {len(decisions)} production functions")
 
 
+def anchors(markdown):
+    """Match the simple heading slugs and explicit lesson IDs used in the guides."""
+    prose = re.sub(r"^```.*?^```\s*$", "", markdown, flags=re.M | re.S)
+    names = set(re.findall(r'<a id="([^"]+)"', prose))
+    for title in re.findall(r"^#{1,6} +(.+)$", prose, re.M):
+        names.add(re.sub(r"[^\w -]", "", title.lower()).replace(" ", "-"))
+    return names
+
+
 def guides():
     guides = [
         ROOT / "README.md", ROOT / "convee" / "README.md",
         ROOT / "convee-macros" / "README.md", SUITE / "README.md",
-        ROOT / "examples" / "document" / "README.md",
+        ROOT / "examples" / "README.md", ROOT / "CHANGELOG.md",
     ]
+    guides.extend(sorted((ROOT / "examples").glob("*/README.md")))
     guides.extend(path.parent / "README.md" for path in SRC.glob("*/mod.rs")
                   if path.parent.name != "proofs")
+    # Absolute links keep working from packaged Rustdoc. Check the same paths
+    # against this checkout without making a network request during proofs.
+    repository = re.compile(
+        r"https://github\.com/fazzatti/convee-rust/(?:tree|blob)/(?:[a-f0-9]{40}|main|v\d+\.\d+\.\d+)/"
+    )
+    checked = 0
     for guide in guides:
         markdown = guide.read_text()
         check(markdown.startswith("# "), f"missing guide title at {guide}")
-        for href in re.findall(r"\]\(([^)]+)\)", markdown):
-            if href.startswith("https://"):
+        for href in re.findall(r"\]\(([^)\s]+)\)", markdown):
+            path, _, fragment = href.partition("#")
+            if repository.match(path):
+                target = (ROOT / repository.sub("", path)).resolve()
+            elif path.startswith("https://"):
                 continue
-            target = (guide.parent / href.partition("#")[0]).resolve()
+            else:
+                target = (guide.parent / path).resolve() if path else guide
             check(target.is_relative_to(ROOT) and target.exists(), f"broken link in {guide} to {href}")
-    print(f"Checked local links in {len(guides)} guides")
+            if fragment and target.suffix == ".md":
+                check(fragment in anchors(target.read_text()), f"missing section in {guide} for {href}")
+            checked += 1
+    print(f"Checked {checked} links and their section targets across {len(guides)} guides")
 
 
 if __name__ == "__main__":
