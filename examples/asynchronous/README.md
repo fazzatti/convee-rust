@@ -91,3 +91,25 @@ Metres in request order = [3000, 1000, 4000]
 ```
 
 **Try it yourself** — Run the documented command without `with_runtime(Smol)`. Inspect the missing runtime error, then restore the adapter.
+
+<a id="custom-runtime"></a>
+
+## Instrument a runtime adapter
+
+Observe supervised work without coupling a reusable application step to a particular executor. Follow [`custom-runtime.rs`](custom-runtime.rs).
+
+```sh
+cargo run --locked --quiet --features async --bin custom-runtime
+```
+
+1. A small adapter delegates spawning and timers to Tokio. The counter records successful submissions.
+2. Run the same step directly and under supervision. Only the supervised call needs a task.
+3. For dedicated worker threads, an adapter that needs a reactor should also implement the feature-gated `Runtime::block_on`. This example uses only caller-side execution.
+
+Expected output
+
+```text
+Direct 25. Supervised 36. One task submitted.
+```
+
+**Try it yourself** — Call the supervised step a second time and check the counter. The step itself needs no changes.

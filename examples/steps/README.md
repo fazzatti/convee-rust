@@ -69,3 +69,25 @@ Rush accepted = true. Blank label rejected.
 ```
 
 **Try it yourself** — Remove the whitespace filter. The successful first input now becomes a different label. Check which assumption the assertion catches.
+
+<a id="custom-process"></a>
+
+## Implement a process definition
+
+Give an application type a stable identity and a fresh, ready-to-run plan for every invocation. Follow [`custom-process.rs`](custom-process.rs).
+
+```sh
+cargo run --locked --quiet --bin custom-process
+```
+
+1. Implement `Unit` to describe the public signature and `Process` to prepare a plan for this invocation.
+2. Keep resource acquisition out of planning. Immediate mode requires the future to finish on its first poll.
+3. Call the custom definition twice. The second request remains usable after the first rejects.
+
+Expected output
+
+```text
+Rejected 51. Accepted 25 on the next invocation.
+```
+
+**Try it yourself** — Change the limit to 100 and add a zero-size request to check the lower bound.

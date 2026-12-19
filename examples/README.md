@@ -18,6 +18,8 @@ You should see `7 pages need 4 sheets. Empty job needs 0.` The lesson asserts th
 - [State, history and sharing](context/README.md) — Make a step’s dependencies explicit and choose which values survive its invocation. An application can keep snapshots without forcing every reader to copy a document.
 - [Async steps and runtime services](asynchronous/README.md) — One async child changes how the whole chain is called. These examples cover a mixed pipeline, asynchronous policies, supervised cancellation, and a second executor.
 - [Bounded concurrent work](concurrent/README.md) — Use futures for independent operations that spend time waiting. A split describes the jobs for this call. A join rebuilds one typed result.
+- [Native worker threads](workers/README.md) — Move work to dedicated threads, decide which hooks run there and compare per-call ownership with an explicitly reusable pool.
+- [WebAssembly as a step](wasm/README.md) — Compile one small component locally. Observe a hook between exports, compare state lifetimes and handle a trap. No browser or downloaded binary is required.
 - [Rust guest and TypeScript host](document/README.md) — build a WIT component and exercise the same functions in two languages.
 
 ## Find a lesson
@@ -27,6 +29,7 @@ You should see `7 pages need 4 sheets. Empty job needs 0.` The lesson asserts th
 | [Wrap an existing function](steps/README.md#first-step) | [first-step.rs](steps/first-step.rs) | `cargo run --locked --quiet --bin first-step` |
 | [Check a tuple and handle a domain error](steps/README.md#typed-input) | [typed-input.rs](steps/typed-input.rs) | `cargo run --locked --quiet --bin typed-input` |
 | [Validate, edit and borrow a document](steps/README.md#borrow-edit) | [borrow-edit.rs](steps/borrow-edit.rs) | `cargo run --locked --quiet --bin borrow-edit` |
+| [Implement a process definition](steps/README.md#custom-process) | [custom-process.rs](steps/custom-process.rs) | `cargo run --locked --quiet --bin custom-process` |
 | [Attach a one-off input policy](plugins/README.md#one-plugin) | [one-plugin.rs](plugins/one-plugin.rs) | `cargo run --locked --quiet --bin one-plugin` |
 | [Follow the four hook phases](plugins/README.md#hook-order) | [hook-order.rs](plugins/hook-order.rs) | `cargo run --locked --quiet --bin hook-order` |
 | [Compose reusable plugin types](plugins/README.md#configured-plugin) | [configured-plugin.rs](plugins/configured-plugin.rs) | `cargo run --locked --quiet --bin configured-plugin` |
@@ -44,10 +47,20 @@ You should see `7 pages need 4 sheets. Empty job needs 0.` The lesson asserts th
 | [Recover asynchronously with context](asynchronous/README.md#async-policy) | [async-policy.rs](asynchronous/async-policy.rs) | `cargo run --locked --quiet --features async --bin async-policy` |
 | [Cancel work and wait for cleanup](asynchronous/README.md#cancel-and-drain) | [cancel-and-drain.rs](asynchronous/cancel-and-drain.rs) | `cargo run --locked --quiet --features async --bin cancel-and-drain` |
 | [Choose a runtime explicitly](asynchronous/README.md#smol-adapter) | [smol-adapter.rs](asynchronous/smol-adapter.rs) | `cargo run --locked --quiet --features alternate --bin smol-adapter` |
+| [Instrument a runtime adapter](asynchronous/README.md#custom-runtime) | [custom-runtime.rs](asynchronous/custom-runtime.rs) | `cargo run --locked --quiet --features async --bin custom-runtime` |
 | [Overlap I/O and preserve request order](concurrent/README.md#bounded-lookups) | [bounded-lookups.rs](concurrent/bounded-lookups.rs) | `cargo run --locked --quiet --features async --bin bounded-lookups` |
 | [Choose whether a join sees failures](concurrent/README.md#settled-results) | [settled-results.rs](concurrent/settled-results.rs) | `cargo run --locked --quiet --features async --bin settled-results` |
 | [Share an admission limit between requests](concurrent/README.md#shared-budget) | [shared-budget.rs](concurrent/shared-budget.rs) | `cargo run --locked --quiet --features async --bin shared-budget` |
 | [Split one document into differently typed jobs](concurrent/README.md#shared-document) | [shared-document.rs](concurrent/shared-document.rs) | `cargo run --locked --quiet --features async --bin shared-document` |
+| [Drain a cancelled batch after its deadline](concurrent/README.md#batch-deadline) | [batch-deadline.rs](concurrent/batch-deadline.rs) | `cargo run --locked --quiet --features async --bin batch-deadline` |
+| [Suspend while planning and reducing a batch](concurrent/README.md#async-split-join) | [async-split-join.rs](concurrent/async-split-join.rs) | `cargo run --locked --quiet --features async --bin async-split-join` |
+| [Assign different capacities to independent workers](workers/README.md#independent-groups) | [independent-groups.rs](workers/independent-groups.rs) | `cargo run --locked --quiet --features threads --bin independent-groups` |
+| [Place plugins on the caller or the worker](workers/README.md#plugin-scopes) | [plugin-scopes.rs](workers/plugin-scopes.rs) | `cargo run --locked --quiet --features threads --bin plugin-scopes` |
+| [Reuse a worker and reopen it deliberately](workers/README.md#persistent-owner) | [persistent-owner.rs](workers/persistent-owner.rs) | `cargo run --locked --quiet --features threads --bin persistent-owner` |
+| [Send per-job context and collect failures](workers/README.md#worker-context) | [worker-context.rs](workers/worker-context.rs) | `cargo run --locked --quiet --features threads --bin worker-context` |
+| [Keep a hook between two guest functions](wasm/README.md#between-exports) | [between-exports.rs](wasm/between-exports.rs) | `cargo run --locked --quiet --features components --bin between-exports` |
+| [Distinguish compiled code from guest memory](wasm/README.md#instance-lifetime) | [instance-lifetime.rs](wasm/instance-lifetime.rs) | `cargo run --locked --quiet --features components --bin instance-lifetime` |
+| [Reject oversized input and bound guest execution](wasm/README.md#component-limits) | [component-limits.rs](wasm/component-limits.rs) | `cargo run --locked --quiet --features components --bin component-limits` |
 
 ## Toolchains and features
 
@@ -66,4 +79,4 @@ Each source file contains all the application logic. Read the comments before ea
 
 ## Check every lesson
 
-From this directory on Rust 1.95 or later, run `python3 ../verification/examples.py` with Python 3.11 or later. It checks the commands, runs all 24 binaries and compares their output with the guides. The cross-language guest has a [separate setup](document/README.md).
+From this directory on Rust 1.95 or later, run `python3 ../verification/examples.py` with Python 3.11 or later. It checks the commands, runs all 35 binaries and compares their output with the guides. The cross-language guest has a [separate setup](document/README.md).

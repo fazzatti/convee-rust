@@ -42,6 +42,10 @@ name = "borrow-edit"
 path = "steps/borrow-edit.rs"
 
 [[bin]]
+name = "custom-process"
+path = "steps/custom-process.rs"
+
+[[bin]]
 name = "one-plugin"
 path = "plugins/one-plugin.rs"
 
@@ -115,6 +119,11 @@ path = "asynchronous/smol-adapter.rs"
 required-features = ["alternate"]
 
 [[bin]]
+name = "custom-runtime"
+path = "asynchronous/custom-runtime.rs"
+required-features = ["async"]
+
+[[bin]]
 name = "bounded-lookups"
 path = "concurrent/bounded-lookups.rs"
 required-features = ["async"]
@@ -133,3 +142,48 @@ required-features = ["async"]
 name = "shared-document"
 path = "concurrent/shared-document.rs"
 required-features = ["async"]
+
+[[bin]]
+name = "batch-deadline"
+path = "concurrent/batch-deadline.rs"
+required-features = ["async"]
+
+[[bin]]
+name = "async-split-join"
+path = "concurrent/async-split-join.rs"
+required-features = ["async"]
+
+[[bin]]
+name = "independent-groups"
+path = "workers/independent-groups.rs"
+required-features = ["threads"]
+
+[[bin]]
+name = "plugin-scopes"
+path = "workers/plugin-scopes.rs"
+required-features = ["threads"]
+
+[[bin]]
+name = "persistent-owner"
+path = "workers/persistent-owner.rs"
+required-features = ["threads"]
+
+[[bin]]
+name = "worker-context"
+path = "workers/worker-context.rs"
+required-features = ["threads"]
+
+[[bin]]
+name = "between-exports"
+path = "wasm/between-exports.rs"
+required-features = ["components"]
+
+[[bin]]
+name = "instance-lifetime"
+path = "wasm/instance-lifetime.rs"
+required-features = ["components"]
+
+[[bin]]
+name = "component-limits"
+path = "wasm/component-limits.rs"
+required-features = ["components"]

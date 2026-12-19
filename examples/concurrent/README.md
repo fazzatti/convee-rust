@@ -93,3 +93,47 @@ Field notes / 2 min
 ```
 
 **Try it yourself** — Reduce the body to 198 words. The two-word heading brings the new total to exactly one minute.
+
+<a id="batch-deadline"></a>
+
+## Drain a cancelled batch after its deadline
+
+Give a job the batch signal so it can cooperate with a deadline and finish cleanup. Follow [`batch-deadline.rs`](batch-deadline.rs).
+
+```sh
+cargo run --locked --quiet --features async --bin batch-deadline
+```
+
+1. The split handle provides the invocation’s cancellation signal. The waiting job resolves as soon as that signal fires.
+2. A batch timeout covers queued and active work. Convee drains started jobs and runs finalizers before returning the timeout.
+3. Measure the outcome and cleanup state. A timeout does not guarantee an exact return time for uncooperative tasks.
+
+Expected output
+
+```text
+CNC_TIMEOUT after cooperative cancellation and cleanup.
+```
+
+**Try it yourself** — Make the job return immediately and update the caller to check for success. Keep the finalizer assertion.
+
+<a id="async-split-join"></a>
+
+## Suspend while planning and reducing a batch
+
+Validate an incoming manifest before dispatch and complete aggregation in a fallible async join. Follow [`async-split-join.rs`](async-split-join.rs).
+
+```sh
+cargo run --locked --quiet --features async --bin async-split-join
+```
+
+1. Await a simulated input lookup. Reject the empty manifest inside split before constructing any descriptors.
+2. Join receives a vector of typed results. It awaits another decision and checks an aggregate limit.
+3. Both boundary functions return `Result<_, BatchError>`. Different codes let the caller respond to different failures.
+
+Expected output
+
+```text
+Empty split rejected. Oversize join rejected. Exactly 100 bytes accepted.
+```
+
+**Try it yourself** — Set the limit to 99. The third call should now take the quota path.
