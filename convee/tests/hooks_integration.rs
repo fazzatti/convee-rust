@@ -30,6 +30,20 @@ fn plugin_inspection_and_snapshots() {
         assert_eq!(ctx.plugins().len(), 1);
         assert_eq!(ctx.plugin("inspect").unwrap().frame.phase, Phase::Finally);
         assert_eq!(ctx.plugins()[0].frame.phase, Phase::Finally);
+
+        // Force both values to exist while the call is active. Capture must
+        // filter them from completed step and plugin history independently.
+        let inspect = plugin().named("live").on_finally_with(|view: &Context| {
+            let now = view.current();
+            assert_eq!(now.input::<i32>(), Some(&4));
+            assert_eq!(now.output::<i32>(), Some(&16));
+        });
+        let live = derived.with_plugin(inspect);
+        assert_eq!(live.run_with(&ctx, 2).unwrap(), 16);
+        for saved in [ctx.previous().unwrap(), ctx.plugin("live").unwrap()] {
+            assert_eq!(saved.input::<i32>().is_some(), policy == Capture::All);
+            assert_eq!(saved.output::<i32>().is_some(), policy != Capture::None);
+        }
     }
 }
 
