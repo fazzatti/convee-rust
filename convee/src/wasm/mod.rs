@@ -528,6 +528,7 @@ type Call<B, I, O, E> =
 /// application error and an engine fault remain separate `WasmError` variants.
 pub struct Export<B: Bindings, I, O, E> {
     name: Arc<str>,
+    binding: Arc<str>,
     id: u64,
     pool: Arc<Pool<Generation<B>>>,
     call: Call<B, I, O, E>,
@@ -536,6 +537,7 @@ impl<B: Bindings, I, O, E> Clone for Export<B, I, O, E> {
     fn clone(&self) -> Self {
         Self {
             name: self.name.clone(),
+            binding: self.binding.clone(),
             id: self.id,
             pool: self.pool.clone(),
             call: self.call.clone(),
@@ -557,12 +559,26 @@ impl<B: Bindings, I: Data, O: Data, E: Domain> Unit for Export<B, I, O, E> {
     }
 }
 
+impl<B: Bindings, I: Data, O: Data, E: Domain> Step<Export<B, I, O, E>> {
+    /// Assign a step ID while keeping the selected guest export and resource owner.
+    ///
+    /// The new ID controls plugin targeting, history and diagnostics. A clone of
+    /// the original definition keeps its previous ID. An empty or whitespace-only
+    /// ID or export name yields `WASM_CONFIG` when the step runs.
+    pub fn named(self, name: impl Into<Arc<str>>) -> Self {
+        Self::new(Export {
+            name: name.into(),
+            ..self.definition
+        })
+    }
+}
+
 impl<B: Bindings, I: Data, O: Data, E: Domain> crate::step::Base for Export<B, I, O, E> {}
 impl<B: Bindings, I: Data, O: Data, E: Domain, S: State> Process<S> for Export<B, I, O, E> {
     fn plan(&self) -> Plan<I, O, WasmError<E>, S> {
-        if self.name.trim().is_empty() {
+        if self.name.trim().is_empty() || self.binding.trim().is_empty() {
             return Plan::domain(self.name.clone(), |_, _| {
-                std::future::ready(Err(Fault::new("WASM_CONFIG", "empty export name").into()))
+                std::future::ready(Err(Fault::new("WASM_CONFIG", "empty step ID or export name").into()))
             });
         }
         let call = self.call.clone();
@@ -609,8 +625,10 @@ impl<B: Bindings> Exports<B> {
         name: impl Into<Arc<str>>,
         call: impl Fn(&mut B::Guest, I) -> Result<O, WasmError<E>> + State,
     ) -> Step<Export<B, I, O, E>> {
+        let name = name.into();
         Step::new(Export {
-            name: name.into(),
+            binding: name.clone(),
+            name,
             id: unique(),
             pool: self.pool.clone(),
             call: Arc::new(call),

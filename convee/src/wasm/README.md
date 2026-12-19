@@ -23,12 +23,15 @@ Use `wasm` for an engine-neutral adapter or `wasmtime` for the bundled Component
         math.preload().await.unwrap();
         let exports = math.fresh();
         let times_two = exports.unary::<u32, u32>("double");
-        let adjusted = times_two.with_plugin(plugin().on_output(|n: u32| n + 1));
-        let pipeline = pipe(adjusted).then(times_two);
+        let adjusted = times_two.clone().named("subtotal")
+            .with_plugin(plugin().on_output(|n: u32| n + 1));
+        let pipeline = pipe(adjusted).then(times_two.named("invoice"));
         assert_eq!(pipeline(10).await.unwrap(), 42);
     });
 }
 ```
+
+Both steps call `double`. The IDs `subtotal` and `invoice` give each call its own hooks and history. Renaming a binding leaves its guest lookup and shared module unchanged.
 
 ## Choose what to reuse
 

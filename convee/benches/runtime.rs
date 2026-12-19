@@ -78,7 +78,9 @@ fn main() {
                 let ctx = Context::with_capture((), capture);
                 assert_eq!(unit.plugins().len(), $n);
                 let name = format!("sync step: capture={label}, hooks={}", $n);
-                rows.push(sync_case(&name, 2 + $n, |v| unit.run_with(&ctx, v).unwrap()));
+                rows.push(sync_case(&name, 2 + $n, |v| {
+                    unit.run_with(&ctx, v).unwrap()
+                }));
             }};
         }
         macro_rules! five {
@@ -92,7 +94,10 @@ fn main() {
             };
         }
         hooks!(step(increment), 0);
-        hooks!(step(increment).with_plugin(plugin().on_output(increment)), 1);
+        hooks!(
+            step(increment).with_plugin(plugin().on_output(increment)),
+            1
+        );
         hooks!(five!(step(increment)), 5);
         hooks!(five!(five!(five!(five!(step(increment))))), 20);
     }

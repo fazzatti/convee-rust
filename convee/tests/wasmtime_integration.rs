@@ -436,3 +436,23 @@ async fn text_digests_are_validated_before_loading_and_cover_the_whole_component
         }
     }
 }
+
+#[tokio::test]
+async fn step_ids_select_hooks_and_history_independently_of_the_guest_export() {
+    let exports = wasm(Component::bytes(MATH.as_bytes())).fresh();
+    let original = exports.unary::<u32, u32>("double");
+    let first = original.clone().named("subtotal");
+    let second = exports.unary::<u32, u32>("double").named("invoice");
+    let pipeline = pipe(first.with_plugin(plugin().on_output(|x: u32| x + 1))).then(second);
+    let ctx = Context::with_capture((), Capture::All);
+    assert_eq!(pipeline.run_with(&ctx, 4).await.unwrap(), 18);
+    assert_eq!(ctx.get("subtotal").unwrap().output::<u32>(), Some(&9));
+    assert_eq!(ctx.get("invoice").unwrap().input::<u32>(), Some(&9));
+    assert!(ctx.get("double").is_none());
+    assert_eq!(original.id().as_ref(), "double");
+    assert_eq!(original(4).await.unwrap(), 8);
+    for (binding, id) in [(" ", "subtotal"), ("double", " "), ("", "")] {
+        let invalid = exports.unary::<u32, u32>(binding).named(id);
+        assert_eq!(invalid(1).await.unwrap_err().domain().unwrap().code(), "WASM_CONFIG");
+    }
+}

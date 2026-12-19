@@ -17,7 +17,7 @@ pub mod runtime;
 pub use ownership::Policy;
 #[cfg(feature = "parallel")]
 pub use parallel::{
-    Worker, WorkerError, parallel, worker, worker_in, worker_with, worker_with_signal,
+    Worker, WorkerError, WorkerSlot, parallel, worker, worker_in, worker_with, worker_with_signal, worker_with_slot,
 };
 pub mod step;
 #[cfg(feature = "wasm")]
@@ -52,5 +52,5 @@ pub mod prelude {
     #[cfg(feature = "wasm")]
     pub use crate::{WasmError, wasm};
     #[cfg(feature = "parallel")]
-    pub use crate::{WorkerError, parallel, worker, worker_in, worker_with, worker_with_signal};
+    pub use crate::{WorkerError, WorkerSlot, parallel, worker, worker_in, worker_with, worker_with_signal, worker_with_slot};
 }

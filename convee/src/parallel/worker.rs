@@ -1,4 +1,4 @@
-use super::{Native, threads::Threads};
+use super::{Native, WorkerSlot, threads::Threads};
 use crate::{
     Async, Cancellation, Capture, Context, ConveeError, Data, Domain, Outcome, Plan, Process,
     State, Step, Unit,
@@ -88,7 +88,7 @@ pub(super) type Handler<I, O, E, X> =
     Box<dyn FnMut(I, Context<X>, Arc<dyn crate::Runtime>) -> Outcome<O, E>>;
 type Middleware<I, O, E, X, D> = Arc<dyn Fn(Step<Remote<I, O, E, X>>) -> Step<D> + Send + Sync>;
 pub(super) type Factory<I, O, E, X> =
-    Arc<dyn Fn(Cancellation) -> Result<Handler<I, O, E, X>, Arc<str>> + Send + Sync>;
+    Arc<dyn Fn(WorkerSlot) -> Result<Handler<I, O, E, X>, Arc<str>> + Send + Sync>;
 
 /// One worker group with a single typed task. Importing or cloning a definition starts no
 /// threads.
@@ -204,9 +204,29 @@ pub fn worker_with_signal<I: Data, O: Data, E: Domain, X: Data + Default, F, H: 
 where
     F: FnMut(I, &Context<X>) -> Result<O, E> + 'static,
 {
+    worker_with_slot(move |slot| init(slot.signal))
+}
+
+/// Build one thread-local handler per launch using its [`WorkerSlot`].
+///
+/// The initializer receives the same launch information as the thread
+/// factory. Its returned handler owns any local state until the thread
+/// stops. Use the slot index for a stable partition and the ID to distinguish
+/// a fresh thread from a replacement. Each job has a separate context.
+///
+/// # Errors
+///
+/// A failed initializer reports a startup failure. A failed job keeps its
+/// typed error. Panics retire the thread without replaying the job.
+pub fn worker_with_slot<I: Data, O: Data, E: Domain, X: Data + Default, F, H: Domain>(
+    init: impl Fn(WorkerSlot) -> Result<F, H> + State,
+) -> Worker<I, O, E, X>
+where
+    F: FnMut(I, &Context<X>) -> Result<O, E> + 'static,
+{
     build(
-        Arc::new(move |signal| {
-            let mut run = init(signal)
+        Arc::new(move |slot| {
+            let mut run = init(slot)
                 .map_err(|e| Arc::<str>::from(crate::error::bounded(format_args!("{e:?}"))))?;
             Ok(Box::new(move |i, ctx, _| {
                 run(i, &ctx).map_err(|e| ConveeError::application(e, ctx.frame))
@@ -393,7 +413,11 @@ impl<I: Data, O: Data, E: Domain, X: Data + Default, D: Unit<Input = I, Output =
     type Handles = Handle<Self>;
     fn register(&self, reg: &mut Registry) {
         let mut config = self.config.clone();
-        if config.startup.is_zero() || config.timeout.is_zero() || config.count > 1024 {
+        if config.startup.is_zero()
+            || config.timeout.is_zero()
+            || config.count > 1024
+            || config.name.trim().is_empty()
+        {
             config.count = 0
         }
         let count = config.count;

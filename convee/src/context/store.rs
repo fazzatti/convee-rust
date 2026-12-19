@@ -3,7 +3,7 @@ use super::{Value, lock};
 use crate::State;
 use std::{
     any::TypeId,
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     sync::{Arc, Mutex},
 };
 
@@ -24,6 +24,27 @@ impl Store {
     pub fn get<T: State>(&self, key: &str) -> Option<Arc<T>> {
         let entry = lock(&self.0).get(&(TypeId::of::<T>(), key.into())).cloned();
         entry.map(typed)
+    }
+
+    /// Check for a name and type, including a stored `Option::None`.
+    ///
+    /// The result describes membership at the time of the call. No payload is cloned.
+    pub fn contains_key<T: State>(&self, key: &str) -> bool {
+        lock(&self.0).contains_key(&(TypeId::of::<T>(), key.into()))
+    }
+
+    /// Take an ordered snapshot of all entries of one concrete type.
+    ///
+    /// The returned map has its own keys and shares each value through an `Arc`.
+    /// Editing the map or replacing a stored value leaves the other container
+    /// unchanged. Interior mutations remain visible through existing handles.
+    pub fn entries<T: State>(&self) -> BTreeMap<Arc<str>, Arc<T>> {
+        let id = TypeId::of::<T>();
+        lock(&self.0)
+            .iter()
+            .filter(|((kind, _), _)| *kind == id)
+            .map(|((_, key), value)| (key.clone(), typed(value.clone())))
+            .collect()
     }
 
     /// Replace an entry and return its previous value if it existed.

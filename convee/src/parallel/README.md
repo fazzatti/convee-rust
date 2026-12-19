@@ -71,6 +71,19 @@ let counts = parallel(counter).split(|w, _: ()| [w.job(()), w.job(())]).join(|v|
 assert!(!counts.is_sync());
 ```
 
+Use `worker_with_slot` when setup needs a slot index or a launch ID. An optional `ThreadFactory::start_slot` sees the same information before it creates the thread. Slot indices start at zero and survive replacements. Each new thread gets a fresh ID. `restart` counts replacement attempts across the group and resets when a new generation opens. A blank group name fails before launch.
+
+```rust
+use convee::prelude::*;
+
+let group = worker_with_slot(|slot| {
+    let partition = slot.index;
+    Ok::<_, ()>(move |row: String, _: &Context| Ok::<_, ()>((partition, row)))
+}).named("parse").count(3);
+let parse = parallel(group).split(|w, s: String| w.job(s)).join(|v| v);
+assert!(!parse.is_sync());
+```
+
 ## Lifetime and failure
 
 Workers start on demand and belong to one invocation by default. No manual close is needed. For reuse, call `.persistent(policy)` after join and keep the returned owner alive. Attach batch plugins to `owner.step()`. `ready()` checks the entire configuration before starting any threads, then warms all slots. An invalid group's count or deadline rejects warmup even when the other groups are valid. A runtime startup failure can still leave healthy groups available. `close()` rejects new calls and batches still splitting with `WRK_CLOSED`. A batch that reserved capacity before close finishes its queued and running jobs, join and outer finalizers. The owner waits for those finalizers and any in-progress split to settle. `dispose()` permanently closes, and `terminate()` also requests cooperative cancellation of active workers.

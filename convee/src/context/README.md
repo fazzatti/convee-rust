@@ -32,7 +32,7 @@ assert!(child.output_of(&tax).is_none());
 | `local()` | The current step store in a body, or the current plugin store inside a hook |
 | `invocation()` | Private store shared by one invocation and its hooks. Cleared on exit |
 
-Store entries are keyed by both name and concrete type. `get` and `get_or_init` return shared `Arc` values. Concurrent initializers may race, so keep them free of side effects. Use atomics or short locks for shared updates. Keep resource handles specific to one call in `invocation()`.
+Store entries are keyed by both name and concrete type. `contains_key::<Option<u8>>("total")` distinguishes a stored `None` from absence. `entries::<u8>()` returns a separate ordered map of all values of that type with shared handles. `get` and `get_or_init` return shared `Arc` values. Concurrent initializers may race, so keep them free of side effects. Use atomics or short locks for shared updates. Keep resource handles specific to one call in `invocation()`.
 
 ## Require capabilities in the signature
 

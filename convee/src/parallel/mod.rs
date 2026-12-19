@@ -1,25 +1,29 @@
 #![doc = include_str!("README.md")]
 
 use crate::{
-    Context, Data, Runtime, State, Step, Unit,
+    Context, Data, State, Step, Unit,
     batch::{BatchError, Builder, Engine, Generation, Groups, Operation, Resolution, Shape},
-    ownership::{OwnerError, Policy, Pool, Resource, Status},
+    ownership::{OwnerError, Policy, Pool, Status},
 };
-use futures::future::BoxFuture;
 use std::sync::Arc;
 
-// Preserve every failure when shutting down a group or a whole generation.
-// Keep the public OwnerError::Cleanup representation shared with WASM.
-pub(crate) fn cleanup_result(errors: Vec<OwnerError>) -> Result<(), OwnerError> {
-    if errors.is_empty() {
-        return Ok(());
-    }
-    let message = errors
-        .iter()
-        .map(ToString::to_string)
-        .collect::<Vec<_>>()
-        .join("; ");
-    Err(OwnerError::Cleanup(message.into()))
+/// One thread launch in a worker group.
+///
+/// An initial launch and its replacements share a slot index. Each launch has
+/// a distinct ID and a cancellation token for its own lifetime.
+#[derive(Clone)]
+pub struct WorkerSlot {
+    /// Unique launch ID, including replacement attempts and reopened generations.
+    pub id: u64,
+    /// The configured group name.
+    pub group: Arc<str>,
+    /// Zero-based position within the group, stable across replacements.
+    pub index: usize,
+    /// Zero for initial launches, then the group's one-based replacement attempt.
+    pub restart: usize,
+    /// Signals cancellation of this launch at startup expiry or shutdown.
+    /// Each job also has its own separate cancellation token.
+    pub signal: crate::Cancellation,
 }
 
 /// Custom thread construction for native workers. Implementations must return
@@ -39,6 +43,23 @@ pub trait ThreadFactory: State {
     /// Return the OS launch error when no thread was created. A panic during startup also
     /// surfaces as a startup failure.
     fn start(&self, run: Box<dyn FnOnce() + Send>) -> std::io::Result<std::thread::JoinHandle<()>>;
+
+    /// Launch a thread with its group, index and replacement metadata.
+    ///
+    /// Override this method to name or configure individual threads. The
+    /// default forwards the body to [`Self::start`]. The returned handle is
+    /// owned by Convee and must run the body exactly once.
+    ///
+    /// # Errors
+    ///
+    /// Return the launch error when the thread could not start.
+    fn start_slot(
+        &self,
+        _slot: &WorkerSlot,
+        run: Box<dyn FnOnce() + Send>,
+    ) -> std::io::Result<std::thread::JoinHandle<()>> {
+        self.start(run)
+    }
 }
 
 /// Launch native workers with standard library threads.
@@ -61,11 +82,6 @@ impl ThreadFactory for StandardThreads {
 #[derive(Clone, Copy)]
 pub struct Native;
 
-pub(crate) trait Control: Resource {
-    fn ready(&self, rt: Arc<dyn Runtime>) -> BoxFuture<'static, Result<(), BatchError>>;
-    fn terminate(&self);
-}
-
 /// Schedule jobs on one worker group or a tuple of independent groups.
 ///
 /// The builder supplies typed handles to split. Each occurrence runs on
@@ -83,7 +99,7 @@ pub fn parallel<G: Groups<Native>>(groups: G) -> Builder<G, Native> {
 
 mod threads;
 mod worker;
-pub use worker::{Worker, WorkerError, worker, worker_in, worker_with, worker_with_signal};
+pub use worker::{Worker, WorkerError, worker, worker_in, worker_with, worker_with_signal, worker_with_slot};
 
 /// Explicit owner of a reusable set of worker threads. Dropping the owner
 /// rejects new work even if another object still holds a step.

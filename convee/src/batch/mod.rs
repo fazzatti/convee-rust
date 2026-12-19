@@ -55,6 +55,27 @@ pub use job::{Handle, Job, Shape};
 pub(crate) use job::{Launch, Target};
 use scheduler::{Limits, Scheduler};
 
+#[cfg(feature = "parallel")]
+pub(crate) trait Control: Resource {
+    fn ready(&self, rt: Arc<dyn crate::Runtime>) -> BoxFuture<'static, Result<(), BatchError>>;
+    fn terminate(&self);
+}
+
+// Preserve every failure when shutting down a group or a whole generation.
+// Keep the public OwnerError::Cleanup representation shared with WASM.
+#[cfg(feature = "parallel")]
+pub(crate) fn cleanup_result(errors: Vec<OwnerError>) -> Result<(), OwnerError> {
+    if errors.is_empty() {
+        return Ok(());
+    }
+    let message = errors
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join("; ");
+    Err(OwnerError::Cleanup(message.into()))
+}
+
 #[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Engine {
@@ -83,7 +104,7 @@ impl Engine {
 #[derive(Clone)]
 pub(crate) struct GroupSpec {
     #[cfg(feature = "parallel")]
-    pub control: Option<Arc<dyn crate::parallel::Control>>,
+    pub control: Option<Arc<dyn Control>>,
     pub name: Arc<str>,
     pub limit: usize,
     pub target: Arc<dyn Any + Send + Sync>,
@@ -364,7 +385,7 @@ impl Resource for Generation {
                     ));
                 }
             }
-            crate::parallel::cleanup_result(failures)?;
+            cleanup_result(failures)?;
         }
         Ok(())
     }
@@ -404,7 +425,7 @@ impl Generation {
         ) {
             return Err(BatchError::new(
                 limits.engine.code("CNC_CONFIG", "WRK_CONFIG"),
-                "limits and deadlines must be positive",
+                "invalid group configuration, limit or deadline",
             ));
         }
         Ok(timeout)

@@ -286,3 +286,29 @@ fn builder_presence_and_runtime_metadata_are_separate_from_definitions() {
     assert_eq!(complete.id(), "observer");
     assert_eq!(complete.info().phases.len(), 4);
 }
+
+#[test]
+fn store_membership_and_snapshots_preserve_typed_identity() {
+    let store = Context::new(()).step_state("checkout");
+    assert!(store.entries::<u8>().is_empty());
+    assert!(!store.contains_key::<Option<u8>>("total"));
+    store.set("total", None::<u8>);
+    assert!(store.contains_key::<Option<u8>>("total"));
+    assert!(!store.contains_key::<u8>("total"));
+    assert_eq!(*store.entries::<Option<u8>>()["total"], None);
+
+    store.set("total", Mutex::new(5u8));
+    store.set("fee", Mutex::new(1u8));
+    let mut snapshot = store.entries::<Mutex<u8>>();
+    let keys: Vec<&str> = snapshot.keys().map(AsRef::as_ref).collect();
+    assert_eq!(keys, ["fee", "total"]);
+    snapshot.remove("fee");
+    assert!(store.contains_key::<Mutex<u8>>("fee"));
+    *snapshot["total"].lock().unwrap() += 1;
+    let previous = store.set("total", Mutex::new(0u8)).unwrap();
+    assert!(Arc::ptr_eq(&snapshot["total"], &previous));
+    assert_eq!(*store.entries::<Mutex<u8>>()["total"].lock().unwrap(), 0);
+    store.clear();
+    assert!(!store.contains_key::<Option<u8>>("total"));
+    assert_eq!(*snapshot["total"].lock().unwrap(), 6);
+}

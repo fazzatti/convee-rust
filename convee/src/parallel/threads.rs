@@ -1,11 +1,9 @@
 //! Dedicated threads with private mutable state. Channels are internal and
 //! carry typed values directly. An active job is never retried.
-use super::{
-    Control,
-    worker::{Config, Factory, WorkerError},
-};
+use super::worker::{Config, Factory, WorkerError};
 use crate::{
     BatchError, Cancellation, Context, Data, Domain, Outcome, Runtime,
+    batch::Control,
     context::lock,
     core,
     ownership::{OwnerError, Resource},
@@ -60,6 +58,8 @@ fn unconfirmed() -> OwnerError {
 // A polled startup can outlive its waiter. Keep the handshake in the
 // slot so a later warmup can never mistake a handle for a ready thread.
 struct Slot<I, O, E, X> {
+    index: usize,
+    restart: usize,
     startup: Option<BoxFuture<'static, Result<(), WorkerError<E>>>>,
     orphan: Option<oneshot::Receiver<Outcome<O, E>>>,
     initialized: bool,
@@ -102,8 +102,10 @@ pub(super) struct Threads<I, O, E, X>(Arc<Inner<I, O, E, X>>);
 impl<I: Data, O: Data, E: Domain, X: Data + Default> Threads<I, O, E, X> {
     pub fn new(config: Config, factory: Factory<I, O, E, X>) -> Self {
         let slots = (0..config.count)
-            .map(|_| {
+            .map(|index| {
                 AsyncMutex::new(Slot {
+                    index,
+                    restart: 0,
                     startup: None,
                     orphan: None,
                     initialized: false,
@@ -242,6 +244,7 @@ impl<I: Data, O: Data, E: Domain, X: Data + Default> Inner<I, O, E, X> {
                             return Err(WorkerError::Unavailable);
                         };
                         budget.used = next;
+                        slot.restart = next;
                     }
                 }
                 drop(budget);
@@ -295,30 +298,40 @@ impl<I: Data, O: Data, E: Domain, X: Data + Default> Inner<I, O, E, X> {
         let (ready, started) = oneshot::channel();
         let init = self.factory.clone();
         let startup = self.stop.child();
-        let cancel = startup.clone();
+        let info = super::WorkerSlot {
+            id: crate::context::unique(),
+            group: self.config.name.clone(),
+            index: slot.index,
+            restart: slot.restart,
+            signal: startup.clone(),
+        };
+        let assigned = info.clone();
         let (finished, settled) = mpsc::channel::<()>();
         let launched = std::time::Instant::now();
         let join = std::panic::catch_unwind(AssertUnwindSafe(|| {
-            self.config.threads.start(Box::new(move || {
-                let init = std::panic::catch_unwind(AssertUnwindSafe(|| init(cancel)));
-                drop(finished);
-                let mut body = match init {
-                    Ok(Ok(body)) => body,
-                    Ok(Err(e)) => {
-                        let _ = ready.send(Err(e));
-                        return;
+            self.config.threads.start_slot(
+                &info,
+                Box::new(move || {
+                    let init = std::panic::catch_unwind(AssertUnwindSafe(|| init(assigned)));
+                    drop(finished);
+                    let mut body = match init {
+                        Ok(Ok(body)) => body,
+                        Ok(Err(e)) => {
+                            let _ = ready.send(Err(e));
+                            return;
+                        }
+                        Err(_) => return,
+                    };
+                    let _ = ready.send(Ok(()));
+                    for job in rx {
+                        let result = std::panic::catch_unwind(AssertUnwindSafe(|| {
+                            (body)(job.input, job.context, job.runtime)
+                        }));
+                        let Ok(value) = result else { break };
+                        let _ = job.reply.send(value);
                     }
-                    Err(_) => return,
-                };
-                let _ = ready.send(Ok(()));
-                for job in rx {
-                    let result = std::panic::catch_unwind(AssertUnwindSafe(|| {
-                        (body)(job.input, job.context, job.runtime)
-                    }));
-                    let Ok(value) = result else { break };
-                    let _ = job.reply.send(value);
-                }
-            }))
+                }),
+            )
         }))
         .unwrap_or_else(|_| Err(std::io::Error::other("thread factory panicked")));
         let result = join.map(|join| {
@@ -331,7 +344,10 @@ impl<I: Data, O: Data, E: Domain, X: Data + Default> Inner<I, O, E, X> {
             });
         });
         async move {
-            result.map_err(|e| WorkerError::Startup(e.to_string().into()))?;
+            result.map_err(|e| {
+                startup.cancel();
+                WorkerError::Startup(e.to_string().into())
+            })?;
             match future::select(started, timer).await {
                 Either::Left((Ok(Ok(())), _)) => Ok(()),
                 Either::Left((Ok(Err(e)), _)) => Err(WorkerError::Startup(e)),
@@ -367,7 +383,7 @@ impl<I: Data, O: Data, E: Domain, X: Data + Default> Resource for Threads<I, O, 
                 failures.push(e)
             }
         }
-        super::cleanup_result(failures)
+        crate::batch::cleanup_result(failures)
     }
 }
 
