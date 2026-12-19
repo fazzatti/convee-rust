@@ -28,6 +28,8 @@ assert!(parse(" 107 ".into()).is_err());
 | Output | `on_output`, `on_output_with`, `try_output`, `async_output` | Transform the successful or recovered output |
 | Finally | `on_finally`, `on_finally_with`, `try_finally`, `async_finally` | Run all cleanup handlers, including those whose earlier hooks were skipped |
 
+The finalizer builder checks the callback signature immediately. Use `on_finally` for a synchronous callback returning `()`, `try_finally` for a synchronous `Result<(), H>`, or `async_finally` for a future resolving to `Result<(), H>`.
+
 Registrations run in attachment order within each phase. Handler declaration order is immaterial. A rejected input or output skips recovery at that level. An enclosing pipe can handle it. An unwinding error handler stops sibling recovery. Cleanup failures are aggregated in registration order.
 
 `on_failure`, `async_error` and `async_error_with` have access to the full `ConveeError` and effective input, including runtime and child cleanup failures. A successful return from those handlers explicitly accepts the failure. Prefer typed domain recovery when cleanup failures must remain visible.

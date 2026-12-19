@@ -466,8 +466,13 @@ impl<A, B, C> Plugin<A, B, C, Empty> {
     ///
     /// Pass `Fn() -> ()`. Cleanup runs once per completed invocation in attachment order.
     /// If the callback unwinds, its diagnostic joins the cleanup list and the next
-    /// finalizer still runs.
-    pub fn on_finally<F>(self, f: F) -> Plugin<A, B, C, Map<F>> {
+    /// finalizer still runs. Use `async_finally` when cleanup has to be awaited.
+    ///
+    /// ```compile_fail
+    /// use convee::prelude::*;
+    /// let _ = plugin().on_finally(|| async {});
+    /// ```
+    pub fn on_finally<F: Fn() + Data>(self, f: F) -> Plugin<A, B, C, Map<F>> {
         Plugin {
             input: self.input,
             output: self.output,
@@ -498,7 +503,10 @@ impl<A, B, C> Plugin<A, B, C, Empty> {
     /// Pass `Fn(Context<S>) -> Result<(), H>`. An error contributes a `PLG_FINALLY`
     /// diagnostic carrying `H`. The invocation returns `RT_000` and retains the original
     /// cause, if any.
-    pub fn try_finally<F>(self, f: F) -> Plugin<A, B, C, Try<F>> {
+    pub fn try_finally<S: State, H: Domain, F: Fn(Context<S>) -> Result<(), H> + Data>(
+        self,
+        f: F,
+    ) -> Plugin<A, B, C, Try<F>> {
         Plugin {
             input: self.input,
             output: self.output,
@@ -512,7 +520,15 @@ impl<A, B, C> Plugin<A, B, C, Empty> {
     /// Pass a function taking `Context<S>` whose future resolves to `Result<(), H>`.
     /// Failure adds a cleanup diagnostic. Use supervision if cleanup must continue when the
     /// caller drops its future.
-    pub fn async_finally<F>(self, f: F) -> Plugin<A, B, C, Await<F>> {
+    pub fn async_finally<
+        S: State,
+        H: Domain,
+        F: Fn(Context<S>) -> Fut + Data,
+        Fut: Future<Output = Result<(), H>> + Send + 'static,
+    >(
+        self,
+        f: F,
+    ) -> Plugin<A, B, C, Await<F>> {
         Plugin {
             input: self.input,
             output: self.output,
