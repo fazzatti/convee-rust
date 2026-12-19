@@ -9,6 +9,8 @@ import tempfile
 import tomllib
 from pathlib import Path
 
+from architecture import archive
+
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]["package"]["version"]
 TARGET = ROOT / "target" / "consumer"
@@ -23,7 +25,7 @@ def extract(name, dest):
     with tarfile.open(ROOT / "target" / "package" / f"{name}-{VERSION}.crate") as package:
         package.extractall(dest, filter="data")
     path = dest / f"{name}-{VERSION}"
-    assert (path / "README.md").is_file()
+    archive(name, path)
     return path
 
 

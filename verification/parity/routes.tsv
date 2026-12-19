@@ -1,0 +1,768 @@
+source	route	evidence	scope
+src/context/index.unit.test.ts:6	native	sdk/context_scenarios_record_only_the_seeded_run_and_selected_plugin,sdk/keyed_state_is_separate_by_type_id_and_name	-
+src/context/index.unit.test.ts:33	native	sdk/plugin_inspection_and_snapshots,sdk/context_scenarios_record_only_the_seeded_run_and_selected_plugin	-
+src/context/index.unit.test.ts:67	native	sdk/context_scenarios_record_only_the_seeded_run_and_selected_plugin,sdk/typed_output_distinguishes_missing_unretained_mismatched_and_saved_values,sdk/ten_thousand_calls_keep_one_snapshot_per_id_and_release_old_inputs	-
+src/context/index.unit.test.ts:83	native	sdk/context_scenarios_record_only_the_seeded_run_and_selected_plugin,sdk/typed_output_distinguishes_missing_unretained_mismatched_and_saved_values,sdk/ten_thousand_calls_keep_one_snapshot_per_id_and_release_old_inputs	-
+src/context/index.unit.test.ts:92	native	sdk/context_scenarios_record_only_the_seeded_run_and_selected_plugin,sdk/shared_frames_across_every_capture_phase_and_completion_order	-
+src/context/index.unit.test.ts:107	native	sdk/context_scenarios_record_only_the_seeded_run_and_selected_plugin,sdk/shared_frames_across_every_capture_phase_and_completion_order	-
+src/context/index.unit.test.ts:121	adapted	sdk/child_roots_receive_only_explicit_state_and_parent_cancellation,sdk/three_nested_pipelines_share_seeded_history_in_child_completion_order	Parent clones share one state and explicit forks receive their own seed.
+src/context/index.unit.test.ts:139	adapted	sdk/all_drivers_keep_each_typed_failure_and_close_the_cleanup_frame,reject:src/context/index.unit.test.ts:147	An inactive frame returns None. A fake controller fails type checking.
+src/context/index.unit.test.ts:147	compiler	reject:src/context/index.unit.test.ts:147	-
+src/error/index.unit.test.ts:15	native	sdk/sdk_errors_support_question_mark_and_typed_source_inspection,sdk/guest_errors_link_combined_faults_and_preserve_the_application_payload	-
+src/error/index.unit.test.ts:53	reference	-	The JavaScript error factory and its message builder have no native public API.
+src/error/index.unit.test.ts:69	reference	-	The JavaScript error factory and its message builder have no native public API.
+src/error/index.unit.test.ts:106	reference	-	The JavaScript error factory and its message builder have no native public API.
+src/error/index.unit.test.ts:134	adapted	sdk/typed_causes_round_trip_as_reports_without_serializing_the_native_payload,sdk/the_logging_projection_is_bounded_and_keeps_utf8_intact	Rust serializes a bounded logging projection and retains the typed cause separately.
+src/error/index.unit.test.ts:160	adapted	sdk/typed_causes_round_trip_as_reports_without_serializing_the_native_payload,sdk/the_logging_projection_is_bounded_and_keeps_utf8_intact	Rust serializes a bounded logging projection and retains the typed cause separately.
+src/error/index.unit.test.ts:202	adapted	sdk/typed_causes_round_trip_as_reports_without_serializing_the_native_payload	Cleanup-only errors represent absent primary data with None, encoded as null.
+src/error/index.unit.test.ts:215	adapted	rust:typed-source,rust:native-diagnostic,sdk/sdk_errors_support_question_mark_and_typed_source_inspection	Typed errors and downcasting replace branded JavaScript shapes.
+src/error/index.unit.test.ts:229	adapted	rust:typed-source,rust:native-diagnostic,sdk/sdk_errors_support_question_mark_and_typed_source_inspection	Typed errors and downcasting replace branded JavaScript shapes.
+src/error/index.unit.test.ts:244	adapted	sdk/sdk_errors_support_question_mark_and_typed_source_inspection,sdk/guest_errors_link_combined_faults_and_preserve_the_application_payload,sdk/typed_errors_and_runtime_causes_survive_mapping_and_cleanup	Typed causes, variant matches and downcasts replace creator predicates.
+src/error/index.unit.test.ts:282	adapted	sdk/display_panics_never_prevent_cleanup_or_lose_typed_errors,sdk/panic_diagnostics_keep_typed_hook_and_target_locations	Non-string panics use a fallback message, while returned errors keep their native type.
+src/error/index.unit.test.ts:294	reference	-	Overriding JavaScript error factory options is specific to that implementation.
+src/error/index.unit.test.ts:327	adapted	sdk/typed_causes_round_trip_as_reports_without_serializing_the_native_payload,sdk/all_drivers_keep_each_typed_failure_and_close_the_cleanup_frame	Arc payload identity survives propagation and projection. Error containers have value semantics.
+src/error/index.unit.test.ts:338	adapted	sdk/sdk_errors_support_question_mark_and_typed_source_inspection,sdk/typed_causes_round_trip_as_reports_without_serializing_the_native_payload,sdk/all_drivers_keep_each_typed_failure_and_close_the_cleanup_frame	Native failures keep typed payloads and acquire context frames through the step.
+src/error/index.unit.test.ts:360	adapted	sdk/sdk_errors_support_question_mark_and_typed_source_inspection,sdk/typed_causes_round_trip_as_reports_without_serializing_the_native_payload,sdk/all_drivers_keep_each_typed_failure_and_close_the_cleanup_frame	Native failures keep typed payloads and acquire context frames through the step.
+src/error/index.unit.test.ts:372	adapted	sdk/display_panics_never_prevent_cleanup_or_lose_typed_errors,sdk/panic_diagnostics_keep_typed_hook_and_target_locations	Non-string panics use a fallback message, while returned errors keep their native type.
+src/pipe/error.unit.test.ts:11	adapted	reject:src/pipe/error.unit.test.ts:83	Rust uses typed child accessors instead of looking up a supplied target string.
+src/pipe/error.unit.test.ts:28	adapted	sdk/duplicate_child_and_parent_names_reject_before_plugins,sdk/a_late_identity_conflict_precedes_the_next_conflicting_name	A typed DuplicateId diagnostic identifies the ambiguous child.
+src/pipe/error.unit.test.ts:49	adapted	sdk/duplicate_child_and_parent_names_reject_before_plugins,sdk/a_late_identity_conflict_precedes_the_next_conflicting_name	A typed DuplicateId diagnostic identifies the ambiguous child.
+src/pipe/error.unit.test.ts:74	adapted	reject:src/pipe/error.unit.test.ts:83	Rust uses typed child accessors instead of looking up a supplied target string.
+src/pipe/error.unit.test.ts:83	compiler	reject:src/pipe/error.unit.test.ts:83	-
+src/pipe/error.unit.test.ts:99	adapted	sdk/all_drivers_keep_each_typed_failure_and_close_the_cleanup_frame,sdk/async_hook_failure_diagnostics	Panics become runtime diagnostics. Returned errors retain their typed payload.
+src/pipe/error.unit.test.ts:147	adapted	reject:src/pipe/error.unit.test.ts:155	Static Rust signatures reject invalid registration before a plan can run.
+src/pipe/error.unit.test.ts:155	compiler	reject:src/pipe/error.unit.test.ts:155	-
+src/pipe/error.unit.test.ts:173	adapted	reject:src/pipe/error.unit.test.ts:182	Static Rust signatures reject invalid registration before a plan can run.
+src/pipe/error.unit.test.ts:182	compiler	reject:src/pipe/error.unit.test.ts:182	-
+src/pipe/index.unit.test.ts:13	native	sdk/four_call_paths_keep_tuple_order_ids_and_owned_metadata	-
+src/pipe/index.unit.test.ts:33	native	sdk/four_call_paths_keep_tuple_order_ids_and_owned_metadata	-
+src/pipe/index.unit.test.ts:43	adapted	sdk/numeric_chain_supports_first_middle_outer_and_temporary_transformations,sdk/each_position_rebuilds_the_chain_and_preserves_outer_configuration	Rust explicitly wraps functions with step before chaining.
+src/pipe/index.unit.test.ts:72	adapted	sdk/four_call_paths_keep_tuple_order_ids_and_owned_metadata,sdk/inspect_and_filter_specific_children_under_outer_layers	Rust derives a new value with the same ID. Earlier definitions stay unchanged.
+src/pipe/index.unit.test.ts:102	adapted	sdk/numeric_chain_supports_first_middle_outer_and_temporary_transformations,sdk/nested_targeting_within_an_existing_pipeline_does_not_mutate_siblings,sdk/each_position_rebuilds_the_chain_and_preserves_outer_configuration,sdk/derived_target_is_local_and_caller_still_gets_the_whole_pipe	Rust uses typed child accessors instead of looking up a supplied target string.
+src/pipe/index.unit.test.ts:135	adapted	reject:src/pipe/index.unit.test.ts:144,reject:src/pipe/index.unit.test.ts:1154	Rust uses typed child accessors instead of looking up a supplied target string.
+src/pipe/index.unit.test.ts:144	compiler	reject:src/pipe/index.unit.test.ts:144	-
+src/pipe/index.unit.test.ts:160	adapted	sdk/numeric_chain_supports_first_middle_outer_and_temporary_transformations,sdk/nested_targeting_within_an_existing_pipeline_does_not_mutate_siblings,sdk/each_position_rebuilds_the_chain_and_preserves_outer_configuration,sdk/derived_target_is_local_and_caller_still_gets_the_whole_pipe	Rust uses typed child accessors instead of looking up a supplied target string.
+src/pipe/index.unit.test.ts:194	adapted	sdk/numeric_chain_supports_first_middle_outer_and_temporary_transformations,sdk/nested_targeting_within_an_existing_pipeline_does_not_mutate_siblings,sdk/each_position_rebuilds_the_chain_and_preserves_outer_configuration,sdk/derived_target_is_local_and_caller_still_gets_the_whole_pipe	Rust uses typed child accessors instead of looking up a supplied target string.
+src/pipe/index.unit.test.ts:221	adapted	sdk/four_call_paths_keep_tuple_order_ids_and_owned_metadata	Typed fields and owned metadata take the place of JavaScript proxy traps.
+src/pipe/index.unit.test.ts:239	adapted	sdk/four_call_paths_keep_tuple_order_ids_and_owned_metadata	Typed fields and owned metadata take the place of JavaScript proxy traps.
+src/pipe/index.unit.test.ts:267	native	sdk/numeric_chain_supports_first_middle_outer_and_temporary_transformations,sdk/three_nested_pipelines_share_seeded_history_in_child_completion_order	-
+src/pipe/index.unit.test.ts:277	native	sdk/four_drivers_transport_empty_optional_nested_and_heterogeneous_arguments,sdk/tuple_plugins_transform_each_effective_value_and_one_off_derivations_are_local	-
+src/pipe/index.unit.test.ts:286	native	sdk/four_call_paths_keep_tuple_order_ids_and_owned_metadata	-
+src/pipe/index.unit.test.ts:296	native	sdk/numeric_chain_supports_first_middle_outer_and_temporary_transformations,abi/compare_all_driver_modes_and_interacting_hook_failures	-
+src/pipe/index.unit.test.ts:328	adapted	sdk/four_call_paths_keep_tuple_order_ids_and_owned_metadata,sdk/numeric_chain_supports_first_middle_outer_and_temporary_transformations	Rust derives a new value with the same ID. Earlier definitions stay unchanged.
+src/pipe/index.unit.test.ts:354	adapted	sdk/numeric_chain_supports_first_middle_outer_and_temporary_transformations,sdk/repeated_plugin_id_shares_state_without_redirecting_active_frames	Rust uses typed child accessors instead of looking up a supplied target string.
+src/pipe/index.unit.test.ts:387	adapted	sdk/nested_targeting_within_an_existing_pipeline_does_not_mutate_siblings,sdk/a_named_step_can_be_edited_after_wrapping_its_parent	Rust derives a new value with the same ID. Earlier definitions stay unchanged.
+src/pipe/index.unit.test.ts:419	adapted	reject:src/pipe/index.unit.test.ts:441,reject:src/pipe/index.unit.test.ts:1381	Rust uses typed child accessors instead of looking up a supplied target string.
+src/pipe/index.unit.test.ts:441	compiler	reject:src/pipe/index.unit.test.ts:441	-
+src/pipe/index.unit.test.ts:448	native	sdk/three_nested_pipelines_share_seeded_history_in_child_completion_order,sdk/nested_history_tracks_child_completion_and_its_own_live_parent	-
+src/pipe/index.unit.test.ts:509	native	sdk/parse_validate_price_and_audit_runs_only_on_success,sdk/scoped_hooks_share_invocation_state_and_retain_only_explicit_state,sdk/shared_frames_across_every_capture_phase_and_completion_order	-
+src/pipe/index.unit.test.ts:558	native	sdk/three_nested_pipelines_share_seeded_history_in_child_completion_order,sdk/nested_history_tracks_child_completion_and_its_own_live_parent	-
+src/pipe/index.unit.test.ts:640	native	sdk/translation_is_ordered_recovery_short_circuits_and_output_runs_once,sdk/typed_chain_and_enclosing_recovery	-
+src/pipe/index.unit.test.ts:680	native	sdk/translation_is_ordered_recovery_short_circuits_and_output_runs_once,sdk/typed_chain_and_enclosing_recovery	-
+src/pipe/index.unit.test.ts:704	adapted	sdk/all_drivers_keep_each_typed_failure_and_close_the_cleanup_frame,sdk/async_hook_failure_diagnostics	Typed error propagation and unwind diagnostics cover dynamic thrown values.
+src/pipe/index.unit.test.ts:741	adapted	sdk/all_drivers_keep_each_typed_failure_and_close_the_cleanup_frame,sdk/async_hook_failure_diagnostics	Typed error propagation and unwind diagnostics cover dynamic thrown values.
+src/pipe/index.unit.test.ts:776	native	sdk/numeric_chain_supports_first_middle_outer_and_temporary_transformations	-
+src/pipe/index.unit.test.ts:793	native	sdk/four_drivers_transport_empty_optional_nested_and_heterogeneous_arguments,sdk/tuple_plugins_transform_each_effective_value_and_one_off_derivations_are_local	-
+src/pipe/index.unit.test.ts:810	adapted	reject:src/pipe/index.unit.test.ts:815,reject:src/pipe/index.unit.test.ts:1247	Static Rust signatures reject invalid registration before a plan can run.
+src/pipe/index.unit.test.ts:815	compiler	reject:src/pipe/index.unit.test.ts:815	-
+src/pipe/index.unit.test.ts:834	native	reject:src/pipe/index.unit.test.ts:879,reject:src/pipe/index.unit.test.ts:886,reject:src/pipe/index.unit.test.ts:893,reject:src/pipe/index.unit.test.ts:906,reject:src/pipe/index.unit.test.ts:1556,reject:src/pipe/index.unit.test.ts:1563,reject:src/pipe/index.unit.test.ts:1570,reject:src/pipe/index.unit.test.ts:1583	-
+src/pipe/index.unit.test.ts:879	compiler	reject:src/pipe/index.unit.test.ts:879	-
+src/pipe/index.unit.test.ts:886	compiler	reject:src/pipe/index.unit.test.ts:886	-
+src/pipe/index.unit.test.ts:893	compiler	reject:src/pipe/index.unit.test.ts:893	-
+src/pipe/index.unit.test.ts:906	compiler	reject:src/pipe/index.unit.test.ts:906	-
+src/pipe/index.unit.test.ts:931	native	sdk/four_call_paths_keep_tuple_order_ids_and_owned_metadata	-
+src/pipe/index.unit.test.ts:947	native	sdk/four_call_paths_keep_tuple_order_ids_and_owned_metadata	-
+src/pipe/index.unit.test.ts:956	adapted	sdk/numeric_chain_supports_first_middle_outer_and_temporary_transformations,sdk/each_position_rebuilds_the_chain_and_preserves_outer_configuration	Rust explicitly wraps functions with step before chaining.
+src/pipe/index.unit.test.ts:983	adapted	reject:src/pipe/index.unit.test.ts:985	Static Rust signatures reject invalid registration before a plan can run.
+src/pipe/index.unit.test.ts:985	compiler	reject:src/pipe/index.unit.test.ts:985	-
+src/pipe/index.unit.test.ts:992	adapted	sdk/four_call_paths_keep_tuple_order_ids_and_owned_metadata,sdk/inspect_and_filter_specific_children_under_outer_layers	Rust derives a new value with the same ID. Earlier definitions stay unchanged.
+src/pipe/index.unit.test.ts:1024	adapted	sdk/numeric_chain_supports_first_middle_outer_and_temporary_transformations,sdk/nested_targeting_within_an_existing_pipeline_does_not_mutate_siblings,sdk/each_position_rebuilds_the_chain_and_preserves_outer_configuration,sdk/derived_target_is_local_and_caller_still_gets_the_whole_pipe	Rust uses typed child accessors instead of looking up a supplied target string.
+src/pipe/index.unit.test.ts:1062	adapted	sdk/numeric_chain_supports_first_middle_outer_and_temporary_transformations,sdk/nested_targeting_within_an_existing_pipeline_does_not_mutate_siblings,sdk/each_position_rebuilds_the_chain_and_preserves_outer_configuration,sdk/derived_target_is_local_and_caller_still_gets_the_whole_pipe	Rust uses typed child accessors instead of looking up a supplied target string.
+src/pipe/index.unit.test.ts:1101	adapted	sdk/numeric_chain_supports_first_middle_outer_and_temporary_transformations,sdk/nested_targeting_within_an_existing_pipeline_does_not_mutate_siblings,sdk/each_position_rebuilds_the_chain_and_preserves_outer_configuration,sdk/derived_target_is_local_and_caller_still_gets_the_whole_pipe	Rust uses typed child accessors instead of looking up a supplied target string.
+src/pipe/index.unit.test.ts:1138	adapted	reject:src/pipe/index.unit.test.ts:144,reject:src/pipe/index.unit.test.ts:1154	Rust uses typed child accessors instead of looking up a supplied target string.
+src/pipe/index.unit.test.ts:1154	compiler	reject:src/pipe/index.unit.test.ts:1154	-
+src/pipe/index.unit.test.ts:1172	native	sdk/numeric_chain_supports_first_middle_outer_and_temporary_transformations,abi/compare_all_driver_modes_and_interacting_hook_failures	-
+src/pipe/index.unit.test.ts:1197	native	sdk/parse_validate_price_and_audit_runs_only_on_success,sdk/scoped_hooks_share_invocation_state_and_retain_only_explicit_state,sdk/shared_frames_across_every_capture_phase_and_completion_order	-
+src/pipe/index.unit.test.ts:1240	adapted	reject:src/pipe/index.unit.test.ts:815,reject:src/pipe/index.unit.test.ts:1247	Static Rust signatures reject invalid registration before a plan can run.
+src/pipe/index.unit.test.ts:1247	compiler	reject:src/pipe/index.unit.test.ts:1247	-
+src/pipe/index.unit.test.ts:1265	adapted	sdk/nested_targeting_within_an_existing_pipeline_does_not_mutate_siblings,sdk/a_named_step_can_be_edited_after_wrapping_its_parent	Rust derives a new value with the same ID. Earlier definitions stay unchanged.
+src/pipe/index.unit.test.ts:1307	adapted	sdk/four_call_paths_keep_tuple_order_ids_and_owned_metadata,sdk/numeric_chain_supports_first_middle_outer_and_temporary_transformations	Rust derives a new value with the same ID. Earlier definitions stay unchanged.
+src/pipe/index.unit.test.ts:1349	adapted	reject:src/pipe/index.unit.test.ts:441,reject:src/pipe/index.unit.test.ts:1381	Rust uses typed child accessors instead of looking up a supplied target string.
+src/pipe/index.unit.test.ts:1381	compiler	reject:src/pipe/index.unit.test.ts:1381	-
+src/pipe/index.unit.test.ts:1388	native	sdk/three_nested_pipelines_share_seeded_history_in_child_completion_order,sdk/nested_history_tracks_child_completion_and_its_own_live_parent	-
+src/pipe/index.unit.test.ts:1430	native	sdk/translation_is_ordered_recovery_short_circuits_and_output_runs_once,sdk/typed_chain_and_enclosing_recovery	-
+src/pipe/index.unit.test.ts:1461	native	sdk/translation_is_ordered_recovery_short_circuits_and_output_runs_once,sdk/typed_chain_and_enclosing_recovery	-
+src/pipe/index.unit.test.ts:1495	native	reject:src/pipe/index.unit.test.ts:879,reject:src/pipe/index.unit.test.ts:886,reject:src/pipe/index.unit.test.ts:893,reject:src/pipe/index.unit.test.ts:906,reject:src/pipe/index.unit.test.ts:1556,reject:src/pipe/index.unit.test.ts:1563,reject:src/pipe/index.unit.test.ts:1570,reject:src/pipe/index.unit.test.ts:1583	-
+src/pipe/index.unit.test.ts:1556	compiler	reject:src/pipe/index.unit.test.ts:1556	-
+src/pipe/index.unit.test.ts:1563	compiler	reject:src/pipe/index.unit.test.ts:1563	-
+src/pipe/index.unit.test.ts:1570	compiler	reject:src/pipe/index.unit.test.ts:1570	-
+src/pipe/index.unit.test.ts:1583	compiler	reject:src/pipe/index.unit.test.ts:1583	-
+src/plugin/error.unit.test.ts:11	adapted	sdk/panic_diagnostics_keep_typed_hook_and_target_locations,sdk/async_hook_failure_diagnostics	A hook panic includes generated or named registration and step locations.
+src/plugin/error.unit.test.ts:28	adapted	sdk/panic_diagnostics_keep_typed_hook_and_target_locations,sdk/async_hook_failure_diagnostics	A hook panic includes generated or named registration and step locations.
+src/plugin/error.unit.test.ts:39	adapted	rust:empty-definition,rust:input-hook,reject:src/plugin/index.unit.test.ts:554	Static Rust signatures reject invalid registration before a plan can run.
+src/plugin/error.unit.test.ts:58	adapted	rust:empty-definition,rust:input-hook,reject:src/plugin/index.unit.test.ts:554	Static Rust signatures reject invalid registration before a plan can run.
+src/plugin/error.unit.test.ts:70	adapted	sdk/panic_diagnostics_keep_typed_hook_and_target_locations,sdk/all_drivers_keep_each_typed_failure_and_close_the_cleanup_frame	Typed phases, causes and locations replace plugin-specific JS error predicates.
+src/plugin/error.unit.test.ts:87	adapted	sdk/panic_diagnostics_keep_typed_hook_and_target_locations,sdk/all_drivers_keep_each_typed_failure_and_close_the_cleanup_frame	Typed phases, causes and locations replace plugin-specific JS error predicates.
+src/plugin/index.unit.test.ts:17	native	sdk/builder_presence_and_runtime_metadata_are_separate_from_definitions,sdk/four_call_paths_keep_tuple_order_ids_and_owned_metadata,sdk/plugin_inspection_and_snapshots	-
+src/plugin/index.unit.test.ts:49	native	sdk/builder_presence_and_runtime_metadata_are_separate_from_definitions,sdk/four_call_paths_keep_tuple_order_ids_and_owned_metadata,sdk/plugin_inspection_and_snapshots	-
+src/plugin/index.unit.test.ts:63	native	sdk/builder_presence_and_runtime_metadata_are_separate_from_definitions,sdk/four_call_paths_keep_tuple_order_ids_and_owned_metadata,sdk/plugin_inspection_and_snapshots	-
+src/plugin/index.unit.test.ts:76	native	sdk/all_six_builder_orders_keep_the_same_effective_input_and_output	-
+src/plugin/index.unit.test.ts:90	native	sdk/tuple_plugins_transform_each_effective_value_and_one_off_derivations_are_local,sdk/context_scenarios_record_only_the_seeded_run_and_selected_plugin	-
+src/plugin/index.unit.test.ts:106	native	sdk/tuple_plugins_transform_each_effective_value_and_one_off_derivations_are_local,sdk/context_scenarios_record_only_the_seeded_run_and_selected_plugin	-
+src/plugin/index.unit.test.ts:140	reference	-	JavaScript PluginEngine construction is internal to the reference.
+src/plugin/index.unit.test.ts:166	native	sdk/builder_presence_and_runtime_metadata_are_separate_from_definitions,sdk/four_call_paths_keep_tuple_order_ids_and_owned_metadata,sdk/plugin_inspection_and_snapshots	-
+src/plugin/index.unit.test.ts:173	compiler	reject:src/plugin/index.unit.test.ts:173	-
+src/plugin/index.unit.test.ts:194	native	sdk/builder_presence_and_runtime_metadata_are_separate_from_definitions,sdk/four_call_paths_keep_tuple_order_ids_and_owned_metadata,sdk/plugin_inspection_and_snapshots	-
+src/plugin/index.unit.test.ts:212	native	sdk/builder_presence_and_runtime_metadata_are_separate_from_definitions,sdk/four_call_paths_keep_tuple_order_ids_and_owned_metadata,sdk/plugin_inspection_and_snapshots	-
+src/plugin/index.unit.test.ts:228	adapted	sdk/context_scenarios_record_only_the_seeded_run_and_selected_plugin,sdk/state_capabilities_flow_through_single_and_multi_hook_macros,sdk/shared_frames_across_every_capture_phase_and_completion_order	Rust context-aware callbacks and macro plugins carry state types directly.
+src/plugin/index.unit.test.ts:244	adapted	sdk/context_scenarios_record_only_the_seeded_run_and_selected_plugin,sdk/state_capabilities_flow_through_single_and_multi_hook_macros,sdk/shared_frames_across_every_capture_phase_and_completion_order	Rust context-aware callbacks and macro plugins carry state types directly.
+src/plugin/index.unit.test.ts:265	adapted	sdk/context_scenarios_record_only_the_seeded_run_and_selected_plugin,sdk/state_capabilities_flow_through_single_and_multi_hook_macros,sdk/shared_frames_across_every_capture_phase_and_completion_order	Rust context-aware callbacks and macro plugins carry state types directly.
+src/plugin/index.unit.test.ts:276	adapted	sdk/context_scenarios_record_only_the_seeded_run_and_selected_plugin,sdk/state_capabilities_flow_through_single_and_multi_hook_macros,sdk/shared_frames_across_every_capture_phase_and_completion_order	Rust context-aware callbacks and macro plugins carry state types directly.
+src/plugin/index.unit.test.ts:293	adapted	sdk/context_scenarios_record_only_the_seeded_run_and_selected_plugin,sdk/state_capabilities_flow_through_single_and_multi_hook_macros,sdk/shared_frames_across_every_capture_phase_and_completion_order	Rust context-aware callbacks and macro plugins carry state types directly.
+src/plugin/index.unit.test.ts:305	native	sdk/builder_presence_and_runtime_metadata_are_separate_from_definitions,sdk/four_call_paths_keep_tuple_order_ids_and_owned_metadata,sdk/plugin_inspection_and_snapshots	-
+src/plugin/index.unit.test.ts:315	native	sdk/builder_presence_and_runtime_metadata_are_separate_from_definitions,sdk/four_call_paths_keep_tuple_order_ids_and_owned_metadata,sdk/plugin_inspection_and_snapshots	-
+src/plugin/index.unit.test.ts:325	adapted	reject:src/plugin/index.unit.test.ts:554,reject:src/plugin/index.unit.test.ts:559	Static Rust signatures reject invalid registration before a plan can run.
+src/plugin/index.unit.test.ts:336	native	sdk/builder_presence_and_runtime_metadata_are_separate_from_definitions,sdk/four_call_paths_keep_tuple_order_ids_and_owned_metadata,sdk/plugin_inspection_and_snapshots	-
+src/plugin/index.unit.test.ts:360	native	sdk/builder_presence_and_runtime_metadata_are_separate_from_definitions,sdk/four_call_paths_keep_tuple_order_ids_and_owned_metadata,sdk/plugin_inspection_and_snapshots	-
+src/plugin/index.unit.test.ts:378	reference	-	JavaScript structural objects can impersonate hooks. Rust requires trait implementations.
+src/plugin/index.unit.test.ts:411	adapted	sdk/nested_targeting_within_an_existing_pipeline_does_not_mutate_siblings,sdk/named_child_edits_preserve_nested_boundaries_and_repeat_positions	Rust uses typed child accessors instead of looking up a supplied target string.
+src/plugin/index.unit.test.ts:430	adapted	sdk/builder_presence_and_runtime_metadata_are_separate_from_definitions,sdk/four_call_paths_keep_tuple_order_ids_and_owned_metadata,reject:src/plugin/index.unit.test.ts:173	Typed fields and owned metadata take the place of JavaScript proxy traps.
+src/plugin/index.unit.test.ts:446	adapted	sdk/builder_presence_and_runtime_metadata_are_separate_from_definitions,sdk/four_call_paths_keep_tuple_order_ids_and_owned_metadata,reject:src/plugin/index.unit.test.ts:173	Typed fields and owned metadata take the place of JavaScript proxy traps.
+src/plugin/index.unit.test.ts:462	adapted	sdk/builder_presence_and_runtime_metadata_are_separate_from_definitions,sdk/four_call_paths_keep_tuple_order_ids_and_owned_metadata,reject:src/plugin/index.unit.test.ts:173	Typed fields and owned metadata take the place of JavaScript proxy traps.
+src/plugin/index.unit.test.ts:472	native	sdk/tuple_plugins_transform_each_effective_value_and_one_off_derivations_are_local,sdk/all_hook_presence_masks_follow_phase_order_in_four_modes	-
+src/plugin/index.unit.test.ts:485	native	sdk/tuple_plugins_transform_each_effective_value_and_one_off_derivations_are_local,sdk/all_hook_presence_masks_follow_phase_order_in_four_modes	-
+src/plugin/index.unit.test.ts:501	native	sdk/tuple_plugins_transform_each_effective_value_and_one_off_derivations_are_local,sdk/all_hook_presence_masks_follow_phase_order_in_four_modes	-
+src/plugin/index.unit.test.ts:509	native	sdk/tuple_plugins_transform_each_effective_value_and_one_off_derivations_are_local,sdk/all_hook_presence_masks_follow_phase_order_in_four_modes	-
+src/plugin/index.unit.test.ts:517	native	sdk/all_six_builder_orders_keep_the_same_effective_input_and_output,sdk/translation_is_ordered_recovery_short_circuits_and_output_runs_once	-
+src/plugin/index.unit.test.ts:531	native	sdk/all_six_builder_orders_keep_the_same_effective_input_and_output,sdk/translation_is_ordered_recovery_short_circuits_and_output_runs_once	-
+src/plugin/index.unit.test.ts:551	native	reject:src/plugin/index.unit.test.ts:584,reject:src/plugin/index.unit.test.ts:620,reject:src/plugin/index.unit.test.ts:625,reject:src/plugin/index.unit.test.ts:630,reject:src/plugin/index.unit.test.ts:635,reject:src/plugin/index.unit.test.ts:640,reject:src/plugin/index.unit.test.ts:645,reject:src/plugin/index.unit.test.ts:650,reject:src/plugin/index.unit.test.ts:655	-
+src/plugin/index.unit.test.ts:554	compiler	reject:src/plugin/index.unit.test.ts:554	-
+src/plugin/index.unit.test.ts:559	compiler	reject:src/plugin/index.unit.test.ts:559	-
+src/plugin/index.unit.test.ts:584	compiler	reject:src/plugin/index.unit.test.ts:584	-
+src/plugin/index.unit.test.ts:620	compiler	reject:src/plugin/index.unit.test.ts:620	-
+src/plugin/index.unit.test.ts:625	compiler	reject:src/plugin/index.unit.test.ts:625	-
+src/plugin/index.unit.test.ts:630	compiler	reject:src/plugin/index.unit.test.ts:630	-
+src/plugin/index.unit.test.ts:635	compiler	reject:src/plugin/index.unit.test.ts:635	-
+src/plugin/index.unit.test.ts:640	compiler	reject:src/plugin/index.unit.test.ts:640	-
+src/plugin/index.unit.test.ts:645	compiler	reject:src/plugin/index.unit.test.ts:645	-
+src/plugin/index.unit.test.ts:650	compiler	reject:src/plugin/index.unit.test.ts:650	-
+src/plugin/index.unit.test.ts:655	compiler	reject:src/plugin/index.unit.test.ts:655	-
+src/runtime/outcome.unit.test.ts:6	native	abi/compare_all_driver_modes_and_interacting_hook_failures,sdk/all_drivers_keep_each_typed_failure_and_close_the_cleanup_frame	-
+src/step/error.unit.test.ts:10	adapted	sdk/all_drivers_keep_each_typed_failure_and_close_the_cleanup_frame,sdk/async_hook_failure_diagnostics,sdk/panicked_recovery_cannot_be_recovered_by_another_hook_of_same_unit	Native panic diagnostics and typed domain failures preserve the step and hook location.
+src/step/error.unit.test.ts:24	adapted	sdk/all_drivers_keep_each_typed_failure_and_close_the_cleanup_frame,sdk/async_hook_failure_diagnostics,sdk/panicked_recovery_cannot_be_recovered_by_another_hook_of_same_unit	Native panic diagnostics and typed domain failures preserve the step and hook location.
+src/step/error.unit.test.ts:37	adapted	reject:src/step/error.unit.test.ts:188	Static Rust signatures reject invalid registration before a plan can run.
+src/step/error.unit.test.ts:58	adapted	sdk/fallible_gates_widen_errors_without_entering_recovery,sdk/sdk_errors_support_question_mark_and_typed_source_inspection	Rust distinguishes gate and body errors with typed variants.
+src/step/error.unit.test.ts:81	adapted	sdk/fallible_gates_widen_errors_without_entering_recovery,sdk/sdk_errors_support_question_mark_and_typed_source_inspection	Rust distinguishes gate and body errors with typed variants.
+src/step/error.unit.test.ts:104	adapted	sdk/all_drivers_keep_each_typed_failure_and_close_the_cleanup_frame,sdk/async_hook_failure_diagnostics,sdk/panicked_recovery_cannot_be_recovered_by_another_hook_of_same_unit	Native panic diagnostics and typed domain failures preserve the step and hook location.
+src/step/error.unit.test.ts:143	adapted	sdk/all_drivers_keep_each_typed_failure_and_close_the_cleanup_frame,sdk/async_hook_failure_diagnostics,sdk/panicked_recovery_cannot_be_recovered_by_another_hook_of_same_unit	Native panic diagnostics and typed domain failures preserve the step and hook location.
+src/step/error.unit.test.ts:182	adapted	reject:src/step/error.unit.test.ts:188	Static Rust signatures reject invalid registration before a plan can run.
+src/step/error.unit.test.ts:188	compiler	reject:src/step/error.unit.test.ts:188	-
+src/step/index.unit.test.ts:11	native	sdk/four_call_paths_keep_tuple_order_ids_and_owned_metadata	-
+src/step/index.unit.test.ts:24	native	sdk/four_call_paths_keep_tuple_order_ids_and_owned_metadata	-
+src/step/index.unit.test.ts:33	adapted	sdk/four_call_paths_keep_tuple_order_ids_and_owned_metadata,sdk/dynamic_removal_is_local_and_never_changes_types	Rust derives a new value with the same ID. Earlier definitions stay unchanged.
+src/step/index.unit.test.ts:52	adapted	sdk/four_call_paths_keep_tuple_order_ids_and_owned_metadata	Typed fields and owned metadata take the place of JavaScript proxy traps.
+src/step/index.unit.test.ts:67	adapted	sdk/four_call_paths_keep_tuple_order_ids_and_owned_metadata	Typed fields and owned metadata take the place of JavaScript proxy traps.
+src/step/index.unit.test.ts:86	native	abi/compare_all_driver_modes_and_interacting_hook_failures,sdk/tuple_plugins_transform_each_effective_value_and_one_off_derivations_are_local	-
+src/step/index.unit.test.ts:112	native	sdk/four_call_paths_keep_tuple_order_ids_and_owned_metadata	-
+src/step/index.unit.test.ts:119	native	sdk/scoped_hooks_share_invocation_state_and_retain_only_explicit_state,sdk/shared_frames_across_every_capture_phase_and_completion_order	-
+src/step/index.unit.test.ts:146	adapted	sdk/tuple_plugins_transform_each_effective_value_and_one_off_derivations_are_local,sdk/four_call_paths_keep_tuple_order_ids_and_owned_metadata	Rust derives a new value with the same ID. Earlier definitions stay unchanged.
+src/step/index.unit.test.ts:178	native	sdk/context_scenarios_record_only_the_seeded_run_and_selected_plugin,sdk/scoped_hooks_share_invocation_state_and_retain_only_explicit_state	-
+src/step/index.unit.test.ts:271	native	sdk/nested_history_tracks_child_completion_and_its_own_live_parent,sdk/contextual_closures_compose_with_non_clone_application_state	-
+src/step/index.unit.test.ts:330	adapted	sdk/four_call_paths_keep_tuple_order_ids_and_owned_metadata,sdk/repeated_plugin_id_shares_state_without_redirecting_active_frames	Rust uses typed child accessors instead of looking up a supplied target string.
+src/step/index.unit.test.ts:358	native	sdk/all_hook_presence_masks_follow_phase_order_in_four_modes	-
+src/step/index.unit.test.ts:375	adapted	reject:src/step/index.unit.test.ts:380,reject:src/step/index.unit.test.ts:940	Static Rust signatures reject invalid registration before a plan can run.
+src/step/index.unit.test.ts:380	compiler	reject:src/step/index.unit.test.ts:380	-
+src/step/index.unit.test.ts:397	adapted	sdk/four_call_paths_keep_tuple_order_ids_and_owned_metadata,sdk/repeated_plugin_id_shares_state_without_redirecting_active_frames	Rust uses typed child accessors instead of looking up a supplied target string.
+src/step/index.unit.test.ts:425	native	sdk/translation_is_ordered_recovery_short_circuits_and_output_runs_once,abi/compare_all_driver_modes_and_interacting_hook_failures	-
+src/step/index.unit.test.ts:454	native	sdk/translation_is_ordered_recovery_short_circuits_and_output_runs_once,abi/compare_all_driver_modes_and_interacting_hook_failures	-
+src/step/index.unit.test.ts:491	native	sdk/translation_is_ordered_recovery_short_circuits_and_output_runs_once,abi/compare_all_driver_modes_and_interacting_hook_failures	-
+src/step/index.unit.test.ts:514	native	sdk/translation_is_ordered_recovery_short_circuits_and_output_runs_once,abi/compare_all_driver_modes_and_interacting_hook_failures	-
+src/step/index.unit.test.ts:523	native	sdk/translation_is_ordered_recovery_short_circuits_and_output_runs_once,abi/compare_all_driver_modes_and_interacting_hook_failures	-
+src/step/index.unit.test.ts:545	adapted	sdk/all_drivers_keep_each_typed_failure_and_close_the_cleanup_frame,sdk/async_hook_failure_diagnostics,sdk/display_panics_never_prevent_cleanup_or_lose_typed_errors	Typed domain values are returned intact and panic payloads become runtime faults.
+src/step/index.unit.test.ts:573	adapted	sdk/all_drivers_keep_each_typed_failure_and_close_the_cleanup_frame,sdk/async_hook_failure_diagnostics,sdk/display_panics_never_prevent_cleanup_or_lose_typed_errors	Typed domain values are returned intact and panic payloads become runtime faults.
+src/step/index.unit.test.ts:601	native	reject:src/step/index.unit.test.ts:619,reject:src/step/index.unit.test.ts:629,reject:src/step/index.unit.test.ts:636,reject:src/step/index.unit.test.ts:644,reject:src/step/index.unit.test.ts:1157,reject:src/step/index.unit.test.ts:1163,reject:src/step/index.unit.test.ts:1173,reject:src/step/index.unit.test.ts:1181	-
+src/step/index.unit.test.ts:619	compiler	reject:src/step/index.unit.test.ts:619	-
+src/step/index.unit.test.ts:629	compiler	reject:src/step/index.unit.test.ts:629	-
+src/step/index.unit.test.ts:636	compiler	reject:src/step/index.unit.test.ts:636	-
+src/step/index.unit.test.ts:644	compiler	reject:src/step/index.unit.test.ts:644	-
+src/step/index.unit.test.ts:657	compiler	reject:src/step/index.unit.test.ts:657	-
+src/step/index.unit.test.ts:659	compiler	reject:src/step/index.unit.test.ts:659	-
+src/step/index.unit.test.ts:700	native	sdk/four_call_paths_keep_tuple_order_ids_and_owned_metadata	-
+src/step/index.unit.test.ts:715	native	sdk/four_call_paths_keep_tuple_order_ids_and_owned_metadata	-
+src/step/index.unit.test.ts:724	adapted	sdk/four_call_paths_keep_tuple_order_ids_and_owned_metadata,sdk/dynamic_removal_is_local_and_never_changes_types	Rust derives a new value with the same ID. Earlier definitions stay unchanged.
+src/step/index.unit.test.ts:743	adapted	sdk/four_call_paths_keep_tuple_order_ids_and_owned_metadata	Typed fields and owned metadata take the place of JavaScript proxy traps.
+src/step/index.unit.test.ts:762	native	abi/compare_all_driver_modes_and_interacting_hook_failures,sdk/tuple_plugins_transform_each_effective_value_and_one_off_derivations_are_local	-
+src/step/index.unit.test.ts:791	native	sdk/four_call_paths_keep_tuple_order_ids_and_owned_metadata	-
+src/step/index.unit.test.ts:798	native	sdk/context_scenarios_record_only_the_seeded_run_and_selected_plugin,sdk/scoped_hooks_share_invocation_state_and_retain_only_explicit_state	-
+src/step/index.unit.test.ts:858	adapted	sdk/tuple_plugins_transform_each_effective_value_and_one_off_derivations_are_local,sdk/four_call_paths_keep_tuple_order_ids_and_owned_metadata	Rust derives a new value with the same ID. Earlier definitions stay unchanged.
+src/step/index.unit.test.ts:890	adapted	sdk/four_call_paths_keep_tuple_order_ids_and_owned_metadata,sdk/repeated_plugin_id_shares_state_without_redirecting_active_frames	Rust uses typed child accessors instead of looking up a supplied target string.
+src/step/index.unit.test.ts:918	native	sdk/all_hook_presence_masks_follow_phase_order_in_four_modes	-
+src/step/index.unit.test.ts:935	adapted	reject:src/step/index.unit.test.ts:380,reject:src/step/index.unit.test.ts:940	Static Rust signatures reject invalid registration before a plan can run.
+src/step/index.unit.test.ts:940	compiler	reject:src/step/index.unit.test.ts:940	-
+src/step/index.unit.test.ts:957	adapted	sdk/four_call_paths_keep_tuple_order_ids_and_owned_metadata,sdk/repeated_plugin_id_shares_state_without_redirecting_active_frames	Rust uses typed child accessors instead of looking up a supplied target string.
+src/step/index.unit.test.ts:985	native	sdk/translation_is_ordered_recovery_short_circuits_and_output_runs_once,abi/compare_all_driver_modes_and_interacting_hook_failures	-
+src/step/index.unit.test.ts:1014	native	sdk/translation_is_ordered_recovery_short_circuits_and_output_runs_once,abi/compare_all_driver_modes_and_interacting_hook_failures	-
+src/step/index.unit.test.ts:1051	native	sdk/translation_is_ordered_recovery_short_circuits_and_output_runs_once,abi/compare_all_driver_modes_and_interacting_hook_failures	-
+src/step/index.unit.test.ts:1074	native	sdk/translation_is_ordered_recovery_short_circuits_and_output_runs_once,abi/compare_all_driver_modes_and_interacting_hook_failures	-
+src/step/index.unit.test.ts:1096	adapted	sdk/all_drivers_keep_each_typed_failure_and_close_the_cleanup_frame,sdk/async_hook_failure_diagnostics,sdk/display_panics_never_prevent_cleanup_or_lose_typed_errors	Typed domain values are returned intact and panic payloads become runtime faults.
+src/step/index.unit.test.ts:1124	adapted	sdk/all_drivers_keep_each_typed_failure_and_close_the_cleanup_frame,sdk/async_hook_failure_diagnostics,sdk/display_panics_never_prevent_cleanup_or_lose_typed_errors	Typed domain values are returned intact and panic payloads become runtime faults.
+src/step/index.unit.test.ts:1152	native	reject:src/step/index.unit.test.ts:619,reject:src/step/index.unit.test.ts:629,reject:src/step/index.unit.test.ts:636,reject:src/step/index.unit.test.ts:644,reject:src/step/index.unit.test.ts:1157,reject:src/step/index.unit.test.ts:1163,reject:src/step/index.unit.test.ts:1173,reject:src/step/index.unit.test.ts:1181	-
+src/step/index.unit.test.ts:1157	compiler	reject:src/step/index.unit.test.ts:1157	-
+src/step/index.unit.test.ts:1163	compiler	reject:src/step/index.unit.test.ts:1163	-
+src/step/index.unit.test.ts:1173	compiler	reject:src/step/index.unit.test.ts:1173	-
+src/step/index.unit.test.ts:1181	compiler	reject:src/step/index.unit.test.ts:1181	-
+src/wasm/jco.unit.test.ts:26	adapted	sdk/preparation_callback_cannot_wait_on_its_own_loader_or_owner,sdk/overlapping_preloads_share_both_success_and_error_and_can_retry	Rust rejects reentrant synchronous loaders. Concurrent waiters share the active attempt.
+src/wasm/jco.unit.test.ts:47	adapted	sdk/code_preparation_is_shared_but_fresh_guests_are_not,sdk/import_factories_are_isolated_and_cleaned_after_startup_failure,abi/two_linked_core_modules_retire_each_malformed_lift_before_recovery	Wasmtime prepares one complete component including all linked core modules.
+src/wasm/jco.unit.test.ts:92	native	sdk/invalid_assets_and_signatures_fail_without_guest_execution,sdk/source_policy_precedes_digest_and_guest_startup	-
+src/wasm/jco.unit.test.ts:106	native	sdk/overlapping_preloads_share_both_success_and_error_and_can_retry	-
+src/wasm/jco.unit.test.ts:130	adapted	sdk/one_loader_retry_and_all_store_configuration_errors_are_observable,sdk/custom_loader_keeps_source_errors_and_bad_exports_retire_the_guest	HTTP is caller supplied through Component::loader. Its status survives as a typed fault.
+src/wasm/jco.unit.test.ts:150	adapted	sdk/import_factories_are_isolated_and_cleaned_after_startup_failure,sdk/native_result_lifting_and_all_setup_failures_are_observable,sdk/store_limits_apply_during_instantiation_and_cleanup_runs_on_rejection	Rust links imports inside the component and releases the store on startup failure.
+src/wasm/jco.unit.test.ts:187	adapted	sdk/persistent_guest_uses_typed_application_errors_and_finite_restart_budget,sdk/a_custom_session_needs_no_metering_adapter,sdk/real_exports_have_normal_gates_and_guest_state_lifetimes	Application versus engine failure is a typed distinction. Disposal belongs to Session.
+src/wasm/jco.unit.test.ts:200	adapted	reject:test/types/wasm.integration.test.ts:36,sdk/blank_names_fail_before_loading_imports_or_claiming_an_owner,sdk/invalid_assets_and_signatures_fail_without_guest_execution	Factory types are compiler checked. The Rust component has no Jco asset map.
+src/workers/config.unit.test.ts:12	native	sdk/thread_launch_and_configuration_errors_are_visible,sdk/warmup_rejections_and_terminal_close_share_the_call_boundary,sdk/worker_limits_are_checked_before_creation_and_task_panics_retire_the_worker,sdk/zero_idle_timeout_is_configuration_failure_on_warmup_and_call,sdk/invalid_persistent_configuration_cannot_partially_warm_a_sibling_group	-
+src/workers/config.unit.test.ts:72	adapted	sdk/invalid_persistent_configuration_cannot_partially_warm_a_sibling_group,sdk/in_flight_parent_child_and_finalizer_plans_are_immutable,rust:worker-shape	Typed factory and immutable definitions replace JavaScript module branding.
+src/workers/config.unit.test.ts:83	adapted	sdk/split_is_inert_and_shared_data_has_an_explicit_identity,sdk/snapshot_structure_is_owned_and_arc_payload_identity_is_preserved,rust:owned-job-data	Rust passes owned values or explicit shared pointers. Graph cloning and transferable buffers are JS-only.
+src/workers/definition.unit.test.ts:7	adapted	sdk/groups_preserve_order_and_apply_three_separate_plugin_layers,sdk/nested_concurrency_runs_inside_the_dedicated_worker,sdk/in_flight_parent_child_and_finalizer_plans_are_immutable	Worker builders are values. Constructing a definition never starts a thread.
+src/workers/definition.unit.test.ts:39	adapted	rust:worker-shape,rust:missing-job-target,sdk/thread_launch_and_configuration_errors_are_visible	Native construction is typed. No import URL or module brand is required.
+src/workers/error.unit.test.ts:6	adapted	sdk/native_worker_sources_keep_task_diagnostics,sdk/worker_error_classification_has_stable_codes,sdk/large_typed_failures_keep_their_values_bound_reports_and_leave_capacity	Native errors preserve their typed source and use bounded projections for reporting.
+src/workers/host.unit.test.ts:16	native	sdk/groups_preserve_order_and_apply_three_separate_plugin_layers,sdk/nested_concurrency_runs_inside_the_dedicated_worker,sdk/contextual_jobs_share_thread_local_state_but_never_their_run	-
+src/workers/host.unit.test.ts:55	adapted	sdk/failed_initialization_disables_only_its_group,sdk/thread_state_machine_covers_setup_runtime_and_replacement	The request channel is typed. Startup failure closes the group.
+src/workers/host.unit.test.ts:100	native	sdk/termination_during_initial_start_cannot_publish_a_ready_worker,sdk/termination_reaches_the_constructor_and_does_not_retry_it,sdk/unresponsive_startup_loses_its_channel_and_can_never_reopen	-
+src/workers/host.unit.test.ts:134	adapted	sdk/large_typed_failures_keep_their_values_bound_reports_and_leave_capacity,sdk/panicking_job_setup_is_local_and_the_next_descriptor_still_runs,sdk/display_panics_never_prevent_cleanup_or_lose_typed_errors	Native values move through a typed channel. Projection and setup panics are isolated separately.
+src/workers/module-url.unit.test.ts:6	reference	-	TypeScript and npm worker module URL resolution has no native thread counterpart.
+src/workers/pool.unit.test.ts:36	native	sdk/dispatch_does_not_wait_for_a_slow_warmup_sibling,sdk/waiting_for_a_slot_respects_concurrent_warmup	-
+src/workers/pool.unit.test.ts:53	adapted	sdk/large_typed_failures_keep_their_values_bound_reports_and_leave_capacity,sdk/panicking_job_setup_is_local_and_the_next_descriptor_still_runs	Native outputs move directly. Failure to clone a job input is tested at the Rust capture boundary.
+src/workers/pool.unit.test.ts:84	native	sdk/failed_initialization_disables_only_its_group,sdk/startup_timeout_and_panics_are_terminal,sdk/abandoned_warmup_retains_its_original_startup_result	-
+src/workers/pool.unit.test.ts:116	native	sdk/recovery_never_replays_work_and_close_can_reopen,sdk/dropped_calls_cancel_and_quarantine_remote_work	-
+src/workers/pool.unit.test.ts:146	native	sdk/deadline_retires_worker_after_drain,sdk/timeout_recovery_is_before_join_and_later_work_uses_one_replacement	-
+src/workers/pool.unit.test.ts:159	native	sdk/failed_replacements_consume_budget_before_the_next_job,sdk/replacement_budget_is_checked_again_after_another_slot_spends_it,sdk/recovery_never_replays_work_and_close_can_reopen	-
+src/workers/pool.unit.test.ts:176	native	sdk/exhausted_budget_cancels_active_siblings_and_rejects_queued_work	-
+src/workers/pool.unit.test.ts:188	adapted	sdk/dropped_calls_cancel_and_quarantine_remote_work,rust:worker-shape	A typed one-shot receiver is unique to each request. Rust has no untrusted reply envelope.
+src/workers/pool.unit.test.ts:228	adapted	sdk/thread_state_machine_covers_setup_runtime_and_replacement,sdk/runtime_panic_inside_the_step_retires_the_slot,sdk/recovery_never_replays_work_and_close_can_reopen	A closed response channel or worker panic retires the slot.
+src/workers/pool.unit.test.ts:246	native	sdk/termination_reaches_the_constructor_and_does_not_retry_it,sdk/termination_during_initial_start_cannot_publish_a_ready_worker	-
+src/workers/pool.unit.test.ts:266	adapted	sdk/terminate_signals_active_work_without_abandoning_the_slot,sdk/close_before_reservation_rejects_the_entire_split_without_starting_workers,sdk/close_after_reservation_drains_queued_jobs_join_and_outer_cleanup	Termination signals active tasks. Graceful close drains reserved work rather than failing it.
+src/workers/pool.unit.test.ts:293	native	sdk/shutdown_attempts_all_slots_and_preserves_every_group_failure	-
+src/workers/pool.unit.test.ts:317	native	sdk/pending_quota_covers_job_hooks_while_idle_excludes_hooks_and_join,sdk/close_after_reservation_drains_queued_jobs_join_and_outer_cleanup,sdk/concurrent_batches_at_the_pending_boundary_admit_atomically	-
+src/workers/pool.unit.test.ts:340	adapted	sdk/one_synchronous_slot_returns_every_queued_reply_in_order	A typed channel and an iterative queue handle synchronous replies without a callback stack.
+src/workers/pool.unit.test.ts:355	reference	-	The native channel API has no reentrant JavaScript dispatch callback or postMessage throw.
+src/workers/pool.unit.test.ts:371	native	sdk/unsafe_cleanup_poisoning_prevents_reuse,sdk/shutdown_attempts_all_slots_and_preserves_every_group_failure,sdk/closing_after_an_abandoned_initializer_limits_the_join_and_preserves_failure	-
+src/workers/pool.unit.test.ts:387	native	sdk/unsafe_cleanup_poisoning_prevents_reuse,sdk/shutdown_attempts_all_slots_and_preserves_every_group_failure,sdk/closing_after_an_abandoned_initializer_limits_the_join_and_preserves_failure	-
+src/workers/pool.unit.test.ts:402	native	sdk/shutdown_attempts_all_slots_and_preserves_every_group_failure	-
+src/workers/pool.unit.test.ts:425	native	sdk/terminal_before_warmup_and_before_first_use_is_idempotent,sdk/close_before_reservation_rejects_the_entire_split_without_starting_workers	-
+src/workers/pool.unit.test.ts:437	native	sdk/unresponsive_startup_loses_its_channel_and_can_never_reopen,sdk/closing_after_an_abandoned_initializer_limits_the_join_and_preserves_failure,sdk/termination_reaches_the_constructor_and_does_not_retry_it	-
+src/workers/pool.unit.test.ts:455	native	sdk/unresponsive_startup_loses_its_channel_and_can_never_reopen,sdk/closing_after_an_abandoned_initializer_limits_the_join_and_preserves_failure,sdk/termination_reaches_the_constructor_and_does_not_retry_it	-
+src/workers/protocol.unit.test.ts:6	reference	-	Native channels use typed single-use response senders. The JavaScript wire format is specific to browser and Node workers.
+src/workers/transport.unit.test.ts:45	adapted	sdk/close_before_reservation_rejects_the_entire_split_without_starting_workers,sdk/termination_reaches_the_constructor_and_does_not_retry_it	Native thread startup has a cooperative signal and no dynamic Node loader.
+src/workers/transport.unit.test.ts:82	reference	-	Platform-specific JavaScript transport selection, parentPort and browser events belong to the reference SDK.
+src/workers/transport.unit.test.ts:127	adapted	sdk/thread_state_machine_covers_setup_runtime_and_replacement,sdk/recovery_never_replays_work_and_close_can_reopen,sdk/shutdown_attempts_all_slots_and_preserves_every_group_failure	Native threads use single-use replies and join handles. A closed response channel is a crash.
+src/workers/transport.unit.test.ts:162	reference	-	Platform-specific JavaScript transport selection, parentPort and browser events belong to the reference SDK.
+src/workers/transport.unit.test.ts:205	reference	-	Platform-specific JavaScript transport selection, parentPort and browser events belong to the reference SDK.
+src/workers/vite.unit.test.ts:17	reference	-	Vite transforms and the JavaScript module resolver run only in the TypeScript package.
+src/workers/vite.unit.test.ts:38	reference	-	Vite transforms and the JavaScript module resolver run only in the TypeScript package.
+src/workers/vite.unit.test.ts:47	reference	-	Vite transforms and the JavaScript module resolver run only in the TypeScript package.
+src/workers/vite.unit.test.ts:63	reference	-	Vite transforms and the JavaScript module resolver run only in the TypeScript package.
+src/workers/vite.unit.test.ts:78	reference	-	Vite transforms and the JavaScript module resolver run only in the TypeScript package.
+src/workers/vite.unit.test.ts:105	reference	-	Vite transforms and the JavaScript module resolver run only in the TypeScript package.
+src/workers/vite.unit.test.ts:147	reference	-	Vite transforms and the JavaScript module resolver run only in the TypeScript package.
+src/workers/vite.unit.test.ts:169	reference	-	Vite transforms and the JavaScript module resolver run only in the TypeScript package.
+test/architecture/boundaries.integration.test.ts:47	adapted	tool:architecture	Cargo resolves each optional feature in isolation. A reviewed dependency inventory and rustc check the crate boundary.
+test/architecture/boundaries.integration.test.ts:99	adapted	tool:architecture	The reviewed Rust facade includes top-level declarations, reexports, macros and prelude names.
+test/architecture/boundaries.integration.test.ts:112	adapted	tool:package	Archives contain crate sources, including private cfg(test) modules, the license, guides and Cargo metadata. Proofs and integration suites remain separate.
+test/architecture/boundaries.integration.test.ts:136	adapted	tool:architecture	Cargo resolves each optional feature in isolation. A reviewed dependency inventory and rustc check the crate boundary.
+test/architecture/boundaries.integration.test.ts:176	adapted	tool:architecture	Cargo resolves each optional feature in isolation. A reviewed dependency inventory and rustc check the crate boundary.
+test/architecture/boundaries.integration.test.ts:198	adapted	tool:architecture	Rust has a single use syntax. The fixture checks ordinary uses against reexports.
+test/architecture/boundaries.integration.test.ts:212	adapted	tool:architecture	Cargo resolves each optional feature in isolation. A reviewed dependency inventory and rustc check the crate boundary.
+test/architecture/package-release.integration.test.ts:7	reference	-	The TypeScript publisher strips proof directives. Rust keeps harnesses in a separate module.
+test/architecture/package-release.integration.test.ts:33	adapted	tool:formal	The Rust audit checks every production decision against its harnesses and negative controls.
+test/architecture/package-release.integration.test.ts:43	adapted	tool:package	Cargo consumers verify byte equality of sources, guides and license in both archives.
+test/architecture/package-release.integration.test.ts:62	adapted	tool:formal	The model and harness audit rejects disabled checks and new assumptions. Rust has no release-time proof comment transformation.
+test/basic-step.integration.test.ts:14	native	sdk/tuple_plugins_transform_each_effective_value_and_one_off_derivations_are_local,reject:test/basic-step.integration.test.ts:160,reject:test/basic-step.integration.test.ts:163,reject:test/basic-step.integration.test.ts:166	-
+test/basic-step.integration.test.ts:21	native	sdk/four_drivers_transport_empty_optional_nested_and_heterogeneous_arguments	-
+test/basic-step.integration.test.ts:29	compiler	reject:test/basic-step.integration.test.ts:29	-
+test/basic-step.integration.test.ts:36	native	sdk/four_drivers_transport_empty_optional_nested_and_heterogeneous_arguments	-
+test/basic-step.integration.test.ts:44	compiler	reject:test/basic-step.integration.test.ts:44	-
+test/basic-step.integration.test.ts:51	native	sdk/typed_orders_share_request_metadata_between_independent_steps,reject:test/basic-step.integration.test.ts:97	-
+test/basic-step.integration.test.ts:97	compiler	reject:test/basic-step.integration.test.ts:97	-
+test/basic-step.integration.test.ts:109	native	sdk/four_drivers_transport_empty_optional_nested_and_heterogeneous_arguments	-
+test/basic-step.integration.test.ts:117	native	sdk/tuple_records_and_enum_inputs_compose_with_flat_and_nested_price_steps	-
+test/basic-step.integration.test.ts:143	native	sdk/tuple_records_and_enum_inputs_compose_with_flat_and_nested_price_steps	-
+test/basic-step.integration.test.ts:152	native	sdk/tuple_plugins_transform_each_effective_value_and_one_off_derivations_are_local,reject:test/basic-step.integration.test.ts:160,reject:test/basic-step.integration.test.ts:163,reject:test/basic-step.integration.test.ts:166	-
+test/basic-step.integration.test.ts:160	compiler	reject:test/basic-step.integration.test.ts:160	-
+test/basic-step.integration.test.ts:163	compiler	reject:test/basic-step.integration.test.ts:163	-
+test/basic-step.integration.test.ts:166	compiler	reject:test/basic-step.integration.test.ts:166	-
+test/concurrency/alignment.integration.test.ts:12	native	sdk/clones_share_only_explicit_budgets_and_new_definitions_are_independent	-
+test/concurrency/alignment.integration.test.ts:45	native	sdk/clones_share_only_explicit_budgets_and_new_definitions_are_independent	-
+test/concurrency/alignment.integration.test.ts:85	native	sdk/sibling_signals_are_shared_within_one_call_and_isolated_from_the_next,sdk/split_is_inert_and_shared_data_has_an_explicit_identity	-
+test/concurrency/alignment.integration.test.ts:103	native	sdk/cancelling_one_run_drains_active_work_skips_its_queue_and_leaves_siblings_live	-
+test/concurrency/alignment.integration.test.ts:152	native	sdk/a_failed_job_keeps_both_causes_through_aggregate_recovery	-
+test/concurrency/concurrent.integration.test.ts:22	adapted	sdk/typed_nested_records_preserve_shape_and_share_parent_state,sdk/nested_concurrency_runs_inside_the_dedicated_worker,sdk/direct_jobs_have_the_same_four_call_paths_and_aggregate_order	Functions become typed steps before registration.
+test/concurrency/concurrent.integration.test.ts:42	adapted	sdk/split_is_inert_and_shared_data_has_an_explicit_identity,sdk/a_failed_job_keeps_both_causes_through_aggregate_recovery	Shared closures and non-copyable errors retain identity through Arc.
+test/concurrency/concurrent.integration.test.ts:75	native	sdk/split_is_inert_and_shared_data_has_an_explicit_identity	-
+test/concurrency/concurrent.integration.test.ts:95	native	sdk/fifo_skips_saturated_groups_and_keeps_slots_during_task_cleanup,sdk/sixty_four_shared_calls_collect_all_192_jobs_once_with_independent_limits	-
+test/concurrency/concurrent.integration.test.ts:130	native	sdk/shared_capacity_extends_through_the_actual_finalizer,sdk/failed_input_and_output_keep_the_slot_through_async_cleanup	-
+test/concurrency/concurrent.integration.test.ts:174	native	sdk/all_and_collect_retain_actual_errors_in_logical_order,sdk/a_failed_job_keeps_both_causes_through_aggregate_recovery,abi/jobs_and_owners_match_typescript_for_all_failure_subsets	-
+test/concurrency/concurrent.integration.test.ts:217	native	sdk/pre_cancelled_calls_recover_and_finalize_without_split_or_join,sdk/a_failed_job_keeps_both_causes_through_aggregate_recovery	-
+test/concurrency/concurrent.integration.test.ts:247	native	sdk/typed_nested_records_preserve_shape_and_share_parent_state,sdk/shared_frames_across_every_capture_phase_and_completion_order,sdk/overlapping_invocations_keep_frames_and_private_state_separate	-
+test/concurrency/concurrent.integration.test.ts:276	native	sdk/concurrent_batches_at_the_pending_boundary_admit_atomically,sdk/cancelled_waiter_leaves_the_fifo_and_reopens_exactly_its_own_slot	-
+test/concurrency/concurrent.integration.test.ts:310	native	sdk/cancelling_one_run_drains_active_work_skips_its_queue_and_leaves_siblings_live,sdk/deadline_cancels_queued_work_first_and_drains_the_running_job	-
+test/concurrency/concurrent.integration.test.ts:356	native	sdk/sibling_signals_are_shared_within_one_call_and_isolated_from_the_next,sdk/cancelling_one_run_drains_active_work_skips_its_queue_and_leaves_siblings_live	-
+test/concurrency/concurrent.integration.test.ts:384	native	sdk/pre_cancelled_calls_recover_and_finalize_without_split_or_join	-
+test/concurrency/concurrent.integration.test.ts:412	native	sdk/deadline_during_split_job_or_join_drains_even_non_cooperative_work,sdk/late_join_is_drained_and_preserves_its_failure_over_a_timeout	-
+test/concurrency/concurrent.integration.test.ts:448	adapted	sdk/direct_jobs_have_the_same_four_call_paths_and_aggregate_order,sdk/clones_share_only_explicit_budgets_and_new_definitions_are_independent,sdk/in_flight_parent_child_and_finalizer_plans_are_immutable	Rust captures settings by value. Empty splits retain typed groups.
+test/concurrency/concurrent.integration.test.ts:467	adapted	sdk/complete_admission_and_split_ownership,sdk/tuple_validation_is_atomic_and_late_errors_do_not_disappear,rust:job-origin,rust:job-route	Closed Rust job shapes prevent sparse, cyclic and untyped descriptor trees.
+test/concurrency/concurrent.integration.test.ts:506	adapted	sdk/admission_and_deadlines_across_the_same_definition,sdk/deadline_without_an_adapter_is_a_typed_configuration_failure,rust:missing-job-target,rust:invalid-adapter	Rust checks mode and callable types at compile time and limits at runtime.
+test/concurrency/context.integration.test.ts:23	native	sdk/shared_frames_across_every_capture_phase_and_completion_order	-
+test/concurrency/context.integration.test.ts:119	native	sdk/nested_history_tracks_child_completion_and_its_own_live_parent	-
+test/concurrency/context.integration.test.ts:156	native	sdk/shared_frames_across_every_capture_phase_and_completion_order,sdk/overlapping_invocations_keep_frames_and_private_state_separate	-
+test/concurrency/context.integration.test.ts:179	native	sdk/in_flight_parent_child_and_finalizer_plans_are_immutable	-
+test/concurrency/edges.integration.test.ts:12	native	sdk/sixty_four_shared_calls_collect_all_192_jobs_once_with_independent_limits,sdk/fifo_skips_saturated_groups_and_keeps_slots_during_task_cleanup	-
+test/concurrency/edges.integration.test.ts:47	native	sdk/failed_input_and_output_keep_the_slot_through_async_cleanup	-
+test/concurrency/edges.integration.test.ts:97	native	sdk/a_failed_job_keeps_both_causes_through_aggregate_recovery,sdk/failed_input_and_output_keep_the_slot_through_async_cleanup	-
+test/concurrency/edges.integration.test.ts:135	adapted	sdk/all_and_collect_retain_actual_errors_in_logical_order,sdk/display_panics_never_prevent_cleanup_or_lose_typed_errors,sdk/job_construction_panic_is_local_and_releases_the_slot	Typed domain values are retained. Panics use a runtime cause.
+test/concurrency/edges.integration.test.ts:160	native	sdk/cancelled_waiter_leaves_the_fifo_and_reopens_exactly_its_own_slot	-
+test/concurrency/edges.integration.test.ts:195	native	sdk/deadline_during_split_job_or_join_drains_even_non_cooperative_work	-
+test/concurrency/edges.integration.test.ts:237	adapted	sdk/local_cancellation_does_not_leak_to_siblings,sdk/listeners_racing_ancestor_cancellation_never_lose_the_notification,sdk/sibling_signals_are_shared_within_one_call_and_isolated_from_the_next	Dropping a future unregisters its listener. Cancellation uses linked scopes.
+test/concurrency/edges.integration.test.ts:270	native	sdk/both_executors_recover_batch_failures_but_never_own_input_failures,sdk/split_or_join_rejection_survives_a_racing_abort	-
+test/concurrency/edges.integration.test.ts:302	adapted	sdk/cancellation_while_splitting_skips_all_jobs_and_join,sdk/cancelling_one_run_drains_active_work_skips_its_queue_and_leaves_siblings_live	A cancelled split cannot dispatch. Rust descriptors have no user getters.
+test/concurrency/edges.integration.test.ts:323	adapted	sdk/split_is_inert_and_shared_data_has_an_explicit_identity,sdk/repeated_descriptors_keep_logical_paths_when_four_jobs_finish_backwards	Names are values, never property lookups. Each occurrence executes.
+test/concurrency/model.integration.test.ts:6	native	sdk/one_completion_opens_exactly_one_of_two_group_slots	-
+test/concurrency/model.integration.test.ts:41	native	sdk/sixty_four_shared_calls_collect_all_192_jobs_once_with_independent_limits	-
+test/concurrency/shape-roundtrip.integration.test.ts:11	native	sdk/repeated_descriptors_keep_logical_paths_when_four_jobs_finish_backwards	-
+test/concurrency/shape-roundtrip.integration.test.ts:63	adapted	sdk/complete_admission_and_split_ownership,reject:test/types/concurrency.integration.test.ts:21	Rust job trees are typed tuples, arrays or vectors. Sparse prototypes and a dynamic 256-level check do not exist.
+test/context.integration.test.ts:85	native	sdk/context_scenarios_record_only_the_seeded_run_and_selected_plugin	-
+test/context.integration.test.ts:105	native	sdk/context_scenarios_record_only_the_seeded_run_and_selected_plugin	-
+test/context.integration.test.ts:122	native	sdk/context_scenarios_record_only_the_seeded_run_and_selected_plugin	-
+test/context.integration.test.ts:139	native	sdk/context_scenarios_record_only_the_seeded_run_and_selected_plugin	-
+test/context.integration.test.ts:159	native	sdk/context_scenarios_record_only_the_seeded_run_and_selected_plugin	-
+test/context.integration.test.ts:182	native	sdk/context_scenarios_record_only_the_seeded_run_and_selected_plugin	-
+test/context.integration.test.ts:200	native	sdk/context_scenarios_record_only_the_seeded_run_and_selected_plugin	-
+test/context.integration.test.ts:223	native	sdk/context_scenarios_record_only_the_seeded_run_and_selected_plugin	-
+test/context.integration.test.ts:239	native	sdk/typed_orders_share_request_metadata_between_independent_steps	-
+test/fixtures/order-processing.integration.test.ts:6	native	sdk/parse_validate_price_and_audit_runs_only_on_success	-
+test/multi-pipe.integration.test.ts:74	native	sdk/nested_targeting_within_an_existing_pipeline_does_not_mutate_siblings	-
+test/multi-pipe.integration.test.ts:84	adapted	sdk/nested_targeting_within_an_existing_pipeline_does_not_mutate_siblings	Rust explicitly wraps functions with step before chaining.
+test/multi-pipe.integration.test.ts:98	adapted	sdk/nested_targeting_within_an_existing_pipeline_does_not_mutate_siblings	Rust explicitly wraps functions with step before chaining.
+test/multi-pipe.integration.test.ts:108	adapted	sdk/nested_targeting_within_an_existing_pipeline_does_not_mutate_siblings	Rust explicitly wraps functions with step before chaining.
+test/multi-pipe.integration.test.ts:117	adapted	sdk/nested_targeting_within_an_existing_pipeline_does_not_mutate_siblings	Rust explicitly wraps functions with step before chaining.
+test/multi-pipe.integration.test.ts:127	adapted	sdk/nested_targeting_within_an_existing_pipeline_does_not_mutate_siblings	Rust explicitly wraps functions with step before chaining.
+test/multi-pipe.integration.test.ts:136	native	sdk/nested_targeting_within_an_existing_pipeline_does_not_mutate_siblings	-
+test/multi-pipe.integration.test.ts:147	native	sdk/nested_targeting_within_an_existing_pipeline_does_not_mutate_siblings	-
+test/multi-pipe.integration.test.ts:154	native	sdk/nested_targeting_within_an_existing_pipeline_does_not_mutate_siblings	-
+test/multi-pipe.integration.test.ts:161	native	sdk/nested_targeting_within_an_existing_pipeline_does_not_mutate_siblings	-
+test/multi-pipe.integration.test.ts:177	native	sdk/three_nested_pipelines_share_seeded_history_in_child_completion_order	-
+test/multi-pipe.integration.test.ts:266	native	sdk/tuple_records_and_enum_inputs_compose_with_flat_and_nested_price_steps	-
+test/parse-pipe.integration.test.ts:32	native	sdk/targeted_json_recovery_keeps_the_property_argument	-
+test/parse-pipe.integration.test.ts:41	native	sdk/targeted_json_recovery_keeps_the_property_argument	-
+test/parse-pipe.integration.test.ts:56	native	sdk/targeted_json_recovery_keeps_the_property_argument	-
+test/pipe-matrix.integration.test.ts:66	native	sdk/numeric_chain_supports_first_middle_outer_and_temporary_transformations	-
+test/pipe-matrix.integration.test.ts:73	adapted	sdk/numeric_chain_supports_first_middle_outer_and_temporary_transformations	Rust explicitly wraps functions with step before chaining.
+test/pipe-matrix.integration.test.ts:87	adapted	sdk/numeric_chain_supports_first_middle_outer_and_temporary_transformations	Rust explicitly wraps functions with step before chaining.
+test/pipe-matrix.integration.test.ts:98	native	sdk/numeric_chain_supports_first_middle_outer_and_temporary_transformations	-
+test/pipe-matrix.integration.test.ts:105	native	sdk/numeric_chain_supports_first_middle_outer_and_temporary_transformations	-
+test/pipe-matrix.integration.test.ts:112	native	sdk/numeric_chain_supports_first_middle_outer_and_temporary_transformations	-
+test/pipe-matrix.integration.test.ts:122	native	sdk/numeric_chain_supports_first_middle_outer_and_temporary_transformations	-
+test/pipe-matrix.integration.test.ts:132	native	sdk/numeric_chain_supports_first_middle_outer_and_temporary_transformations	-
+test/pipe-matrix.integration.test.ts:139	adapted	sdk/numeric_chain_supports_first_middle_outer_and_temporary_transformations	Rust derives a new value with the same ID. Earlier definitions stay unchanged.
+test/pipe-matrix.integration.test.ts:149	native	sdk/numeric_chain_supports_first_middle_outer_and_temporary_transformations	-
+test/pipe-matrix.integration.test.ts:156	adapted	sdk/numeric_chain_supports_first_middle_outer_and_temporary_transformations	Rust derives a new value with the same ID. Earlier definitions stay unchanged.
+test/pipe-matrix.integration.test.ts:175	native	sdk/numeric_chain_supports_first_middle_outer_and_temporary_transformations	-
+test/pipe-matrix.integration.test.ts:185	native	sdk/tuple_records_and_enum_inputs_compose_with_flat_and_nested_price_steps	-
+test/properties/models.integration.test.ts:23	native	abi/same_generated_arithmetic_graphs_in_both_modes	-
+test/properties/models.integration.test.ts:48	native	abi/same_registration_command_sequences_preserve_order_and_temporary_scope	-
+test/properties/models.integration.test.ts:101	native	abi/same_arbitrary_json_values_survive_tuple_transport	-
+test/properties/models.integration.test.ts:113	native	abi/same_generated_diagnostics_serialize_without_consuming_the_original	-
+test/properties/models.integration.test.ts:127	native	abi/same_overlapping_invocations_have_independent_state	-
+test/properties/models.integration.test.ts:147	native	abi/same_recovery_and_propagation_cases_keep_failed_history	-
+test/regressions/callable.integration.test.ts:18	adapted	sdk/four_call_paths_keep_tuple_order_ids_and_owned_metadata	Rust checks direct, run, run_with, clone and bound closure calls. Function.call and apply belong to JavaScript.
+test/regressions/callable.integration.test.ts:37	adapted	sdk/four_call_paths_keep_tuple_order_ids_and_owned_metadata,sdk/tuple_plugins_transform_each_effective_value_and_one_off_derivations_are_local,sdk/numeric_chain_supports_first_middle_outer_and_temporary_transformations	Rust derives a new value with the same ID. Earlier definitions stay unchanged.
+test/regressions/callable.integration.test.ts:46	adapted	sdk/four_call_paths_keep_tuple_order_ids_and_owned_metadata,sdk/builder_presence_and_runtime_metadata_are_separate_from_definitions	Typed fields and owned metadata take the place of JavaScript proxy traps.
+test/regressions/callable.integration.test.ts:80	native	sdk/four_drivers_transport_empty_optional_nested_and_heterogeneous_arguments	-
+test/regressions/callable.integration.test.ts:85	adapted	sdk/four_call_paths_keep_tuple_order_ids_and_owned_metadata,sdk/tuple_plugins_transform_each_effective_value_and_one_off_derivations_are_local,sdk/numeric_chain_supports_first_middle_outer_and_temporary_transformations	Rust derives a new value with the same ID. Earlier definitions stay unchanged.
+test/regressions/callable.integration.test.ts:102	native	sdk/four_drivers_transport_empty_optional_nested_and_heterogeneous_arguments	-
+test/regressions/callable.integration.test.ts:122	native	sdk/duplicate_child_and_parent_names_reject_before_plugins	-
+test/regressions/errors-and-retention.integration.test.ts:41	adapted	sdk/typed_causes_round_trip_as_reports_without_serializing_the_native_payload	Rust serializes bounded reports and keeps causes in memory. Symbols and functions have native substitutes.
+test/regressions/errors-and-retention.integration.test.ts:49	adapted	sdk/the_logging_projection_is_bounded_and_keeps_utf8_intact,sdk/typed_causes_round_trip_as_reports_without_serializing_the_native_payload	Compound causes remain opaque to serde. User Debug implementations must be trusted and bounded.
+test/regressions/errors-and-retention.integration.test.ts:78	native	sdk/display_panics_never_prevent_cleanup_or_lose_typed_errors,sdk/failed_formatter_without_overflow_produces_a_safe_placeholder,sdk/typed_causes_round_trip_as_reports_without_serializing_the_native_payload	-
+test/regressions/errors-and-retention.integration.test.ts:96	reference	-	Runtime validation of JavaScript catalog codes has no matching Rust API.
+test/regressions/errors-and-retention.integration.test.ts:110	adapted	rust:typed-source,rust:native-diagnostic	Rust identifies native errors by their type.
+test/regressions/errors-and-retention.integration.test.ts:124	native	sdk/ten_thousand_calls_keep_one_snapshot_per_id_and_release_old_inputs	-
+test/regressions/errors-and-retention.integration.test.ts:148	native	sdk/snapshot_structure_is_owned_and_arc_payload_identity_is_preserved	-
+test/regressions/errors-and-retention.integration.test.ts:169	native	sdk/snapshot_structure_is_owned_and_arc_payload_identity_is_preserved	-
+test/regressions/finally.integration.test.ts:42	native	sdk/all_drivers_keep_each_typed_failure_and_close_the_cleanup_frame,sdk/all_hook_presence_masks_follow_phase_order_in_four_modes,abi/compare_all_driver_modes_and_interacting_hook_failures	-
+test/regressions/finally.integration.test.ts:98	native	sdk/cleanup_keeps_the_first_error_and_runs_skipped_registrations,sdk/duplicate_rejecting_finalizers_drain_in_registration_then_enclosing_order,abi/compare_all_driver_modes_and_interacting_hook_failures	-
+test/regressions/finally.integration.test.ts:163	native	sdk/all_drivers_keep_each_typed_failure_and_close_the_cleanup_frame	-
+test/regressions/finally.integration.test.ts:189	native	sdk/cleanup_keeps_the_first_error_and_runs_skipped_registrations,abi/compare_all_driver_modes_and_interacting_hook_failures	-
+test/regressions/finally.integration.test.ts:209	adapted	reject:src/plugin/index.unit.test.ts:630,reject:src/pipe/index.unit.test.ts:815,sdk/all_drivers_keep_each_typed_failure_and_close_the_cleanup_frame	Incorrect tuple shapes fail compilation. Runtime gate errors still run finalizers.
+test/regressions/finally.integration.test.ts:223	adapted	sdk/dynamic_removal_is_local_and_never_changes_types,sdk/tuple_plugins_transform_each_effective_value_and_one_off_derivations_are_local	Rust derives a new value with the same ID. Earlier definitions stay unchanged.
+test/regressions/finally.integration.test.ts:248	adapted	sdk/in_flight_parent_child_and_finalizer_plans_are_immutable	Rust derives a new value with the same ID. Earlier definitions stay unchanged.
+test/regressions/finally.integration.test.ts:275	native	sdk/caller_gate_failures_release_admission_without_retiring_a_healthy_guest,sdk/cleanup_keeps_the_first_error_and_runs_skipped_registrations	-
+test/regressions/finally.integration.test.ts:311	native	sdk/shared_frames_across_every_capture_phase_and_completion_order,sdk/duplicate_rejecting_finalizers_drain_in_registration_then_enclosing_order	-
+test/regressions/finally.integration.test.ts:340	native	sdk/duplicate_rejecting_finalizers_drain_in_registration_then_enclosing_order,sdk/unwinding_recovery_preserves_child_cleanup_and_enclosing_cleanup	-
+test/regressions/finally.integration.test.ts:366	native	sdk/shared_frames_across_every_capture_phase_and_completion_order	-
+test/regressions/finally.integration.test.ts:395	native	sdk/duplicate_rejecting_finalizers_drain_in_registration_then_enclosing_order	-
+test/regressions/finally.integration.test.ts:418	native	sdk/builder_presence_and_runtime_metadata_are_separate_from_definitions,sdk/asynchronous_cleanup_and_recovery_use_current_run,reject:test/types/finally.integration.test.ts:15	-
+test/regressions/finally.integration.test.ts:457	adapted	reject:test/types/finally.integration.test.ts:23,reject:test/types/finally.integration.test.ts:25,sdk/panic_in_async_finalizer_is_isolated	Synchronous cleanup cannot return a future. Remaining finalizers run after panics and async rejections.
+test/regressions/hostile-boundaries.integration.test.ts:19	adapted	sdk/four_call_paths_keep_tuple_order_ids_and_owned_metadata,rust:immutable-definition,rust:private-hook-name	Rust derives a new value with the same ID. Earlier definitions stay unchanged.
+test/regressions/hostile-boundaries.integration.test.ts:30	adapted	sdk/rejection_and_caller_mutation_cannot_replace_the_original_input,rust:borrowed-error-input	An error handler borrows the effective input. Owned copies isolate changes to the tuple.
+test/regressions/hostile-boundaries.integration.test.ts:56	adapted	sdk/rejection_and_caller_mutation_cannot_replace_the_original_input,sdk/snapshot_structure_is_owned_and_arc_payload_identity_is_preserved	Rust moves typed values and caller aliases require an explicit clone or shared ownership.
+test/regressions/hostile-boundaries.integration.test.ts:83	adapted	sdk/four_call_paths_keep_tuple_order_ids_and_owned_metadata,sdk/builder_presence_and_runtime_metadata_are_separate_from_definitions,rust:private-hook-name	Typed fields and owned metadata take the place of JavaScript proxy traps.
+test/regressions/hostile-boundaries.integration.test.ts:97	adapted	rust:step-callable	Static Rust signatures reject invalid registration before a plan can run.
+test/regressions/hostile-boundaries.integration.test.ts:136	adapted	rust:metadata-fields,rust:metadata-shape,rust:metadata-phase,rust:native-diagnostic	Rust frames have required fields and diagnostic creation is private. The JS catalog remains reference-only.
+test/regressions/hostile-boundaries.integration.test.ts:142	adapted	rust:metadata-fields,rust:metadata-shape,rust:metadata-phase,rust:native-diagnostic	Rust frames have required fields and diagnostic creation is private. The JS catalog remains reference-only.
+test/regressions/hostile-boundaries.integration.test.ts:160	adapted	rust:metadata-shape,rust:invalid-error-frame	Optional names and trace elements have concrete Rust types.
+test/regressions/hostile-boundaries.integration.test.ts:187	adapted	sdk/typed_causes_round_trip_as_reports_without_serializing_the_native_payload,sdk/all_drivers_keep_each_typed_failure_and_close_the_cleanup_frame	Rust preserves the native cause type. A report never traverses JS prototype getters.
+test/regressions/hostile-boundaries.integration.test.ts:233	reference	-	Absent JavaScript Error properties and long prototype chains are JS-specific.
+test/regressions/lifecycle.integration.test.ts:32	adapted	sdk/all_drivers_keep_each_typed_failure_and_close_the_cleanup_frame	All four drivers preserve eight typed payloads across each phase. JavaScript thrown-value normalization runs in the reference.
+test/regressions/lifecycle.integration.test.ts:74	native	sdk/all_hook_presence_masks_follow_phase_order_in_four_modes	-
+test/regressions/lifecycle.integration.test.ts:111	native	abi/compare_all_driver_modes_and_interacting_hook_failures,sdk/translation_is_ordered_recovery_short_circuits_and_output_runs_once,sdk/output_failure_skips_recovery_and_keeps_its_source,sdk/fallible_gates_widen_errors_without_entering_recovery	-
+test/regressions/lifecycle.integration.test.ts:144	native	abi/compare_all_driver_modes_and_interacting_hook_failures,sdk/translation_is_ordered_recovery_short_circuits_and_output_runs_once,sdk/output_failure_skips_recovery_and_keeps_its_source,sdk/fallible_gates_widen_errors_without_entering_recovery	-
+test/regressions/lifecycle.integration.test.ts:168	native	abi/compare_all_driver_modes_and_interacting_hook_failures,sdk/translation_is_ordered_recovery_short_circuits_and_output_runs_once,sdk/output_failure_skips_recovery_and_keeps_its_source,sdk/fallible_gates_widen_errors_without_entering_recovery	-
+test/regressions/ownership-boundaries.integration.test.ts:9	native	sdk/split_or_join_rejection_survives_a_racing_abort,sdk/late_join_is_drained_and_preserves_its_failure_over_a_timeout	-
+test/regressions/ownership-boundaries.integration.test.ts:43	native	sdk/close_before_reservation_rejects_the_entire_split_without_starting_workers,sdk/close_after_reservation_drains_queued_jobs_join_and_outer_cleanup	-
+test/regressions/ownership-boundaries.integration.test.ts:77	adapted	sdk/custom_loader_keeps_source_errors_and_bad_exports_retire_the_guest,abi/two_linked_core_modules_retire_each_malformed_lift_before_recovery	No user-provided classifier can override Wasmtime binding failures.
+test/regressions/proof-boundaries.integration.test.ts:16	adapted	sdk/the_logging_projection_is_bounded_and_keeps_utf8_intact,sdk/diagnostic_limits_are_inclusive_per_list_even_with_large_siblings	Rust caps trace and cleanup lists separately at 100 and strings at 1024 scalars.
+test/regressions/proof-boundaries.integration.test.ts:31	adapted	sdk/admission_handles_zero_full_and_overflow	Native counters use checked usize operations at their machine limit.
+test/regressions/proof-boundaries.integration.test.ts:43	adapted	sdk/snapshot_structure_is_owned_and_arc_payload_identity_is_preserved,sdk/four_drivers_transport_empty_optional_nested_and_heterogeneous_arguments	Option and Arc model absent and shared values in owned tuples.
+test/regressions/proof-boundaries.integration.test.ts:54	adapted	sdk/dynamic_removal_is_local_and_never_changes_types,sdk/inspect_and_filter_specific_children_under_outer_layers,sdk/in_flight_parent_child_and_finalizer_plans_are_immutable	Selection and filtering derive a new registration plan with a stable extent.
+test/regressions/proof-boundaries.integration.test.ts:76	reference	-	UTF-16 source editing and worker binding insertion belong to the Vite plugin.
+test/regressions/proof-boundaries.integration.test.ts:87	reference	-	Wasmtime compares 32 digest bytes directly. Hexadecimal text formatting belongs to Jco.
+test/regressions/sync-and-plugins.integration.test.ts:40	adapted	reject:test/types/consumer.integration.test.ts:46,reject:test/types/consumer.integration.test.ts:49,reject:test/types/consumer.integration.test.ts:51,reject:test/types/consumer.integration.test.ts:53,reject:test/types/consumer.integration.test.ts:55,reject:test/types/consumer.integration.test.ts:57,reject:test/types/finally.integration.test.ts:23	Async callbacks in synchronous code are checked by rustc. Native futures have no unhandled JS rejection mechanism.
+test/regressions/sync-and-plugins.integration.test.ts:60	adapted	reject:test/types/consumer.integration.test.ts:46,reject:test/types/consumer.integration.test.ts:49,reject:test/types/consumer.integration.test.ts:51,reject:test/types/consumer.integration.test.ts:53,reject:test/types/consumer.integration.test.ts:55,reject:test/types/consumer.integration.test.ts:57,reject:test/types/finally.integration.test.ts:23	Async callbacks in synchronous code are checked by rustc. Native futures have no unhandled JS rejection mechanism.
+test/regressions/sync-and-plugins.integration.test.ts:81	adapted	rust:input-hook,rust:output-hook,rust:recovery-hook,rust:finalizer-hook	Static Rust signatures reject invalid registration before a plan can run.
+test/regressions/sync-and-plugins.integration.test.ts:92	adapted	rust:empty-definition,reject:src/plugin/index.unit.test.ts:554	Static Rust signatures reject invalid registration before a plan can run.
+test/regressions/sync-and-plugins.integration.test.ts:99	reference	-	JavaScript callable property descriptors are tested only by the original implementation.
+test/regressions/sync-and-plugins.integration.test.ts:105	adapted	sdk/builder_presence_and_runtime_metadata_are_separate_from_definitions,rust:private-hook-name	The typed empty slot and private plugin ID prevent these dynamic overrides.
+test/regressions/sync-and-plugins.integration.test.ts:130	reference	-	Custom thenables and Promise subclass species are JavaScript mechanisms.
+test/regressions/sync-and-plugins.integration.test.ts:156	reference	-	Custom thenables and Promise subclass species are JavaScript mechanisms.
+test/regressions/sync-and-plugins.integration.test.ts:169	native	sdk/all_six_builder_orders_keep_the_same_effective_input_and_output	-
+test/regressions/sync-and-plugins.integration.test.ts:203	adapted	reject:test/types/consumer.integration.test.ts:46,reject:test/types/consumer.integration.test.ts:49,reject:test/types/consumer.integration.test.ts:51,reject:test/types/consumer.integration.test.ts:53,reject:test/types/consumer.integration.test.ts:55,reject:test/types/consumer.integration.test.ts:57,reject:test/types/finally.integration.test.ts:23	Async callbacks in synchronous code are checked by rustc. Native futures have no unhandled JS rejection mechanism.
+test/regressions/sync-and-plugins.integration.test.ts:212	adapted	reject:src/pipe/index.unit.test.ts:893,reject:src/pipe/index.unit.test.ts:906	Rust uses typed child accessors instead of looking up a supplied target string.
+test/regressions/verified-traces.integration.test.ts:17	native	abi/compare_all_driver_modes_and_interacting_hook_failures,sdk/all_drivers_keep_each_typed_failure_and_close_the_cleanup_frame,sdk/all_hook_presence_masks_follow_phase_order_in_four_modes	-
+test/regressions/verified-traces.integration.test.ts:109	adapted	sdk/in_flight_parent_child_and_finalizer_plans_are_immutable	Rust uses the immutable definition throughout. Later derivations never change the next child of an existing plan.
+test/regressions/verified-traces.integration.test.ts:127	native	sdk/flat_and_both_nested_groupings_preserve_each_intermediate_argument	-
+test/regressions/verified-traces.integration.test.ts:162	native	sdk/repeated_plugin_id_shares_state_without_redirecting_active_frames	-
+test/resources/concurrency.integration.test.ts:13	native	sdk/completed_concurrent_jobs_release_every_descriptor_in_both_scopes	-
+test/resources/retention.integration.test.ts:29	native	sdk/ten_thousand_calls_keep_one_snapshot_per_id_and_release_old_inputs	-
+test/resources/wasm.integration.test.ts:7	native	sdk/persistent_exports_release_all_owned_results_before_shutdown	-
+test/single-pipe.integration.test.ts:8	adapted	sdk/numeric_chain_supports_first_middle_outer_and_temporary_transformations,sdk/each_position_rebuilds_the_chain_and_preserves_outer_configuration	Rust explicitly wraps functions with step before chaining.
+test/single-pipe.integration.test.ts:22	compiler	reject:test/single-pipe.integration.test.ts:22	-
+test/single-pipe.integration.test.ts:29	adapted	sdk/numeric_chain_supports_first_middle_outer_and_temporary_transformations,sdk/each_position_rebuilds_the_chain_and_preserves_outer_configuration	Rust explicitly wraps functions with step before chaining.
+test/single-pipe.integration.test.ts:40	adapted	sdk/numeric_chain_supports_first_middle_outer_and_temporary_transformations,sdk/each_position_rebuilds_the_chain_and_preserves_outer_configuration	Rust explicitly wraps functions with step before chaining.
+test/single-pipe.integration.test.ts:64	adapted	sdk/numeric_chain_supports_first_middle_outer_and_temporary_transformations,sdk/each_position_rebuilds_the_chain_and_preserves_outer_configuration	Rust explicitly wraps functions with step before chaining.
+test/single-step-plugin.integration.test.ts:18	native	sdk/tuple_plugins_transform_each_effective_value_and_one_off_derivations_are_local	-
+test/single-step-plugin.integration.test.ts:32	native	sdk/tuple_plugins_transform_each_effective_value_and_one_off_derivations_are_local	-
+test/single-step-plugin.integration.test.ts:46	native	sdk/tuple_plugins_transform_each_effective_value_and_one_off_derivations_are_local	-
+test/single-step-plugin.integration.test.ts:62	native	sdk/tuple_plugins_transform_each_effective_value_and_one_off_derivations_are_local	-
+test/single-step-plugin.integration.test.ts:71	native	sdk/tuple_plugins_transform_each_effective_value_and_one_off_derivations_are_local	-
+test/single-step-plugin.integration.test.ts:86	native	sdk/tuple_plugins_transform_each_effective_value_and_one_off_derivations_are_local	-
+test/single-step-plugin.integration.test.ts:100	adapted	sdk/tuple_plugins_transform_each_effective_value_and_one_off_derivations_are_local	Rust derives a new value with the same ID. Earlier definitions stay unchanged.
+test/single-step-plugin.integration.test.ts:119	adapted	sdk/tuple_plugins_transform_each_effective_value_and_one_off_derivations_are_local	Rust derives a new value with the same ID. Earlier definitions stay unchanged.
+test/single-step-plugin.integration.test.ts:148	native	sdk/translation_is_ordered_recovery_short_circuits_and_output_runs_once	-
+test/single-step-plugin.integration.test.ts:166	native	sdk/translation_is_ordered_recovery_short_circuits_and_output_runs_once	-
+test/single-step-plugin.integration.test.ts:172	native	sdk/translation_is_ordered_recovery_short_circuits_and_output_runs_once	-
+test/single-step-plugin.integration.test.ts:193	native	sdk/translation_is_ordered_recovery_short_circuits_and_output_runs_once	-
+test/single-step-plugin.integration.test.ts:208	native	sdk/translation_is_ordered_recovery_short_circuits_and_output_runs_once	-
+test/single-step-plugin.integration.test.ts:236	native	sdk/translation_is_ordered_recovery_short_circuits_and_output_runs_once	-
+test/single-step-plugin.integration.test.ts:255	adapted	sdk/translation_is_ordered_recovery_short_circuits_and_output_runs_once	Rust derives a new value with the same ID. Earlier definitions stay unchanged.
+test/single-step-plugin.integration.test.ts:273	native	sdk/context_scenarios_record_only_the_seeded_run_and_selected_plugin,sdk/scoped_hooks_share_invocation_state_and_retain_only_explicit_state	-
+test/single-step-plugin.integration.test.ts:308	native	reject:test/single-step-plugin.integration.test.ts:315,reject:test/single-step-plugin.integration.test.ts:322,reject:test/single-step-plugin.integration.test.ts:331,reject:test/single-step-plugin.integration.test.ts:343	-
+test/single-step-plugin.integration.test.ts:315	compiler	reject:test/single-step-plugin.integration.test.ts:315	-
+test/single-step-plugin.integration.test.ts:322	compiler	reject:test/single-step-plugin.integration.test.ts:322	-
+test/single-step-plugin.integration.test.ts:331	compiler	reject:test/single-step-plugin.integration.test.ts:331	-
+test/single-step-plugin.integration.test.ts:343	compiler	reject:test/single-step-plugin.integration.test.ts:343	-
+test/types/concurrency.integration.test.ts:1	compiler	sdk/typed_nested_records_preserve_shape_and_share_parent_state,sdk/all_and_collect_retain_actual_errors_in_logical_order,sdk/direct_jobs_have_the_same_four_call_paths_and_aggregate_order	-
+test/types/concurrency.integration.test.ts:17	compiler	reject:test/types/concurrency.integration.test.ts:17	-
+test/types/concurrency.integration.test.ts:21	compiler	reject:test/types/concurrency.integration.test.ts:21	-
+test/types/concurrency.integration.test.ts:39	compiler	reject:test/types/concurrency.integration.test.ts:39	-
+test/types/concurrency.integration.test.ts:41	compiler	reject:test/types/concurrency.integration.test.ts:41	-
+test/types/concurrency.integration.test.ts:43	compiler	reject:test/types/concurrency.integration.test.ts:43	-
+test/types/concurrency.integration.test.ts:45	compiler	reject:test/types/concurrency.integration.test.ts:45	-
+test/types/concurrency.integration.test.ts:47	compiler	reject:test/types/concurrency.integration.test.ts:47	-
+test/types/concurrency.integration.test.ts:49	compiler	reject:test/types/concurrency.integration.test.ts:49	-
+test/types/concurrency.integration.test.ts:62	compiler	reject:test/types/concurrency.integration.test.ts:62	-
+test/types/concurrency.integration.test.ts:64	compiler	reject:test/types/concurrency.integration.test.ts:64	-
+test/types/concurrency.integration.test.ts:88	compiler	reject:test/types/concurrency.integration.test.ts:88	-
+test/types/concurrency.integration.test.ts:90	compiler	reject:test/types/concurrency.integration.test.ts:90	-
+test/types/concurrency.integration.test.ts:92	compiler	reject:test/types/concurrency.integration.test.ts:92	-
+test/types/concurrency.integration.test.ts:94	compiler	reject:test/types/concurrency.integration.test.ts:94	-
+test/types/concurrency.integration.test.ts:103	compiler	reject:test/types/concurrency.integration.test.ts:103	-
+test/types/concurrency.integration.test.ts:108	compiler	reject:test/types/concurrency.integration.test.ts:108	-
+test/types/concurrency.integration.test.ts:124	compiler	reject:test/types/concurrency.integration.test.ts:124	-
+test/types/concurrency.integration.test.ts:141	compiler	reject:test/types/concurrency.integration.test.ts:141	-
+test/types/consumer.integration.test.ts:1	compiler	sdk/four_call_paths_keep_tuple_order_ids_and_owned_metadata,sdk/four_drivers_transport_empty_optional_nested_and_heterogeneous_arguments,sdk/tuple_plugins_transform_each_effective_value_and_one_off_derivations_are_local,sdk/each_position_rebuilds_the_chain_and_preserves_outer_configuration,sdk/targeted_recovery_removes_just_one_domain_alternative	-
+test/types/consumer.integration.test.ts:12	compiler	reject:test/types/consumer.integration.test.ts:12	-
+test/types/consumer.integration.test.ts:14	compiler	reject:test/types/consumer.integration.test.ts:14	-
+test/types/consumer.integration.test.ts:26	compiler	reject:test/types/consumer.integration.test.ts:26	-
+test/types/consumer.integration.test.ts:36	compiler	reject:test/types/consumer.integration.test.ts:36	-
+test/types/consumer.integration.test.ts:38	compiler	reject:test/types/consumer.integration.test.ts:38	-
+test/types/consumer.integration.test.ts:44	compiler	reject:test/types/consumer.integration.test.ts:44	-
+test/types/consumer.integration.test.ts:46	compiler	reject:test/types/consumer.integration.test.ts:46	-
+test/types/consumer.integration.test.ts:49	compiler	reject:test/types/consumer.integration.test.ts:49	-
+test/types/consumer.integration.test.ts:51	compiler	reject:test/types/consumer.integration.test.ts:51	-
+test/types/consumer.integration.test.ts:53	compiler	reject:test/types/consumer.integration.test.ts:53	-
+test/types/consumer.integration.test.ts:55	compiler	reject:test/types/consumer.integration.test.ts:55	-
+test/types/consumer.integration.test.ts:57	compiler	reject:test/types/consumer.integration.test.ts:57	-
+test/types/consumer.integration.test.ts:66	compiler	reject:test/types/consumer.integration.test.ts:66	-
+test/types/consumer.integration.test.ts:70	compiler	reject:test/types/consumer.integration.test.ts:70	-
+test/types/consumer.integration.test.ts:72	compiler	reject:test/types/consumer.integration.test.ts:72	-
+test/types/consumer.integration.test.ts:80	compiler	reject:test/types/consumer.integration.test.ts:80	-
+test/types/consumer.integration.test.ts:92	compiler	reject:test/types/consumer.integration.test.ts:92	-
+test/types/consumer.integration.test.ts:94	compiler	reject:test/types/consumer.integration.test.ts:94	-
+test/types/finally.integration.test.ts:1	compiler	sdk/macro_and_builder_cleanup_failures_share_diagnostic_codes,sdk/all_drivers_keep_each_typed_failure_and_close_the_cleanup_frame,sdk/asynchronous_cleanup_and_recovery_use_current_run	-
+test/types/finally.integration.test.ts:15	compiler	reject:test/types/finally.integration.test.ts:15	-
+test/types/finally.integration.test.ts:23	compiler	reject:test/types/finally.integration.test.ts:23	-
+test/types/finally.integration.test.ts:25	compiler	reject:test/types/finally.integration.test.ts:25	-
+test/types/finally.integration.test.ts:27	compiler	reject:test/types/finally.integration.test.ts:27	-
+test/types/finally.integration.test.ts:30	compiler	reject:test/types/finally.integration.test.ts:30	-
+test/types/finally.integration.test.ts:43	compiler	reject:test/types/finally.integration.test.ts:43	-
+test/types/sync-boundaries.integration.test.ts:1	compiler	sdk/mixed_mode_chain,sdk/explicitly_lifting_the_call_mode_keeps_its_identity_and_hooks,sdk/named_and_owned_callables_keep_the_same_definition	-
+test/types/sync-boundaries.integration.test.ts:4	compiler	reject:test/types/sync-boundaries.integration.test.ts:4	-
+test/types/sync-boundaries.integration.test.ts:6	compiler	reject:test/types/sync-boundaries.integration.test.ts:6	-
+test/types/sync-boundaries.integration.test.ts:8	compiler	reject:test/types/sync-boundaries.integration.test.ts:8	-
+test/types/sync-boundaries.integration.test.ts:10	compiler	reject:test/types/sync-boundaries.integration.test.ts:10	-
+test/types/sync-boundaries.integration.test.ts:12	compiler	reject:test/types/sync-boundaries.integration.test.ts:12	-
+test/types/wasm-abi.integration.test.ts:1	compiler	abi/canonical_abi_round_trips_on_both_sides_of_an_import,abi/a_failing_host_import_retires_the_guest_and_never_replays_the_packet,abi/incorrect_aggregate_signature_releases_imports_before_a_clean_retry	-
+test/types/wasm-abi.integration.test.ts:29	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:35	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:41	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:47	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:53	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:59	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:65	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:71	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:77	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:83	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:89	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:95	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:101	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:107	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:113	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:119	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:125	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:131	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:137	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:143	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:149	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:155	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:161	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:167	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:173	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:179	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:185	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:191	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:197	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:203	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:209	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:215	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:221	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:227	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:233	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:239	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:245	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:251	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:257	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:263	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:269	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:275	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:281	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:287	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:293	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:299	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:305	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:311	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:317	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:323	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:329	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:335	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:341	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:347	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:353	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:359	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:365	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:371	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:377	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:385	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:391	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:397	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:403	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:409	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:415	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:421	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:427	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:433	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:439	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:445	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:451	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:457	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:463	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:469	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:475	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:481	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:487	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:493	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:499	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:505	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:511	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:517	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:523	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:529	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:535	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:541	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:547	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:553	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:559	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:565	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:571	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:577	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:583	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:589	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:595	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:601	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:607	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:613	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:619	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:625	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:631	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:637	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:643	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:649	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:655	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:661	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:667	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:673	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:679	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:685	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:691	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:697	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:703	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:709	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:715	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:721	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:727	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:733	abi	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	-
+test/types/wasm-abi.integration.test.ts:758	compiler	reject:test/types/wasm-abi.integration.test.ts:758	-
+test/types/wasm-abi.integration.test.ts:760	compiler	reject:test/types/wasm-abi.integration.test.ts:760	-
+test/types/wasm-abi.integration.test.ts:762	compiler	reject:test/types/wasm-abi.integration.test.ts:762	-
+test/types/wasm-abi.integration.test.ts:764	compiler	reject:test/types/wasm-abi.integration.test.ts:764	-
+test/types/wasm-abi.integration.test.ts:766	compiler	reject:test/types/wasm-abi.integration.test.ts:766	-
+test/types/wasm-abi.integration.test.ts:768	compiler	reject:test/types/wasm-abi.integration.test.ts:768	-
+test/types/wasm-abi.integration.test.ts:772	compiler	reject:test/types/wasm-abi.integration.test.ts:772	-
+test/types/wasm-abi.integration.test.ts:774	compiler	reject:test/types/wasm-abi.integration.test.ts:774	-
+test/types/wasm-abi.integration.test.ts:776	compiler	reject:test/types/wasm-abi.integration.test.ts:776	-
+test/types/wasm-abi.integration.test.ts:778	compiler	reject:test/types/wasm-abi.integration.test.ts:778	-
+test/types/wasm-abi.integration.test.ts:780	compiler	reject:test/types/wasm-abi.integration.test.ts:780	-
+test/types/wasm-abi.integration.test.ts:782	compiler	reject:test/types/wasm-abi.integration.test.ts:782	-
+test/types/wasm-abi.integration.test.ts:784	compiler	reject:test/types/wasm-abi.integration.test.ts:784	-
+test/types/wasm-abi.integration.test.ts:786	compiler	reject:test/types/wasm-abi.integration.test.ts:786	-
+test/types/wasm-abi.integration.test.ts:788	compiler	reject:test/types/wasm-abi.integration.test.ts:788	-
+test/types/wasm-abi.integration.test.ts:790	compiler	reject:test/types/wasm-abi.integration.test.ts:790	-
+test/types/wasm-abi.integration.test.ts:792	compiler	reject:test/types/wasm-abi.integration.test.ts:792	-
+test/types/wasm-abi.integration.test.ts:794	compiler	reject:test/types/wasm-abi.integration.test.ts:794	-
+test/types/wasm-abi.integration.test.ts:796	compiler	reject:test/types/wasm-abi.integration.test.ts:796	-
+test/types/wasm-abi.integration.test.ts:798	compiler	reject:test/types/wasm-abi.integration.test.ts:798	-
+test/types/wasm-abi.integration.test.ts:800	compiler	reject:test/types/wasm-abi.integration.test.ts:800	-
+test/types/wasm-abi.integration.test.ts:802	compiler	reject:test/types/wasm-abi.integration.test.ts:802	-
+test/types/wasm-abi.integration.test.ts:804	compiler	reject:test/types/wasm-abi.integration.test.ts:804	-
+test/types/wasm-abi.integration.test.ts:806	compiler	reject:test/types/wasm-abi.integration.test.ts:806	-
+test/types/wasm-abi.integration.test.ts:808	compiler	reject:test/types/wasm-abi.integration.test.ts:808	-
+test/types/wasm-abi.integration.test.ts:810	compiler	reject:test/types/wasm-abi.integration.test.ts:810	-
+test/types/wasm-abi.integration.test.ts:812	compiler	reject:test/types/wasm-abi.integration.test.ts:812	-
+test/types/wasm-abi.integration.test.ts:814	compiler	reject:test/types/wasm-abi.integration.test.ts:814	-
+test/types/wasm-abi.integration.test.ts:816	compiler	reject:test/types/wasm-abi.integration.test.ts:816	-
+test/types/wasm-abi.integration.test.ts:821	compiler	reject:test/types/wasm-abi.integration.test.ts:821	-
+test/types/wasm-abi.integration.test.ts:827	compiler	reject:test/types/wasm-abi.integration.test.ts:827	-
+test/types/wasm.integration.test.ts:1	compiler	sdk/persistent_guest_uses_typed_application_errors_and_finite_restart_budget,sdk/real_exports_have_normal_gates_and_guest_state_lifetimes,sdk/native_result_lifting_and_all_setup_failures_are_observable	-
+test/types/wasm.integration.test.ts:18	compiler	reject:test/types/wasm.integration.test.ts:18	-
+test/types/wasm.integration.test.ts:20	compiler	reject:test/types/wasm.integration.test.ts:20	-
+test/types/wasm.integration.test.ts:22	compiler	reject:test/types/wasm.integration.test.ts:22	-
+test/types/wasm.integration.test.ts:24	compiler	reject:test/types/wasm.integration.test.ts:24	-
+test/types/wasm.integration.test.ts:26	compiler	reject:test/types/wasm.integration.test.ts:26	-
+test/types/wasm.integration.test.ts:36	compiler	reject:test/types/wasm.integration.test.ts:36	-
+test/types/workers.integration.test.ts:1	compiler	sdk/groups_preserve_order_and_apply_three_separate_plugin_layers,sdk/direct_jobs_have_the_same_four_call_paths_and_aggregate_order,sdk/contextual_jobs_share_thread_local_state_but_never_their_run,abi/jobs_and_owners_match_typescript_for_all_failure_subsets	-
+test/types/workers.integration.test.ts:55	compiler	reject:test/types/workers.integration.test.ts:55	-
+test/types/workers.integration.test.ts:57	compiler	reject:test/types/workers.integration.test.ts:57	-
+test/types/workers.integration.test.ts:59	compiler	reject:test/types/workers.integration.test.ts:59	-
+test/types/workers.integration.test.ts:64	compiler	reject:test/types/workers.integration.test.ts:64	-
+test/types/workers.integration.test.ts:66	compiler	reject:test/types/workers.integration.test.ts:66	-
+test/types/workers.integration.test.ts:68	compiler	reject:test/types/workers.integration.test.ts:68	-
+test/types/workers.integration.test.ts:73	compiler	reject:test/types/workers.integration.test.ts:73	-
+test/types/workers.integration.test.ts:78	compiler	reject:test/types/workers.integration.test.ts:78	-
+test/wasm/abi-failures.integration.test.ts:23	native	abi/two_linked_core_modules_retire_each_malformed_lift_before_recovery	-
+test/wasm/abi-failures.integration.test.ts:44	native	abi/two_linked_core_modules_retire_each_malformed_lift_before_recovery	-
+test/wasm/abi-failures.integration.test.ts:73	adapted	sdk/import_factories_are_isolated_and_cleaned_after_startup_failure,sdk/store_limits_apply_during_instantiation_and_cleanup_runs_on_rejection,abi/two_linked_core_modules_retire_each_malformed_lift_before_recovery	Wasmtime links a single component. Startup rejection after creating host state must release it.
+test/wasm/abi-failures.integration.test.ts:88	adapted	sdk/source_policy_precedes_digest_and_guest_startup	A single digest covers every embedded core module.
+test/wasm/abi-failures.integration.test.ts:108	adapted	sdk/invalid_assets_and_signatures_fail_without_guest_execution,sdk/custom_loader_keeps_source_errors_and_bad_exports_retire_the_guest	Wasmtime checks component signatures at the binding boundary.
+test/wasm/abi-failures.integration.test.ts:129	adapted	abi/a_failing_host_import_retires_the_guest_and_never_replays_the_packet,reject:test/types/wasm-abi.integration.test.ts:821,reject:test/types/wasm-abi.integration.test.ts:780	Host failure retires state. Rust rejects incorrect return types and unknown enum cases statically.
+test/wasm/abi-failures.integration.test.ts:178	adapted	abi/incorrect_aggregate_signature_releases_imports_before_a_clean_retry,reject:test/types/wasm-abi.integration.test.ts:780	A mismatched aggregate signature exercises fresh cleanup. An invalid enum cannot be constructed.
+test/wasm/abi-harness.unit.test.ts:6	adapted	abi/aggregate_oracle_rejects_value_order_shape_tag_and_sign_changes,reject:test/types/wasm-abi.integration.test.ts:764,reject:test/types/wasm-abi.integration.test.ts:774,reject:test/types/wasm-abi.integration.test.ts:786,reject:test/types/wasm-abi.integration.test.ts:802,reject:test/types/wasm-abi.integration.test.ts:806	The packet oracle checks float signs, tags, fields and buffers. Rust enforces types and widths.
+test/wasm/abi.integration.test.ts:9	adapted	abi/canonical_abi_round_trips_on_both_sides_of_an_import,reject:test/types/wasm-abi.integration.test.ts:764,reject:test/types/wasm-abi.integration.test.ts:786	All WIT exports run in both modes. Coercion and invalid JavaScript input categories also run in Deno.
+test/wasm/abi.integration.test.ts:12	adapted	abi/canonical_abi_round_trips_on_both_sides_of_an_import,reject:test/types/wasm-abi.integration.test.ts:764,reject:test/types/wasm-abi.integration.test.ts:786	All WIT exports run in both modes. Coercion and invalid JavaScript input categories also run in Deno.
+test/wasm/abi.integration.test.ts:20	adapted	abi/canonical_abi_round_trips_on_both_sides_of_an_import,tool:wit	The WIT inventory and typed component calls cover the export set. Category registration belongs to Deno.
+test/wasm/host.integration.test.ts:10	native	sdk/import_factories_are_isolated_and_cleaned_after_startup_failure,abi/a_failing_host_import_retires_the_guest_and_never_replays_the_packet	-
+test/wasm/host.integration.test.ts:38	adapted	abi/a_failing_host_import_retires_the_guest_and_never_replays_the_packet	The host error is mapped to an engine trap in Rust. JS exception identity stays in Deno.
+test/wasm/model.integration.test.ts:7	native	abi/three_hundred_seeded_guest_transitions_match_the_reference_owner	-
+test/wasm/resource.integration.test.ts:71	native	sdk/code_preparation_is_shared_but_fresh_guests_are_not,sdk/real_exports_have_normal_gates_and_guest_state_lifetimes,abi/component_exposes_independent_steps_and_a_whole_pipe	-
+test/wasm/resource.integration.test.ts:93	native	sdk/persistent_guest_uses_typed_application_errors_and_finite_restart_budget,abi/component_exposes_independent_steps_and_a_whole_pipe,abi/canonical_abi_round_trips_on_both_sides_of_an_import	-
+test/wasm/resource.integration.test.ts:121	native	sdk/shared_capacity_spans_outer_hooks_and_close_waits_for_finalizers,sdk/guest_idle_retirement_waits_for_output_then_cleanup_and_terminal_disposal_wins	-
+test/wasm/resource.integration.test.ts:153	native	sdk/close_during_guest_startup_drains_warmup_and_all_admitted_calls	-
+test/wasm/resource.integration.test.ts:177	native	sdk/guest_idle_retirement_waits_for_output_then_cleanup_and_terminal_disposal_wins	-
+test/wasm/resource.integration.test.ts:208	native	sdk/persistent_guest_uses_typed_application_errors_and_finite_restart_budget,abi/two_linked_core_modules_retire_each_malformed_lift_before_recovery	-
+test/wasm/resource.integration.test.ts:222	native	sdk/persistent_guest_uses_typed_application_errors_and_finite_restart_budget,abi/three_hundred_seeded_guest_transitions_match_the_reference_owner	-
+test/wasm/resource.integration.test.ts:243	native	sdk/first_call_load_and_startup_errors_preserve_recovery_boundary,sdk/a_failed_last_replacement_exhausts_the_budget	-
+test/wasm/resource.integration.test.ts:264	native	sdk/startup_failure_cleanup_and_terminal_disposal	-
+test/wasm/resource.integration.test.ts:292	native	sdk/fresh_session_cleanup_retains_the_application_failure_and_all_hook_failures	-
+test/wasm/resource.integration.test.ts:314	native	sdk/first_call_load_and_startup_errors_preserve_recovery_boundary,sdk/caller_gate_failures_release_admission_without_retiring_a_healthy_guest	-
+test/wasm/resource.integration.test.ts:367	native	sdk/own_host_callbacks_cannot_reenter_guest	-
+test/wasm/resource.integration.test.ts:387	adapted	abi/canonical_abi_round_trips_on_both_sides_of_an_import,sdk/persistent_exports_release_all_owned_results_before_shutdown	The component ABI returns owned values. Typed WIT lists and records cannot carry host memory handles or JS cycles.
+test/wasm/resource.integration.test.ts:429	reference	-	Tests absence of the JavaScript SharedArrayBuffer global.
+test/wasm/resource.integration.test.ts:448	adapted	sdk/custom_loader_keeps_source_errors_and_bad_exports_retire_the_guest,abi/canonical_abi_round_trips_on_both_sides_of_an_import,reject:test/types/wasm.integration.test.ts:18	Rust components expose typed owned results. Missing names or incompatible signatures fail at binding time.
+test/wasm/resource.integration.test.ts:473	adapted	sdk/persistent_guest_uses_typed_application_errors_and_finite_restart_budget,abi/two_linked_core_modules_retire_each_malformed_lift_before_recovery	Traps bypass application error classification. The Rust adapter has no user classifier.
+test/wasm/resource.integration.test.ts:525	native	sdk/idle_close_defaults_to_terminal_and_failed_disposal_is_sticky	-
+test/wasm/resource.integration.test.ts:549	native	sdk/eager_and_cold_shutdown_never_allocate_a_session,sdk/code_preparation_is_shared_but_fresh_guests_are_not	-
+test/wasm/resource.integration.test.ts:568	native	sdk/guest_idle_retirement_waits_for_output_then_cleanup_and_terminal_disposal_wins	-
+test/wasm/resource.integration.test.ts:586	native	sdk/caller_gate_failures_release_admission_without_retiring_a_healthy_guest	-
+test/wasm/resource.integration.test.ts:604	native	sdk/persistent_guest_uses_typed_application_errors_and_finite_restart_budget	-
+test/wasm/resource.integration.test.ts:632	native	sdk/reject_zero_capacity_and_zero_idle_delay_before_resource_allocation,sdk/startup_failure_cleanup_and_terminal_disposal,sdk/blank_names_fail_before_loading_imports_or_claiming_an_owner	-
+test/wasm/resource.integration.test.ts:661	native	sdk/failed_startup_rollback_prevents_every_future_generation	-
+test/wasm/rust.integration.test.ts:8	native	abi/canonical_abi_round_trips_on_both_sides_of_an_import	-
+test/wasm/rust.integration.test.ts:31	native	abi/component_exposes_independent_steps_and_a_whole_pipe	-
+test/wasm/rust.integration.test.ts:56	native	sdk/caller_gate_failures_release_admission_without_retiring_a_healthy_guest,abi/component_exposes_independent_steps_and_a_whole_pipe	-
+test/wasm/worker.integration.test.ts:7	native	abi/real_guest_executes_across_all_three_worker_plugin_scopes	-
+test/wasm/worker.integration.test.ts:19	native	abi/real_guest_executes_across_all_three_worker_plugin_scopes	-
+test/workers/concurrency-parity.integration.test.ts:8	native	sdk/direct_jobs_have_the_same_four_call_paths_and_aggregate_order,abi/jobs_and_owners_match_typescript_for_all_failure_subsets	-
+test/workers/parallel.integration.test.ts:36	native	sdk/direct_jobs_have_the_same_four_call_paths_and_aggregate_order,sdk/groups_preserve_order_and_apply_three_separate_plugin_layers,abi/jobs_and_owners_match_typescript_for_all_failure_subsets	-
+test/workers/parallel.integration.test.ts:68	native	sdk/seven_slots_execute_twenty_rows_without_a_pairing_barrier,sdk/dispatch_does_not_wait_for_a_slow_warmup_sibling	-
+test/workers/parallel.integration.test.ts:97	native	sdk/groups_preserve_order_and_apply_three_separate_plugin_layers,sdk/typed_domain_failure_is_recoverable_without_restarting,sdk/timeout_recovery_is_before_join_and_later_work_uses_one_replacement	-
+test/workers/parallel.integration.test.ts:162	native	abi/jobs_and_owners_match_typescript_for_all_failure_subsets,sdk/direct_jobs_have_the_same_four_call_paths_and_aggregate_order,sdk/caller_gate_failures_are_collected_without_entering_task_recovery	-
+test/workers/parallel.integration.test.ts:206	native	sdk/caller_gate_failures_are_collected_without_entering_task_recovery	-
+test/workers/parallel.integration.test.ts:243	native	sdk/both_executors_recover_batch_failures_but_never_own_input_failures	-
+test/workers/parallel.integration.test.ts:284	adapted	sdk/a_stale_job_rejects_even_its_valid_sibling_before_the_first_hook,sdk/panicking_job_setup_is_local_and_the_next_descriptor_still_runs,rust:worker-shape,rust:owned-job-data	Owned Rust shapes exclude sparse and cyclic descriptor trees. A panicking input clone becomes a local setup error.
+test/workers/parallel.integration.test.ts:356	adapted	sdk/split_is_inert_and_shared_data_has_an_explicit_identity,sdk/snapshot_structure_is_owned_and_arc_payload_identity_is_preserved,sdk/in_flight_parent_child_and_finalizer_plans_are_immutable	Inputs are owned and callbacks captured by value. Arc sharing is explicit.
+test/workers/parallel.integration.test.ts:387	native	sdk/contextual_jobs_share_thread_local_state_but_never_their_run,sdk/worker_seed_and_retention_are_explicit	-
+test/workers/parallel.integration.test.ts:423	native	sdk/pending_quota_covers_job_hooks_while_idle_excludes_hooks_and_join	-
+test/workers/parallel.integration.test.ts:462	native	sdk/close_after_reservation_drains_queued_jobs_join_and_outer_cleanup,sdk/shared_generation_stays_open_until_the_last_overlapping_invocation_leaves,sdk/recovery_never_replays_work_and_close_can_reopen	-
+test/workers/parallel.integration.test.ts:492	adapted	sdk/escaped_steps_cannot_restart_a_dropped_owner,sdk/typed_domain_failure_is_recoverable_without_restarting	Rust Drop closes each owner and invalidates escaped steps.
+test/workers/parallel.integration.test.ts:530	native	sdk/pending_quota_covers_job_hooks_while_idle_excludes_hooks_and_join,sdk/idle_reopens_after_the_timer_fires	-
+test/workers/parallel.integration.test.ts:565	native	sdk/terminate_signals_active_work_without_abandoning_the_slot,sdk/terminate_a_live_idle_generation_and_reject_another_warmup,sdk/termination_reaches_the_constructor_and_does_not_retry_it	-
+test/workers/parallel.integration.test.ts:586	adapted	sdk/close_before_reservation_rejects_the_entire_split_without_starting_workers,sdk/pending_quota_covers_job_hooks_while_idle_excludes_hooks_and_join,sdk/reservation_checks_close_before_capacity_and_group_availability	No property getters in Rust. Reentrant calls must still obey close and admission checks.
+test/workers/parallel.integration.test.ts:650	adapted	sdk/panicking_job_setup_is_local_and_the_next_descriptor_still_runs,sdk/panic_diagnostics_keep_typed_hook_and_target_locations	The native equivalent is a panic during setup. A guarded launch returns a typed rejection.
+test/workers/parallel.integration.test.ts:674	native	sdk/ordinary_and_idle_release_report_cleanup_without_losing_the_job_result,sdk/shutdown_attempts_all_slots_and_preserves_every_group_failure	-
+test/workers/parallel.integration.test.ts:697	native	sdk/ordinary_and_idle_release_report_cleanup_without_losing_the_job_result	-
+test/workers/worker.integration.test.ts:34	native	sdk/worker_state_is_private_and_fresh_per_invocation,sdk/seven_slots_execute_twenty_rows_without_a_pairing_barrier	-
+test/workers/worker.integration.test.ts:53	native	sdk/contextual_jobs_share_thread_local_state_but_never_their_run	-
+test/workers/worker.integration.test.ts:76	adapted	sdk/large_typed_failures_keep_their_values_bound_reports_and_leave_capacity,sdk/panicking_job_setup_is_local_and_the_next_descriptor_still_runs	A panicking Clone and a large typed failure exercise Rust setup and diagnostic boundaries.
+test/workers/worker.integration.test.ts:102	native	sdk/recovery_never_replays_work_and_close_can_reopen,sdk/timeout_recovery_is_before_join_and_later_work_uses_one_replacement	-
+test/workers/worker.integration.test.ts:135	native	sdk/timeout_recovery_is_before_join_and_later_work_uses_one_replacement	-
+tools/docs-examples.unit.test.ts:9	reference	-	Tests of the TypeScript fence extractor and Deno import rewriting. Rust uses rustdoc for examples.
+tools/docs-examples.unit.test.ts:21	reference	-	Tests of the TypeScript fence extractor and Deno import rewriting. Rust uses rustdoc for examples.
+tools/docs-examples.unit.test.ts:30	reference	-	Tests of the TypeScript fence extractor and Deno import rewriting. Rust uses rustdoc for examples.
+tools/docs-examples.unit.test.ts:37	reference	-	Tests of the TypeScript fence extractor and Deno import rewriting. Rust uses rustdoc for examples.
+tools/docs-examples.unit.test.ts:51	reference	-	Tests of the TypeScript fence extractor and Deno import rewriting. Rust uses rustdoc for examples.
+tools/docs-examples.unit.test.ts:60	reference	-	Tests of the TypeScript fence extractor and Deno import rewriting. Rust uses rustdoc for examples.
+tools/docs-examples.unit.test.ts:66	reference	-	Tests of the TypeScript fence extractor and Deno import rewriting. Rust uses rustdoc for examples.
+tools/docs-examples.unit.test.ts:78	reference	-	Tests of the TypeScript fence extractor and Deno import rewriting. Rust uses rustdoc for examples.
+tools/docs-examples.unit.test.ts:95	reference	-	Tests of the TypeScript fence extractor and Deno import rewriting. Rust uses rustdoc for examples.
+tools/mutation-result.unit.test.ts:8	adapted	tool:mutation	The native mutation driver validates exact libtest results, exit status, infrastructure failures and timeouts.
+tools/mutation-result.unit.test.ts:26	adapted	tool:mutation	The native mutation driver validates exact libtest results, exit status, infrastructure failures and timeouts.
+tools/mutation-result.unit.test.ts:36	adapted	tool:mutation	The native mutation driver validates exact libtest results, exit status, infrastructure failures and timeouts.
+tools/mutation-result.unit.test.ts:42	adapted	tool:mutation	The native mutation driver validates exact libtest results, exit status, infrastructure failures and timeouts.

@@ -8,6 +8,7 @@ repository.workspace = true
 description = "Attribute macros re-exported by Convee"
 
 readme = "README.md"
+include = ["/Cargo.toml", "/README.md", "/LICENSE", "/src/**"]
 categories = ["development-tools::procedural-macro-helpers"]
 
 [lib]

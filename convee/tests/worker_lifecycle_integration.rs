@@ -326,14 +326,19 @@ async fn ordinary_and_idle_release_report_cleanup_without_losing_the_job_result(
             if fail { Err("domain") } else { Ok(17) }
         })
     });
-    let op = parallel(group).split(|w, fail: bool| w.job(fail)).join(|v| v);
+    let op = parallel(group)
+        .split(|w, fail: bool| w.job(fail))
+        .join(|v| v);
     for fail in [false, true] {
         let error = op(fail).await.unwrap_err();
         assert_eq!(error.code(), "RT_000");
         assert_eq!(error.cleanup.len(), 1);
         assert_eq!(error.domain().is_some(), fail);
         if fail {
-            assert_eq!(error.domain().unwrap().failures[0].path, Vec::<usize>::new());
+            assert_eq!(
+                error.domain().unwrap().failures[0].path,
+                Vec::<usize>::new()
+            );
         }
     }
     let owner = op.persistent(
@@ -393,7 +398,10 @@ async fn exhausted_budget_cancels_active_siblings_and_rejects_queued_work() {
         .unwrap();
     let codes = results.map(|r| r.unwrap_err().error.domain().unwrap().code());
     assert_eq!(codes, ["WRK_CRASH", "WRK_UNAVAILABLE", "WRK_UNAVAILABLE"]);
-    assert_eq!(owner.step()(()).await.unwrap_err().domain().unwrap().code, "WRK_UNAVAILABLE");
+    assert_eq!(
+        owner.step()(()).await.unwrap_err().domain().unwrap().code,
+        "WRK_UNAVAILABLE"
+    );
     assert_eq!(calls.load(SeqCst), 2);
     assert_eq!(starts.load(SeqCst), 2);
     owner.close().await.unwrap();

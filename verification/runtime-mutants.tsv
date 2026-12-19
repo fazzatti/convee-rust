@@ -1,0 +1,105 @@
+id	file	before	after	test
+ignore-reopen-policy	core.rs	terminal || !reopen || failed	terminal || failed	ordinary_release_idle_reuse_and_terminal_paths
+capacity-boundary	core.rs	incoming <= bound - used	incoming < bound - used	admission_handles_zero_full_and_overflow
+admission-charge	core.rs	used + incoming	used	admission_and_join_include_empty_overflow_and_partial_failure
+ignore-running	core.rs	fits(queued + running, requested, bound)	fits(queued, requested, bound)	admission_and_join_include_empty_overflow_and_partial_failure
+global-slot	core.rs	active < global	active <= global	admission_handles_zero_full_and_overflow
+group-slot	core.rs	local < limit	local <= limit	admission_handles_zero_full_and_overflow
+lost-claim	core.rs	local.checked_add(1)	local.checked_add(0)	admission_and_join_include_empty_overflow_and_partial_failure
+history-capture	core.rs	(tag == 2, tag == 1 || tag == 2)	(tag != 0, tag == 2)	plugin_inspection_and_snapshots
+hook-failure	core.rs	hook.or(current)	None	hook_history_records_its_own_failure_without_leaking_it_to_sibling_finalizers
+recover-cleanup	core.rs	!has_cleanup	true	failed_finalizers_remain_visible_to_parent
+recovery-reentry	core.rs	failed && !hook_failed	failed	panicked_recovery_cannot_be_recovered_by_another_hook_of_same_unit
+cleanup-mask	core.rs	failures != 0	false	cleanup_keeps_the_first_error_and_runs_skipped_registrations
+duplicate-owner	core.rs	parent || (previous && !same)	previous && !same	duplicate_child_and_parent_names_reject_before_plugins
+filter-removed	core.rs	accepted && !removed	accepted	dynamic_removal_is_local_and_never_changes_types
+partial-result	core.rs	values.len() == total	true	admission_and_join_include_empty_overflow_and_partial_failure
+stale-owner	core.rs	owner != split	false	complete_admission_and_split_ownership
+allow-final-retry	core.rs	used >= limit	used > limit	a_failed_last_replacement_exhausts_the_budget
+swap-release-error	core.rs	combine(fault, release)	combine(release, fault)	startup_failure_cleanup_and_terminal_disposal
+parent-implicit-drain	core.rs	linked && parent_drains	parent_drains	structural_children_reuse_one_task_but_public_calls_have_their_own
+duplicate-supervision	core.rs	requested && !already_supervised	requested	structural_children_reuse_one_task_but_public_calls_have_their_own
+late-success	core.rs	resolve_batch(work.await, Some(reason))	resolve_batch(work.await, None)	late_join_is_drained_and_preserves_its_failure_over_a_timeout
+report-limit	core.rs	total.min(100)	total.min(99)	diagnostic_limits_are_inclusive_per_list_even_with_large_siblings
+omission-count	core.rs	total.saturating_sub(100)	total.saturating_sub(99)	diagnostic_limits_are_inclusive_per_list_even_with_large_siblings
+forget-orphan	core.rs	orphan || startup	startup	host_reuse_requires_a_live_attached_thread_and_drained_startup
+first-job-only	core.rs	values.push(value);	values.push(value); break;	admission_and_join_include_empty_overflow_and_partial_failure
+reuse-stopped	core.rs	SlotAction::Reject	SlotAction::Create	host_reuse_requires_a_live_attached_thread_and_drained_startup
+classify-cleanup	core.rs	"RT_000"	"DOMAIN"	the_logging_projection_is_bounded_and_keeps_utf8_intact
+duplicate-gate	step/execution.rs	!crate::core::recoverable(result.is_err(), hook_failed)	true	translation_is_ordered_recovery_short_circuits_and_output_runs_once
+recovery-phase	step/execution.rs	ctx.hook(&id, Phase::Error)	ctx.hook(&id, Phase::Input)	async_error_context_propagates_typed_replacements_and_skips_success
+recovery-loses-cleanup	step/execution.rs	error.cleanup.clone()	vec![]	unwinding_recovery_preserves_child_cleanup_and_enclosing_cleanup
+cleanup-append	step/execution.rs	error.cleanup.extend(failures);	drop(failures);	duplicate_rejecting_finalizers_drain_in_registration_then_enclosing_order
+record-gate-output	step/execution.rs	ctx.output(Arc::new(v.clone()))	()	plugin_inspection_and_snapshots
+record-hook-input	step/execution.rs	ctx.input(Arc::new(v.clone()))	()	plugin_inspection_and_snapshots
+cleanup-phase	step/execution.rs	view.hook(&id, Phase::Finally)	view.hook(&id, Phase::Run)	plugin_inspection_and_snapshots
+drop-frame	step/execution.rs	e.trace.push(ctx.frame.clone());	();	typed_causes_round_trip_as_reports_without_serializing_the_native_payload
+forget-invocation	step/execution.rs	ctx.finish(None);	();	plugin_inspection_and_snapshots
+input-capability	plugin/mod.rs	A::PRESENT	false	builder_presence_and_runtime_metadata_are_separate_from_definitions
+output-capability	plugin/mod.rs	B::PRESENT	false	plugin_inspection_and_snapshots
+error-capability	plugin/mod.rs	C::PRESENT	false	builder_presence_and_runtime_metadata_are_separate_from_definitions
+final-capability	plugin/mod.rs	D::PRESENT	false	builder_presence_and_runtime_metadata_are_separate_from_definitions
+hook-order	plugin/mod.rs	yes.then_some(p)	yes.then_some(Phase::Finally)	builder_presence_and_runtime_metadata_are_separate_from_definitions
+registration-drop	plugin/mod.rs	out.push(self.1.info());	();	plugin_inspection_and_snapshots
+include-filtered	plugin/selection.rs	include(&self.1.info().id)	true	dynamic_removal_is_local_and_never_changes_types
+snapshot-filter	plugin/selection.rs	p.id == self.1	false	dynamic_removal_is_local_and_never_changes_types
+filter-inheritance	plugin/selection.rs	include(id)	true	dynamic_removal_is_local_and_never_changes_types
+pipe-left-supervision	pipe/mod.rs	self.0.supervises() || self.1.supervises()	self.1.supervises()	first_and_later_children_propagate_supervision_to_the_same_pipeline
+pipe-validation	pipe/mod.rs	self.check_ids().err().map(|e| e.0)	None	duplicate_child_and_parent_names_reject_before_plugins
+child-list	pipe/mod.rs	self.0.children(ids);	();	duplicate_child_and_parent_names_reject_before_plugins
+identity-repeat	pipe/mod.rs	self.1.identity()	String::new()	duplicate_child_and_parent_names_reject_before_plugins
+recovery-dirty	step/execution.rs	ctx.fail_recovery();	();	panicked_recovery_cannot_be_recovered_by_another_hook_of_same_unit
+retain-request	context/mod.rs	self.input = None;	();	plugin_inspection_and_snapshots
+retain-result	context/mod.rs	self.output = None	()	plugin_inspection_and_snapshots
+fork-root	context/mod.rs	self.root_run_id();	0;	child_roots_receive_only_explicit_state_and_parent_cancellation
+fork-deadline	context/mod.rs	self.cancel.child()	Cancellation::default()	child_roots_receive_only_explicit_state_and_parent_cancellation
+frame-phase	context/mod.rs	ctx.frame.phase = phase;	ctx.frame.phase = Phase::Run;	plugin_inspection_and_snapshots
+forget-target	context/mod.rs	ctx.frame.plugin = Some(id.clone());	ctx.frame.plugin = None;	plugin_inspection_and_snapshots
+progress-history	context/mod.rs	h.last.replace(snap.clone())	None	plugin_inspection_and_snapshots
+missing-frame	context/mod.rs	h.steps.insert(self.frame.step.clone(), snap)	None	plugin_inspection_and_snapshots
+plugin-history	context/mod.rs	h.plugins.insert(id.clone(), snap)	None	plugin_inspection_and_snapshots
+forget-lease	context/mod.rs	ctx.active.store(false, Ordering::Release);	();	retained_views_and_abandoned_calls_release_payloads
+skip-clean-invocation	context/mod.rs	ctx.scoped.clear();	();	retained_views_and_abandoned_calls_release_payloads
+no-failure-retention	context/mod.rs	lock(&self.live).error = Some(e);	();	hook_history_records_its_own_failure_without_leaking_it_to_sibling_finalizers
+diagnostic-source	error/report.rs	extra_trace + extra_cleanup	extra_trace	diagnostic_limits_are_inclusive_per_list_even_with_large_siblings
+format-on-failure	error/report.rs	String::from("diagnostic unavailable")	String::from("missing")	failed_formatter_without_overflow_produces_a_safe_placeholder
+drop-trace	error/report.rs	self\n                .trace\n                .iter()\n                .take(trace)	self.trace.iter().take(0)	the_logging_projection_is_bounded_and_keeps_utf8_intact
+shared-default	batch/mod.rs	CapacityScope::Invocation	CapacityScope::Shared	clones_share_only_explicit_budgets_and_new_definitions_are_independent
+shared-scope	batch/mod.rs	c.capacity == CapacityScope::Shared	false	clones_share_only_explicit_budgets_and_new_definitions_are_independent
+pending-limit	batch/mod.rs	self.config.pending = count;	self.config.pending = count + 1;	complete_admission_and_split_ownership
+omitted-path	batch/job.rs	v.path.clone()	vec![]	all_and_collect_retain_actual_errors_in_logical_order
+suppress-job-error	batch/job.rs	failures.push(e.into())	drop(e)	all_and_collect_retain_actual_errors_in_logical_order
+missing-ownership	batch/job.rs	occurrence(v.split, self.split, v.leaves.len(), v.limit)	occurrence(v.split, v.split, v.leaves.len(), v.limit)	complete_admission_and_split_ownership
+rollback-unsafe	core.rs	SetupFailure::Rollback	SetupFailure::Initial	failed_startup_rollback_prevents_every_future_generation
+empty-admission	core.rs	fits(queued, running, bound)	false	admission_and_join_include_empty_overflow_and_partial_failure
+restart-zero	core.rs	used < limit	used + 1 < limit	persistent_guest_uses_typed_application_errors_and_finite_restart_budget
+session-cold-cache	wasm/mod.rs	self.prepared.set(code.clone())	Ok::<(), ()>(())	code_preparation_is_shared_but_fresh_guests_are_not
+export-metering	wasm/mod.rs	session.begin_call()?;	();	a_failed_call_budget_retires_before_entering_the_guest
+guest-blank	wasm/mod.rs	self.name.trim().is_empty()	false	blank_names_fail_before_loading_imports_or_claiming_an_owner
+guest-replacement-count	wasm/mod.rs	state.used = next;	state.used = next + 1;	persistent_guest_uses_typed_application_errors_and_finite_restart_budget
+guest-rollback-poison	wasm/mod.rs	state.cleanup = Some(error.clone());	();	failed_startup_rollback_prevents_every_future_generation
+guest-cleanup-kind	wasm/mod.rs	error.code == "WASM_CLEANUP"	true	startup_failure_cleanup_and_terminal_disposal
+guest-disposal-permanent	wasm/mod.rs	self.pool.close(true).await.map_err(Fault::from)	self.pool.close(false).await.map_err(Fault::from)	eager_and_cold_shutdown_never_allocate_a_session
+guest-record-start	wasm/mod.rs	state.started = true;	state.started = false;	persistent_guest_uses_typed_application_errors_and_finite_restart_budget
+worker-typed-error	parallel/worker.rs	Some(error)	None	native_worker_sources_keep_task_diagnostics
+worker-restarts	parallel/worker.rs	self.config.restarts = n;	self.config.restarts = 0;	recovery_never_replays_work_and_close_can_reopen
+worker-upper-bound	parallel/worker.rs	config.count > 1024	config.count > 1025	worker_limits_are_checked_before_creation_and_task_panics_retire_the_worker
+worker-startup-limit	parallel/worker.rs	config.startup.is_zero()	false	worker_limits_are_checked_before_creation_and_task_panics_retire_the_worker
+worker-run-limit	parallel/worker.rs	config.timeout.is_zero()	false	worker_limits_are_checked_before_creation_and_task_panics_retire_the_worker
+worker-context	parallel/worker.rs	remote.capture	Capture::None	worker_seed_and_retention_are_explicit
+task-as-crash	parallel/threads.rs	!error.runtime_cause().is_some_and(|d| d.code == "RT_PANIC")	false	typed_domain_failure_is_recoverable_without_restarting
+lost-timeout	parallel/threads.rs	WorkerError::Timeout	WorkerError::Crash	deadline_retires_worker_after_drain
+spent-budget	parallel/threads.rs	budget.used = next;	budget.used = next + 1;	failed_replacements_consume_budget_before_the_next_job
+per-slot-cleanup	parallel/threads.rs	                failures.push(e)	drop(e)	shutdown_attempts_all_slots_and_preserves_every_group_failure
+confuse-setup	parallel/threads.rs	Err(WorkerError::StartupTimeout)	Err(WorkerError::Crash)	startup_timeout_and_panics_are_terminal
+worker-disposition	parallel/mod.rs	self.pool.close(true).await	self.pool.close(false).await	shared_generation_stays_open_until_the_last_overlapping_invocation_leaves
+terminal-wins	ownership/mod.rs	life.terminal |= terminal;	();	two_releases_drain_all_waiters_and_terminal_wins
+generation-count	ownership/mod.rs	life.status.generation += 1;	life.status.generation += 2;	shared_generation_stays_open_until_the_last_overlapping_invocation_leaves
+allow-dormant	ownership/mod.rs	core::accepts(life.status.phase, life.terminal)	life.status.phase == Phase::Open	recovery_never_replays_work_and_close_can_reopen
+failure-retention	ownership/mod.rs	life.failure = result.clone().err();	life.failure = None;	shutdown_attempts_all_slots_and_preserves_every_group_failure
+supervision-off	batch/mod.rs	self.config.supervised = enabled;	self.config.supervised = false;	first_and_later_children_propagate_supervision_to_the_same_pipeline
+broken-initial-guest	core.rs	SetupFailure::Initial	SetupFailure::Exhausted	startup_failure_cleanup_and_terminal_disposal
+block-admission	core.rs	pending != 0	pending == 0	admission_and_deadlines_across_the_same_definition
+failed-recovery	core.rs	Err(Some(next))	Err(None)	translation_is_ordered_recovery_short_circuits_and_output_runs_once
+concurrency-ignored	concurrent/mod.rs	self.config.global = count;	self.config.global = 0;	admission_and_deadlines_across_the_same_definition
+task-slot-zero	concurrent/mod.rs	self.limit = limit;	self.limit = 0;	admission_and_deadlines_across_the_same_definition

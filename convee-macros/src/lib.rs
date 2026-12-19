@@ -1,5 +1,7 @@
 //! Attribute macros for typed Convee definitions. Use the re-exports in
 //! `convee::prelude`. The package README contains a complete consumer example.
+#![deny(missing_docs)]
+
 use proc_macro::TokenStream;
 use proc_macro2::TokenStream as Tokens;
 use quote::{format_ident, quote};
