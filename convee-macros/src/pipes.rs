@@ -1,7 +1,36 @@
 use super::*;
 use syn::{Expr, Path, Stmt};
 
-fn children(expr: &Expr, paths: &mut Vec<Path>) -> syn::Result<()> {
+const EXPECTED_CHILD: &str = "use a named step or a named pipeline";
+
+fn named_path(expr: &Expr) -> syn::Result<Path> {
+    match expr {
+        Expr::Path(p) if p.attrs.is_empty() && p.qself.is_none() => Ok(p.path.clone()),
+        _ => Err(Error::new_spanned(expr, EXPECTED_CHILD)),
+    }
+}
+
+// A builder expression must occupy the entire body. Both forms feed the same
+// ordered paths to the type and selector generator.
+fn stages(block: &syn::Block) -> syn::Result<Vec<Path>> {
+    match block.stmts.as_slice() {
+        [] => Err(Error::new_spanned(block, "a named pipeline cannot be empty")),
+        [Stmt::Expr(expr @ (Expr::Call(_) | Expr::MethodCall(_)), _)] => {
+            let mut paths = Vec::new();
+            chain_paths(expr, &mut paths)?;
+            Ok(paths)
+        }
+        statements => statements
+            .iter()
+            .map(|stmt| match stmt {
+                Stmt::Expr(expr, _) => named_path(expr),
+                _ => Err(Error::new_spanned(stmt, EXPECTED_CHILD)),
+            })
+            .collect(),
+    }
+}
+
+fn chain_paths(expr: &Expr, paths: &mut Vec<Path>) -> syn::Result<()> {
     let child = match expr {
         Expr::Call(c)
             if matches!(&*c.func,Expr::Path(p) if p.path.segments.last().is_some_and(|seg|seg.ident=="pipe"))
@@ -10,18 +39,17 @@ fn children(expr: &Expr, paths: &mut Vec<Path>) -> syn::Result<()> {
             &c.args[0]
         }
         Expr::MethodCall(m) if m.method == "then" && m.args.len() == 1 => {
-            children(&m.receiver, paths)?;
+            chain_paths(&m.receiver, paths)?;
             &m.args[0]
         }
-        _ => return Err(Error::new_spanned(expr, "expected pipe(first).then(next)")),
+        _ => {
+            return Err(Error::new_spanned(
+                expr,
+                "list step names separated by semicolons or use pipe(first).then(next)",
+            ));
+        }
     };
-    let Expr::Path(p) = child else {
-        return Err(Error::new_spanned(
-            child,
-            "use a named step or a named pipeline",
-        ));
-    };
-    paths.push(p.path.clone());
+    paths.push(named_path(child)?);
     Ok(())
 }
 
@@ -54,14 +82,7 @@ pub(crate) fn expand(attr: Tokens, item: ItemFn) -> syn::Result<Tokens> {
             "declare a plain fn with inferred pipeline types",
         ));
     }
-    let [Stmt::Expr(expr, _)] = &item.block.stmts[..] else {
-        return Err(Error::new_spanned(
-            item.block,
-            "expected a chain expression",
-        ));
-    };
-    let mut paths = vec![];
-    children(expr, &mut paths)?;
+    let paths = stages(&item.block)?;
     let name = &item.sig.ident;
     let attrs = &item.attrs;
     let vis = &item.vis;

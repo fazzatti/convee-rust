@@ -18,7 +18,9 @@ fn enough(n: usize) -> bool {
 
 #[pipe]
 fn analyze() {
-    pipe(trim).then(count).then(enough)
+    trim;
+    count;
+    enough;
 }
 
 #[step]
@@ -48,11 +50,29 @@ fn receipt(value: u32, ctx: &Context<State>) -> String {
 
 #[pipe]
 fn checkout() {
-    pipe(reduce).then(receipt)
+    reduce;
+    receipt
+}
+
+#[pipe]
+fn quotient() {
+    self::divide;
+}
+
+#[tokio::test]
+async fn one_qualified_child_keeps_its_async_mode_and_domain_error() {
+    assert_eq!(quotient.children(), vec![divide.id()]);
+    assert_eq!(quotient((8, 2)).await.unwrap(), 4);
+    let failed: Outcome<u8, &'static str> = quotient((8, 0)).await;
+    assert_eq!(failed.unwrap_err().domain(), Some(&"zero"));
+    let adjusted = quotient.steps().divide().with_plugin(adjust);
+    assert_eq!(adjusted((8, 2)).await.unwrap(), 5);
+    assert_eq!(quotient((8, 2)).await.unwrap(), 4);
 }
 
 #[test]
 fn derived_target_is_local_and_caller_still_gets_the_whole_pipe() {
+    assert_eq!(analyze.children(), vec![trim.id(), count.id(), enough.id()]);
     let changed = analyze
         .steps()
         .count()
@@ -201,12 +221,14 @@ fn macro_gate_and_cleanup_are_independent() {
 
 #[pipe]
 fn twice() {
-    pipe(trim).then(trim)
+    trim;
+    trim;
 }
 
 #[pipe]
 fn nested() {
-    pipe(twice).then(count)
+    twice;
+    count;
 }
 
 #[test]

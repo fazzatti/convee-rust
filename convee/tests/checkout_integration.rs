@@ -66,7 +66,9 @@ async fn charge<S: Payments>(cents: u32, ctx: &Context<S>) -> Result<String, Dec
 
 #[pipe]
 fn checkout() {
-    pipe(validate).then(price).then(charge)
+    validate;
+    price;
+    charge;
 }
 
 #[plugin(error)]

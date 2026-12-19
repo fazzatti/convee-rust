@@ -17,7 +17,8 @@ fn count(text: &str) -> usize {
 
 #[pipe]
 fn analyze() {
-    pipe(normalize).then(count)
+    normalize;
+    count;
 }
 
 fn main() {
@@ -29,7 +30,9 @@ fn main() {
 }
 ```
 
-The compiler checks each connection. `headline` is a new pipeline and the original `analyze` remains reusable. A failed step skips downstream work. Every completed invocation runs its registered finalizers, including after recovery.
+`#[pipe]` runs the listed steps in order. The compiler checks each connection. `headline` changes only the `normalize` step in a new pipeline. The original `analyze` stays reusable. A failed step skips downstream work. Every completed invocation runs its registered finalizers, including after recovery.
+
+To assemble the same steps in code, use `let analyze = pipe(normalize).then(count);`. Use `#[pipe]` when you want to select a step by name.
 
 ## Try it
 

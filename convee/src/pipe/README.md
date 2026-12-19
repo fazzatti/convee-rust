@@ -26,7 +26,7 @@ let _ = pipe(step(|v: u8| v.to_string())).then(step(|v: u32| v + 1));
 
 ## Named selection
 
-The `macros` feature adds `#[pipe]`. Declare one chain of named steps or named pipelines. Select a direct child with `.steps().name()`. Use `.get()` for the child alone or `.with_plugin(...)` to derive the whole pipeline. Repeated uses of a child get suffixes such as `.count_2()`.
+With the default `macros` feature, use `#[pipe]` to list named steps or pipelines in execution order. Separate names with semicolons and use at least one name. A module path such as `text::trim` generates the selector `.trim()`. Select a direct child with `.steps().name()`. Use `.get()` for the child alone or `.with_plugin(...)` to derive the whole pipeline. Repeated uses of a child get suffixes such as `.count_2()`.
 
 ```rust
 #[cfg(feature = "macros")]
@@ -40,7 +40,10 @@ mod text {
     pub fn count(value: &str) -> usize { value.split_whitespace().count() }
 
     #[pipe]
-    pub fn analyze() { pipe(trim).then(count) }
+    pub fn analyze() {
+        trim;
+        count;
+    }
 }
 #[cfg(feature = "macros")]
 {
@@ -53,6 +56,8 @@ mod text {
     assert_eq!(text::analyze(" one ".into()).unwrap(), 1);
 }
 ```
+
+The final semicolon is optional. A single `pipe(first).then(next)` expression is also valid as the whole body. Use the builder directly for closures or steps chosen at runtime.
 
 Use `.without_plugin(id)` at a selected position to remove type-preserving hooks only there. Use `.edit(...)` for a typed change such as undoing a recovery or editing a nested pipe. The closure receives the selected step and must return one with the same input and output types. The compiler checks the new error type against the surrounding chain.
 

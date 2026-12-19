@@ -46,10 +46,15 @@ pub fn step(attr: TokenStream, item: TokenStream) -> TokenStream {
 }
 
 /// Declare a named chain with typed direct-child selectors.
-/// Use `pipe(first).then(next)` inside a parameterless function. The result
-/// is a callable definition with the first input and last output. Each
-/// child adds a typed error alternative. Incompatible edges or edits and
-/// invalid chain expressions fail compilation.
+///
+/// List one or more named steps or pipelines in execution order inside a
+/// parameterless function, as in `#[pipe] fn analyze() { normalize; count; }`.
+/// The final semicolon is optional. A single `pipe(first).then(next)`
+/// expression also works as the entire body.
+///
+/// The callable takes the first child's input and returns the last child's
+/// output. Each child adds a typed error alternative. Empty bodies, mixed
+/// forms, incompatible connections and invalid edits fail at compile time.
 #[proc_macro_attribute]
 pub fn pipe(attr: TokenStream, item: TokenStream) -> TokenStream {
     pipes::expand(attr.into(), parse_macro_input!(item as ItemFn))

@@ -59,6 +59,44 @@ fn rejects_ambiguous_pipe_declarations() {
 }
 
 #[test]
+fn ordered_names_and_builder_expressions_generate_the_same_pipeline() {
+    let expand = |body: &str| {
+        let item = syn::parse_str(&format!("fn flow() {{ {body} }}")).unwrap();
+        pipes::expand(quote!(), item).unwrap().to_string()
+    };
+    for (names, builder) in [
+        ("one;", "pipe(one)"),
+        ("one", "pipe(one);"),
+        ("a; b", "pipe(a).then(b)"),
+        (
+            "text::trim; text::trim; count;",
+            "pipe(text::trim).then(text::trim).then(count)",
+        ),
+    ] {
+        assert_eq!(expand(names), expand(builder));
+    }
+}
+
+#[test]
+fn named_lists_reject_statements_that_would_change_or_hide_execution() {
+    for body in [
+        "a; let x = b; c;",
+        "a; b();",
+        "a; pipe(b).then(c)",
+        "pipe(a); b;",
+        "a; #[cfg(any())] b;",
+        "a; <T as Stages>::b;",
+        "a; make_stage!();",
+        "a; |x| x",
+        "a; return b;",
+    ] {
+        let item = syn::parse_str(&format!("fn flow() {{ {body} }}")).unwrap();
+        let error = pipes::expand(quote!(), item).unwrap_err();
+        assert_eq!(error.to_string(), "use a named step or a named pipeline");
+    }
+}
+
+#[test]
 fn rejects_invalid_steps() {
     assert!(
         expand_step(

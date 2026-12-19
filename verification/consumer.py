@@ -139,6 +139,11 @@ convee-macros = {{ path = "../{macros.name}" }}
             ("trait HasDb {} #[step] fn read<S: HasDb>(ctx: &Context<S>) {} let _ = read.run_with(&Context::new(()), ());", "E0277"),
             ("#[step] fn check(n: u8) -> Result<u8,u8> { Err(n) } #[pipe] fn flow(){ pipe(check) } let _ = flow.with_plugin(plugin().recover(|x:u8|x)).steps().check().with_plugin(plugin().recover(|x:u8|x));", "E0271"),
             ("let _ = try_step(|x: u8| Err::<u8,u8>(x)).with_plugin(plugin().on_error(|x: u8| Err::<u8,u16>(x.into()))).with_plugin(plugin().recover(|x: u8| x));", "E0631"),
+            ("#[pipe] fn invalid() {}", "a named pipeline cannot be empty"),
+            ("#[pipe] fn invalid() { first; pipe(second); }", "use a named step or a named pipeline"),
+            ("#[pipe] fn invalid() { let x = first; second; }", "use a named step or a named pipeline"),
+            ("#[step] fn one(n: u8) -> u8 { n } #[step] fn two(s: String) -> String { s } "
+             "#[pipe] fn mismatch() { one; two; }", "E0271"),
             ("#[pipe] fn invalid(x: u8) { pipe(x) }", "named pipes take no arguments"),
             ("#[pipe] fn invalid() { pipe(step(|x: u8| x)) }", "use a named step or a named pipeline"),
             ("#[pipe] async fn invalid() { pipe(item) }", "declare a plain fn with inferred pipeline types"),

@@ -15,7 +15,10 @@ fn render(n: u16) -> String { n.to_string() }
 fn cap(n: &mut u8) { *n = (*n).min(10); }
 
 #[pipe]
-fn label() { pipe(square).then(render) }
+fn label() {
+    square;
+    render;
+}
 
 fn main() {
     let limited = label.steps().square().with_plugin(cap);
@@ -34,6 +37,10 @@ Annotate a free function with `#[plugin(input)]`, `#[plugin(output)]`, `#[plugin
 
 ## `#[pipe]`
 
-Use a plain, parameterless `fn` with inferred types containing a single `pipe(first).then(next)` expression of named definitions. Generated child selectors retain the rest of the pipeline after each edit. Repeat occurrences get numbered selectors. Use `.edit(|child| ...)` at a selector to change the selected definition and rebuild its parent. Use `.without_plugin(id)` there to omit type-preserving registrations. For closures or values assembled at runtime, compose with `pipe` or `chain!` directly.
+Declare a plain, parameterless `fn` and list one or more named steps or pipelines in execution order. Separate names with semicolons. The last semicolon is optional. Module paths such as `text::trim` work too. The first step determines the input and the last determines the output. The compiler checks every connection.
+
+A single `pipe(first).then(next)` expression also works as the entire body. Mixing the two forms or adding arbitrary statements fails at compile time.
+
+Generated child selectors retain the rest of the pipeline after each edit. Repeated occurrences get numbered selectors. Use `.edit(|child| ...)` at a selector to change the selected definition and rebuild its parent. Use `.without_plugin(id)` there to omit type-preserving registrations. For closures or values assembled at runtime, compose with `pipe` or `chain!` directly.
 
 The examples in this guide are checked against the packaged SDK. The proc macro crate itself has no runtime dependency on it.

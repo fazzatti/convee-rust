@@ -14,7 +14,8 @@ pub fn count_words(text: &str) -> u32 {
 
 #[pipe]
 pub fn summary() {
-    pipe(normalize).then(count_words)
+    normalize;
+    count_words;
 }
 
 #[step]
