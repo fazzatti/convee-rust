@@ -51,7 +51,7 @@ identity-repeat	pipe/mod.rs	self.1.identity()	String::new()	duplicate_child_and_
 recovery-dirty	step/execution.rs	ctx.fail_recovery();	();	panicked_recovery_cannot_be_recovered_by_another_hook_of_same_unit
 retain-request	context/mod.rs	self.input = None;	();	plugin_inspection_and_snapshots
 retain-result	context/mod.rs	self.output = None	()	plugin_inspection_and_snapshots
-fork-root	context/mod.rs	self.root_run_id();	0;	child_roots_receive_only_explicit_state_and_parent_cancellation
+fork-root	context/mod.rs	Context::create(state, capture, unique(), self.root_run_id())	Context::create(state, capture, unique(), 0)	child_roots_receive_only_explicit_state_and_parent_cancellation
 fork-deadline	context/mod.rs	self.cancel.child()	crate::Cancellation::default()	child_roots_receive_only_explicit_state_and_parent_cancellation
 frame-phase	context/mod.rs	ctx.frame.phase = phase;	ctx.frame.phase = Phase::Run;	plugin_inspection_and_snapshots
 forget-target	context/mod.rs	ctx.frame.plugin = Some(id.clone());	ctx.frame.plugin = None;	plugin_inspection_and_snapshots
@@ -111,3 +111,6 @@ slot-restart	parallel/threads.rs	slot.restart = next;	slot.restart = 0;	replacem
 slot-position	parallel/threads.rs	slot.index	0	worker_slot_metadata_matches_both_sides_of_each_launch
 group-blank	parallel/worker.rs	self.name.trim().is_empty()	false	empty_worker_names_fail_before_the_first_thread_starts
 store-presence	context/store.rs	lock(&self.0).contains_key(&(TypeId::of::<T>(), key.into()))	false	store_membership_and_snapshots_preserve_typed_identity
+project-root	error/report.rs	f.root_run_id	f.run_id	projections_preserve_root_identity_and_distinguish_every_execution_boundary
+project-origin	error/report.rs	f.kind	FrameKind::Step	projections_preserve_root_identity_and_distinguish_every_execution_boundary
+plugin-origin	context/mod.rs	ctx.frame.kind = FrameKind::Plugin;	ctx.frame.kind = FrameKind::Step;	projections_preserve_root_identity_and_distinguish_every_execution_boundary

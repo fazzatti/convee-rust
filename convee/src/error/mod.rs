@@ -46,14 +46,36 @@ pub enum Phase {
     Finally,
 }
 
+/// Origin of an execution frame, independent of the active lifecycle phase.
+///
+/// A plugin frame identifies the registration and its enclosing step or pipe
+/// through [`Frame::plugin`] and [`Frame::step`]. A root frame describes a
+/// context before entering a definition.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+pub enum FrameKind {
+    /// An idle context or a failure before entering the first unit.
+    Root,
+    /// A process, including a concurrent, worker or guest operation.
+    Step,
+    /// An enclosing pipeline.
+    Pipe,
+    /// A plugin hook attached to a step or pipeline.
+    Plugin,
+}
+
 /// One nested location in an execution trace.
 ///
 /// The invocation ID separates simultaneous calls with the same step ID. During a hook the
 /// plugin ID and phase identify the active registration.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Frame {
-    /// Invocation tree identifier.
+    /// Original run, shared by all descendants including isolated workers.
+    pub root_run_id: u64,
+    /// Context in which this invocation ran.
     pub run_id: u64,
+    /// Which kind of definition or hook produced this frame.
+    pub kind: FrameKind,
     /// Distinguishes two calls of the same unit in a shared run.
     pub invocation_id: u64,
     /// Step or pipeline identity.

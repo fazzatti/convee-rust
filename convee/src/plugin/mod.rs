@@ -67,6 +67,7 @@ pub trait Install<D: Unit, S: State>: Attach<D> {
 pub struct Decorated<D, P>(pub(crate) D, pub(crate) P);
 
 impl<D: Unit, P: Attach<D>> Unit for Decorated<D, P> {
+    const KIND: crate::FrameKind = D::KIND;
     type Input = D::Input;
     type Output = D::Output;
     type BodyError = P::BodyError;

@@ -28,6 +28,7 @@ pub struct Plan<I, O, E, S, G = std::convert::Infallible> {
     pub(crate) finally: Vec<Finalizer<S>>,
     enter: Option<Admission<S>>,
     release: Option<Release<S>>,
+    pub(crate) kind: crate::FrameKind,
     pub(crate) supervised: bool,
     pub(crate) invalid: Option<Arc<str>>,
     pub(crate) body: Body<I, O, E, S>,
@@ -67,7 +68,12 @@ pub(crate) fn prepare<S: State, D: Process<S>>(
     input: D::Input,
     entry: Entry,
 ) -> impl FnOnce(Context<S>) -> BoxFuture<'static, Outcome<D::Output, D::Error>> + Send + 'static {
-    let plan = catch_unwind(AssertUnwindSafe(|| definition.plan())).map_err(|payload| {
+    let plan = catch_unwind(AssertUnwindSafe(|| {
+        let mut plan = definition.plan();
+        plan.kind = D::KIND;
+        plan
+    }))
+    .map_err(|payload| {
         let id = catch_unwind(AssertUnwindSafe(|| definition.id()))
             .unwrap_or_else(|_| Arc::from("<unknown>"));
         (id, payload)
@@ -79,7 +85,7 @@ pub(crate) fn prepare<S: State, D: Process<S>>(
             Entry::Child => plan.execute_child(ctx, input),
         },
         Err((id, payload)) => async move {
-            let frame = ctx.enter(id);
+            let frame = ctx.enter(id, D::KIND);
             let _scope = frame.scope();
             let fault = panic_fault(&frame, payload);
             frame.finish(Some(fault.to_string()));
@@ -125,6 +131,7 @@ impl<I: Data, O: Data, E: Domain, S: State> Plan<I, O, E, S> {
         Self {
             enter: None,
             release: None,
+            kind: crate::FrameKind::Step,
             supervised: false,
             invalid: None,
             inputs: vec![],
@@ -170,6 +177,7 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
             finally: self.finally,
             enter: self.enter,
             release: self.release,
+            kind: self.kind,
             supervised: self.supervised,
             invalid: self.invalid,
             body: self.body,
@@ -191,6 +199,7 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
         let Plan {
             enter,
             release,
+            kind,
             supervised,
             invalid,
             inputs,
@@ -202,6 +211,7 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
         Plan {
             enter,
             release,
+            kind,
             supervised,
             invalid,
             inputs,
@@ -423,7 +433,7 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
         input: I,
     ) -> BoxFuture<'static, Outcome<O, G::Combined<E>>> {
         async move {
-            let ctx = parent.enter(self.id);
+            let ctx = parent.enter(self.id, self.kind);
             if let Some(id) = self.invalid {
                 return Err(ConveeError::fault(Diagnostic::new(
                     "PIP_DUPLICATE",

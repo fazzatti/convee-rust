@@ -64,6 +64,7 @@ fn derived_target_is_local_and_caller_still_gets_the_whole_pipe() {
     assert!(analyze.run_with(&ctx, " two words ".into()).unwrap());
     assert_eq!(ctx.output_of(&count).as_deref(), Some(&2));
     assert_eq!(ctx.previous().unwrap().frame.step.as_ref(), "analyze");
+    assert_eq!(ctx.previous().unwrap().frame.kind, convee::FrameKind::Pipe);
 }
 
 #[test]

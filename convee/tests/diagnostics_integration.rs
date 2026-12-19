@@ -284,3 +284,72 @@ fn panic_diagnostics_keep_typed_hook_and_target_locations() {
         assert_eq!(mapped.report().trace[0].phase, Phase::Input);
     }
 }
+
+#[test]
+fn projections_preserve_root_identity_and_distinguish_every_execution_boundary() {
+    use convee::FrameKind;
+    for policy in [Capture::None, Capture::Outputs, Capture::All] {
+        let origin = Context::with_capture((), policy);
+        let child = origin.fork((), policy).fork((), policy);
+        let root = child.current().frame;
+        assert_eq!(root.kind, FrameKind::Root);
+        assert_eq!(root.root_run_id, origin.run_id());
+        assert_eq!(root.run_id, child.run_id());
+        assert_ne!(child.run_id(), origin.run_id());
+
+        let fail = try_step(|_: ()| Err::<(), _>("bad")).named("validate");
+        let pipeline = pipe(fail)
+            .named("checkout")
+            .with_plugin(plugin().named("release").try_finally(|_: Context| Err(7)));
+        let error = pipeline.run_with(&child, ()).unwrap_err();
+        assert_eq!(error.domain(), Some(&"bad"));
+        let report = error.report();
+        assert_eq!(report.trace.len(), 2);
+        let leaf = &report.trace[0];
+        let parent = &report.trace[1];
+        let cleanup = &report.cleanup[0].frame;
+        assert_eq!(leaf.kind, FrameKind::Step);
+        assert_eq!(parent.kind, FrameKind::Pipe);
+        assert_eq!(cleanup.kind, FrameKind::Plugin);
+        assert_eq!(cleanup.plugin.as_deref(), Some("release"));
+        assert_eq!(cleanup.step, "checkout");
+        assert_ne!(leaf.invocation_id, parent.invocation_id);
+        assert_eq!(parent.invocation_id, cleanup.invocation_id);
+        for frame in [leaf, parent, cleanup] {
+            assert_eq!(frame.root_run_id, origin.run_id());
+            assert_eq!(frame.run_id, child.run_id());
+        }
+        assert_eq!(child.get("checkout").unwrap().frame.kind, FrameKind::Pipe);
+        assert!(origin.all().is_empty());
+        #[cfg(feature = "serde")]
+        {
+            let json = serde_json::to_value(&report).unwrap();
+            assert_eq!(json["trace"][0]["root_run_id"], origin.run_id());
+            assert_eq!(json["trace"][1]["kind"], "Pipe");
+            assert_eq!(json["cleanup"][0]["frame"]["kind"], "Plugin");
+        }
+    }
+}
+
+#[cfg(all(feature = "parallel", feature = "tokio"))]
+#[tokio::test]
+async fn a_worker_error_report_retains_its_callers_root_after_the_pool_is_gone() {
+    let child = pipe(try_step(|_: ()| Err::<(), _>("bad")).named("read")).named("parse");
+    let operation = parallel(worker(child))
+        .collect()
+        .split(|handle, (): ()| handle.job(()))
+        .join(|v| v);
+    let parent = Context::new(());
+    let job = operation.run_with(&parent, ()).await.unwrap().unwrap_err();
+    let task = job.error.domain().unwrap().task_error().unwrap();
+    let report = task.report();
+    assert_eq!(report.trace.len(), 2);
+    for frame in &report.trace {
+        assert_ne!(frame.run_id, parent.run_id());
+        assert_eq!(frame.root_run_id, parent.run_id());
+        assert_eq!(frame.run_id, report.trace[0].run_id);
+    }
+    assert_eq!(report.trace[0].kind, convee::FrameKind::Step);
+    assert_eq!(report.trace[1].kind, convee::FrameKind::Pipe);
+    assert!(parent.get("read").is_none());
+}

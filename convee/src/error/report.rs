@@ -1,6 +1,6 @@
 //! A bounded diagnostic projection. Never serializes type-erased sources.
 
-use super::{Cause, ConveeError, Diagnostic, Frame, Phase};
+use super::{Cause, ConveeError, Diagnostic, Frame, FrameKind, Phase};
 use std::{
     fmt,
     panic::{AssertUnwindSafe, catch_unwind},
@@ -41,8 +41,12 @@ pub(crate) fn bounded(args: fmt::Arguments<'_>) -> String {
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct ReportFrame {
+    /// Originating run, including across child contexts.
+    pub root_run_id: u64,
     /// Root or child run.
     pub run_id: u64,
+    /// The execution boundary that created this frame.
+    pub kind: FrameKind,
     /// Unique scope for this invocation.
     pub invocation_id: u64,
     /// Step or pipe name.
@@ -56,7 +60,9 @@ pub struct ReportFrame {
 impl From<&Frame> for ReportFrame {
     fn from(f: &Frame) -> Self {
         Self {
+            root_run_id: f.root_run_id,
             run_id: f.run_id,
+            kind: f.kind,
             invocation_id: f.invocation_id,
             step: bounded(format_args!("{}", f.step)),
             plugin: f.plugin.as_ref().map(|id| bounded(format_args!("{id}"))),

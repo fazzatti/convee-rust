@@ -1,7 +1,7 @@
 #![doc = include_str!("README.md")]
 
 mod store;
-use crate::{Frame, Phase, Step, Unit};
+use crate::{Frame, FrameKind, Phase, Step, Unit};
 use std::{
     any::Any,
     collections::BTreeMap,
@@ -152,8 +152,14 @@ impl<S> Context<S> {
     /// frames can still inspect their effective values while executing.
     pub fn with_capture(state: S, capture: Capture) -> Self {
         let id = unique();
+        Self::create(state, capture, id, id)
+    }
+
+    fn create(state: S, capture: Capture, id: u64, origin: u64) -> Self {
         let frame = Frame {
+            root_run_id: origin,
             run_id: id,
+            kind: FrameKind::Root,
             invocation_id: id,
             step: "root".into(),
             phase: Phase::Run,
@@ -164,7 +170,7 @@ impl<S> Context<S> {
                 state,
                 capture,
                 run: id,
-                root: id,
+                root: origin,
                 history: Mutex::default(),
             }),
             active: Arc::new(AtomicBool::new(false)),
@@ -190,8 +196,7 @@ impl<S> Context<S> {
     /// Pass the child's state and retention policy. The returned run has a distinct ID.
     /// Cancelling it leaves the parent and sibling runs alone.
     pub fn fork<T>(&self, state: T, capture: Capture) -> Context<T> {
-        let mut child = Context::with_capture(state, capture);
-        Arc::get_mut(&mut child.root).expect("new child").root = self.root_run_id();
+        let mut child = Context::create(state, capture, unique(), self.root_run_id());
         child.cancel = self.cancel.child();
         child.runtime = self.runtime.clone();
         child
@@ -432,9 +437,11 @@ impl<S> Context<S> {
         crate::Diagnostic::new(code, error, self.frame.clone())
     }
 
-    pub(crate) fn enter(&self, id: Arc<str>) -> Self {
+    pub(crate) fn enter(&self, id: Arc<str>, kind: FrameKind) -> Self {
         let frame = Frame {
+            root_run_id: self.root_run_id(),
             run_id: self.run_id(),
+            kind,
             invocation_id: unique(),
             step: id,
             phase: Phase::Run,
@@ -458,6 +465,7 @@ impl<S> Context<S> {
     pub(crate) fn hook(&self, id: &Arc<str>, phase: Phase) -> Self {
         let mut ctx = self.clone();
         ctx.active = Arc::new(AtomicBool::new(true));
+        ctx.frame.kind = FrameKind::Plugin;
         ctx.frame.phase = phase;
         ctx.frame.plugin = Some(id.clone());
         ctx

@@ -176,6 +176,7 @@ pub(crate) fn expand(attr: Tokens, item: ItemFn) -> syn::Result<Tokens> {
         #[doc(hidden)]
         #vis type #name=#marker<#(#paths),*>;
         impl #generics ::convee::Unit for #fields where #seq: ::convee::pipe::Chain {
+            const KIND: ::convee::FrameKind = ::convee::FrameKind::Pipe;
             type Input=<#seq as ::convee::pipe::Chain>::Input;
             type Output=<#seq as ::convee::pipe::Chain>::Output;
             type BodyError=<#seq as ::convee::pipe::Chain>::Error;

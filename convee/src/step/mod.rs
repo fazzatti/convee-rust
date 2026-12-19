@@ -107,6 +107,8 @@ impl<M: Mode> Merge<M> for Async {
 /// every unrecovered domain failure. Implement [`Process`] for each supported context
 /// state.
 pub trait Unit: Clone + State {
+    /// Diagnostic role of this definition. Wrappers preserve the wrapped role.
+    const KIND: crate::FrameKind = crate::FrameKind::Step;
     /// Payload, or tuple for multiple arguments.
     type Input: Data;
     /// Successful value.
@@ -376,6 +378,7 @@ impl<D: Process<()>> Deref for Step<D> {
 pub struct AsAsync<D>(pub(crate) D);
 
 impl<D: Unit> Unit for AsAsync<D> {
+    const KIND: crate::FrameKind = D::KIND;
     type Input = D::Input;
     type Output = D::Output;
     type BodyError = D::BodyError;

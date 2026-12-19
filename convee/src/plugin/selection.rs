@@ -53,6 +53,7 @@ impl<D: Filterable> Step<D> {
 }
 
 impl<D: Unit> Unit for Filtered<D> {
+    const KIND: crate::FrameKind = D::KIND;
     type Input = D::Input;
     type Output = D::Output;
     type BodyError = D::BodyError;

@@ -68,4 +68,6 @@ assert_eq!(error.report().cleanup[0].frame.plugin.as_deref(), Some("lease"));
 
 Convee errors implement `std::error::Error`, so you can use `?` in a function returning `Result<T, Box<dyn std::error::Error>>`. The source chain exposes the primary runtime diagnostic or the first cleanup failure. Domain payloads stay typed even when they only implement `Debug`. Inspect them with `domain()`. Worker errors link to their task error and component faults link to their first cause. The collections keep every additional failure.
 
+Every frame keeps `root_run_id` across child contexts and native worker calls. Use `run_id` for one context and `invocation_id` for one call. `FrameKind` distinguishes a root, step, pipe or plugin. A plugin frame includes both the plugin ID and the ID of the unit it wraps.
+
 `report()` produces a logging projection. It caps each list at 100 entries and limits diagnostic strings to 1,024 characters. `omitted` counts additional entries. The `serde` feature makes reports serializable. Debug output can contain sensitive data, so redact application values before forwarding reports.

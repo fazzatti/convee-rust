@@ -158,6 +158,7 @@ impl<C: Chain> Pipe<C> {
 }
 
 impl<C: Chain> Unit for Pipe<C> {
+    const KIND: crate::FrameKind = crate::FrameKind::Pipe;
     type Input = C::Input;
     type Output = C::Output;
     type BodyError = C::Error;
@@ -180,6 +181,7 @@ impl<C: Execute<S>, S: State> Process<S> for Pipe<C> {
     fn plan(&self) -> Plan<Self::Input, Self::Output, Self::Error, S> {
         let chain = self.chain.clone();
         let mut p = Plan::new(self.id(), move |i, c| chain.sequence(c, i));
+        p.kind = Self::KIND;
         p.supervised = self.supervises();
         p.invalid = self.check_ids().err().map(|e| e.0);
         p
