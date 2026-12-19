@@ -80,6 +80,13 @@ def write_report(result, tables, raw):
             (r["kind"], code(r["name"]), r["route"], r["jobs"].replace(",", ", "), r["policy"])
             for r in tables["checks"]
         ]),
+        "## Fault detection", "",
+        "A mutation link points to a Rust change exercising the same behavior. The two implementations "
+        "can use different failure mechanisms. Compiler and test links cover other native contracts.", "",
+        *table(["TypeScript mutation", "Route", "Evidence", "Behavior"], [
+            (code(r["id"]), r["route"], "<br>".join(map(code, r["evidence"].split(","))),
+             r["behavior"]) for r in tables["faults"]
+        ]),
         "## Component ABI", "",
         "The original profile excludes " + ", ".join(result["abi"]["excluded"]) + ".", "",
         *table(["Case", "Scope", "WIT functions"], [

@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import sys
 
+import faults
 from reference import REF, REVISION, SDK, git, read_table, require
 
 
@@ -15,6 +16,7 @@ SCHEMAS = {
     "modules": "typescript rust capabilities",
     "errors": "declaration code route rust capability semantics",
     "abi": "case route exports",
+    "faults": "id file origin route evidence behavior",
     "checks": "kind name jobs route policy",
     "tools": "source task rust",
     "support": "source route task jobs scope",
@@ -214,6 +216,7 @@ def audit(manifest, tables):
         "revision": REVISION, "version": config["version"], "tracked": len(tracked),
         "files": counts, "public": surface, "checks": quality(config, tables),
         "capabilities": dict(Counter(c["route"] for c in by_name.values())),
+        "mutations": faults.inventory(tables["faults"]),
         "errors": errors(tables, by_name, rust), "abi": abi(tables["abi"]),
     }
 

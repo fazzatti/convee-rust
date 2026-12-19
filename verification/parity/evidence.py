@@ -66,6 +66,14 @@ def targets():
             require(all(x.startswith("ts:") and x[3:] in originals for x in links), key)
         else:
             check_links(key, links)
+    # A mapped Rust mutation also needs a passing test in the ordinary SDK suite.
+    mutants = {r["id"]: r["test"] for r in read_table("../runtime-mutants.tsv")}
+    for row in read_table("faults.tsv"):
+        links = row["evidence"].split(",")
+        if row["route"] == "mutation":
+            check_links(row["id"], ["sdk/" + mutants[link] for link in links])
+        elif row["route"] != "reference":
+            check_links(row["id"], links)
     require(hits == {"native": 415, "adapted": 586, "reference": 31}, f"review routes {hits}")
     print(f"Checked {len(rows)} routes, BDD cases by scope: {dict(hits)}")
     return required

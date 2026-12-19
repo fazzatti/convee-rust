@@ -1,0 +1,81 @@
+id	file	origin	route	evidence	behavior
+pipe-skips-final-child	src/pipe/pipe.ts	catalog	mutation	skip-chain-edge	Omitting a typed child cannot synthesize its output. The injected edge returns a fault before that child runs.
+phase-failure-recovery-wiring	src/runtime/execution.ts	catalog	mutation	recovery-reentry,duplicate-gate	Only body failures enter recovery. Failed hooks and successful bodies skip it.
+per-task-slot-release	src/concurrency/scheduler.ts	catalog	mutation	release-entire-group	Releasing one job must preserve each sibling still running in that group.
+wasm-classifier-origin	src/wasm/session.ts	catalog	mutation	retire-application-result	The guest boundary keeps declared application results separate from host failures.
+live-plugin-target	src/context/runtime.ts	catalog	mutation	forget-target,plugin-origin	Live hook frames retain the active target and plugin.
+vite-alias-shadow	src/workers/vite.ts	catalog	reference	ts:src/workers/vite.unit.test.ts:105	Alias resolution and shadowing belong to the Vite transformation.
+concurrency-default-ownership	src/concurrency/config.ts	catalog	mutation	shared-default	Limits are per invocation by default.
+concurrency-shared-ownership	src/concurrency/concurrent.ts	catalog	mutation	shared-scope	Enabling shared capacity changes admission across concurrent calls.
+concurrency-all-failures	src/concurrency/concurrent.ts	catalog	mutation	suppress-job-error	The aggregate includes every failure in logical order.
+concurrency-shared-limit	src/concurrency/scheduler.ts	catalog	mutation	global-slot	A saturated shared scheduler cannot admit another active job.
+concurrency-task-limit	src/concurrency/scheduler.ts	catalog	mutation	group-slot	A saturated group cannot take another job.
+concurrency-shared-admission	src/concurrency/scheduler.ts	catalog	mutation	ignore-running,ignore-worker-occupancy	Pending capacity includes running work in the common scheduler.
+concurrency-result-order	src/core/job-tree.ts	catalog	mutation	reverse-leaves	Successful results retain descriptor order.
+concurrency-job-ownership	src/concurrency/jobs.ts	catalog	mutation	missing-ownership,stale-owner	Only the split that created a descriptor can dispatch it.
+wasm-owned-output	src/wasm/session.ts	catalog	compiler	rust:non-owned-export	Guest outputs must be owned. A binding cannot return a borrow of its guest.
+wasm-reject-shared-output	src/wasm/session.ts	catalog	reference	ts:test/wasm/resource.integration.test.ts:387	Nested SharedArrayBuffer rejection is a JavaScript value rule. Native users may choose explicit shared handles.
+wasm-retire-unsafe-session	src/wasm/session.ts	catalog	mutation	skip-session-retirement	A trap retires its guest before recovery.
+wasm-preserve-domain-session	src/wasm/session.ts	catalog	mutation	retire-application-result	A declared application failure preserves guest state.
+wasm-replacement-budget	src/wasm/session.ts	catalog	mutation	guest-replacement-count	Each attempted replacement consumes exactly one start.
+wasm-admission-capacity	src/wasm/lifecycle.ts	catalog	mutation	guest-capacity	All exports of a resource share pending capacity through cleanup.
+wasm-dispose-while-draining	src/wasm/lifecycle.ts	catalog	mutation	terminal-wins	Disposal overrides a nonterminal close in progress.
+wasm-terminal-dispose	src/wasm/resource.ts	catalog	mutation	guest-disposal-permanent	An explicitly disposed guest owner cannot reopen.
+worker-plugin-copy	src/workers/definition.ts	catalog	mutation	skip-worker-middleware	The caller-side input and output gates survive construction of a worker group.
+worker-nested-order	src/workers/parallel.ts	catalog	mutation	reverse-leaves,omitted-path	Both schedulers share vector ordering and retain nested failure paths.
+worker-capacity-release	src/workers/parallel.ts	catalog	mutation	release-entire-group	Worker and async groups use the same ticket release accounting.
+worker-terminal-dispose	src/workers/parallel.ts	catalog	mutation	worker-disposition	A disposed pool stays terminal.
+worker-batch-capacity	src/workers/pool.ts	catalog	mutation	ignore-worker-occupancy	Worker admission rejects over-capacity batches before dispatch.
+finalizer-invocation	src/runtime/execution.ts	catalog	mutation	skip-finalizers	All configured finalizers execute.
+finalizer-continuation	src/runtime/execution.ts	catalog	mutation	stop-after-finalizer-error	Cleanup continues past a failing finalizer.
+finalizer-preserves-execution-error	src/runtime/error.ts	catalog	mutation	discard-primary-error	Cleanup failure keeps the original execution error.
+continue-hook-traversal	src/runtime/execution.ts	catalog	mutation	stop-after-transform	More than one transformation may apply.
+invocation-isolation	src/runtime/execution.ts	catalog	test	sdk/overlapping_invocations_keep_frames_and_private_state_separate	Calls share explicit state while retaining private live views.
+output-capture	src/runtime/execution.ts	catalog	mutation	record-gate-output	Live output and completed snapshots receive the effective result.
+plugin-cleanup	src/runtime/execution.ts	catalog	mutation	forget-lease,plugin-history	Hook retirement clears the live lease and updates plugin history.
+step-cleanup	src/runtime/execution.ts	catalog	mutation	forget-lease,forget-invocation	The invocation loses its live lease and records completion.
+registration-order	src/runtime/execution.ts	catalog	mutation	invert-gate-order	Derived hooks follow existing registrations.
+input-tuple-copy	src/runtime/execution.ts	catalog	test	sdk/tuple_plugins_transform_each_effective_value_and_one_off_derivations_are_local	Rust moves a typed tuple to the next transform. An earlier definition remains reusable.
+error-input-copy	src/runtime/execution.ts	catalog	compiler	rust:borrowed-error-input	A hook may borrow the effective input without mutating the owned container.
+callable-chain	src/runtime/callable.ts	catalog	test	sdk/named_and_owned_callables_keep_the_same_definition	The derived callable is a value. JavaScript facade identity stays in the reference.
+callable-freeze	src/runtime/callable.ts	catalog	compiler	rust:immutable-definition	The wrapped definition is private and cannot be overwritten.
+steps-copy	src/pipe/pipe.ts	catalog	mutation	child-list	Child enumeration builds a fresh result from the typed chain.
+pipe-plugin-copy	src/pipe/pipe.ts	catalog	test	sdk/filtered_and_promoted_pipes_retain_both_layers_around_a_child_edit	Pipeline plugin edits create a new definition.
+step-plugin-copy	src/step/step.ts	catalog	mutation	registration-drop	The caller receives a separate list of plugin metadata.
+pipe-routing-order	src/pipe/pipe.ts	catalog	test	sdk/numeric_chain_supports_first_middle_outer_and_temporary_transformations	A child selection stays in the enclosing chain with its existing plugins.
+plugin-definition-copy	src/plugin/plugin.ts	catalog	compiler	rust:private-hook-name	Builders own their typed fields. JavaScript object spread is specific to the reference.
+shared-store-copy	src/context/runtime.ts	catalog	mutation	omit-snapshot-entry	Store snapshots have their own ordered keys and shared values.
+completion-history	src/context/runtime.ts	catalog	mutation	progress-history	A completion updates the previous snapshot.
+src/context/runtime.ts:128	src/context/runtime.ts	condition	test	sdk/child_roots_receive_only_explicit_state_and_parent_cancellation	A child receives a separate run identity and inherits its cancellation relationship.
+src/context/runtime.ts:131	src/context/runtime.ts	condition	test	sdk/typed_orders_share_request_metadata_between_independent_steps	Typed application state is passed explicitly. Seed merging belongs to the caller.
+src/context/runtime.ts:155	src/context/runtime.ts	condition	compiler	reject:src/context/index.unit.test.ts:147	A call with a non-context value fails to compile.
+src/context/runtime.ts:194	src/context/runtime.ts	condition	mutation	forget-lease,missing-frame	A scope guard ends the live view and preserves the completed step.
+src/context/runtime.ts:215	src/context/runtime.ts	condition	mutation	forget-lease,plugin-history	A hook scope guard closes the plugin view.
+src/context/runtime.ts:223	src/context/runtime.ts	condition	mutation	reset-step-store	Repeated lookups share the per-step store.
+src/context/runtime.ts:242	src/context/runtime.ts	condition	mutation	reset-plugin-store	Repeated registrations share a plugin store by ID.
+src/context/runtime.ts:259	src/context/runtime.ts	condition	mutation	always-no-current,forget-lease	A live view is available only while its scope is active.
+src/context/runtime.ts:281	src/context/runtime.ts	condition	mutation	lose-step-lookup	A completed ID resolves to its latest snapshot.
+src/context/runtime.ts:322	src/context/runtime.ts	condition	mutation	always-no-current,forget-lease	An active plugin has a current frame for its own target.
+src/context/runtime.ts:338	src/context/runtime.ts	condition	mutation	lose-plugin-lookup	The latest snapshot for a plugin ID remains accessible.
+src/context/runtime.ts:42	src/context/runtime.ts	condition	test	sdk/context_scenarios_record_only_the_seeded_run_and_selected_plugin	The caller supplies typed initial state to each new run.
+src/pipe/pipe.ts:112	src/pipe/pipe.ts	condition	test	sdk/four_call_paths_keep_tuple_order_ids_and_owned_metadata	The call mode selects an immediate outcome or a future. Rust returns typed failures.
+src/pipe/pipe.ts:42	src/pipe/pipe.ts	condition	compiler	reject:test/types/consumer.integration.test.ts:94	A pipeline requires its first typed child.
+src/pipe/pipe.ts:45	src/pipe/pipe.ts	condition	compiler	reject:src/pipe/error.unit.test.ts:182	An asynchronous child rules out a synchronous chain.
+src/pipe/pipe.ts:56	src/pipe/pipe.ts	condition	mutation	duplicate-owner,pipe-validation	Distinct definitions cannot reuse a direct child ID.
+src/pipe/pipe.ts:82	src/pipe/pipe.ts	condition	compiler	reject:src/pipe/error.unit.test.ts:83	A missing typed child accessor is a compile-time error.
+src/plugin/plugin.ts:61	src/plugin/plugin.ts	condition	mutation	input-capability,output-capability,error-capability,final-capability	Each hook contributes only its declared phase.
+src/plugin/plugin.ts:62	src/plugin/plugin.ts	condition	compiler	rust:input-hook,rust:output-hook,rust:recovery-hook,rust:finalizer-hook	Every installed hook must be callable with its typed arguments.
+src/plugin/plugin.ts:72	src/plugin/plugin.ts	condition	compiler	reject:src/plugin/index.unit.test.ts:554	A builder with no hooks cannot be installed.
+src/runtime/callable.ts:9	src/runtime/callable.ts	condition	reference	ts:test/regressions/callable.integration.test.ts:46,ts:test/regressions/callable.integration.test.ts:18	The JavaScript facade forwards methods and exposes stable properties.
+src/runtime/execution.ts:117	src/runtime/execution.ts	condition	test	sdk/four_drivers_transport_empty_optional_nested_and_heterogeneous_arguments	Tuple shape determines argument transport without inspecting JavaScript arrays.
+src/runtime/execution.ts:118	src/runtime/execution.ts	condition	test	sdk/four_drivers_transport_empty_optional_nested_and_heterogeneous_arguments	A single collection remains one typed argument.
+src/runtime/execution.ts:126	src/runtime/execution.ts	condition	mutation	failed-recovery	Recovery can finish the chain or propagate a new typed failure.
+src/runtime/execution.ts:160	src/runtime/execution.ts	condition	mutation	recovery-reentry	A failed gate cannot become a body failure.
+src/runtime/execution.ts:199	src/runtime/execution.ts	condition	mutation	cleanup-mask	Any finalization failure changes the overall outcome.
+src/runtime/execution.ts:210	src/runtime/execution.ts	condition	test	sdk/all_drivers_keep_each_typed_failure_and_close_the_cleanup_frame	An execution failure survives successful cleanup in every driver.
+src/runtime/execution.ts:46	src/runtime/execution.ts	condition	reference	ts:test/regressions/sync-and-plugins.integration.test.ts:130	A synchronous JavaScript call rejects custom thenables.
+src/runtime/execution.ts:50	src/runtime/execution.ts	condition	reference	ts:test/regressions/sync-and-plugins.integration.test.ts:156	Host Promise internals and species stay in the original suite.
+src/runtime/outcome.ts:13	src/runtime/outcome.ts	condition	mutation	cleanup-mask,discard-primary-error	Cleanup takes precedence and preserves the original failure.
+src/runtime/outcome.ts:42	src/runtime/outcome.ts	condition	mutation	recovery-reentry,skip-output-plugins	Body success enters the output phase. Failure enters recovery.
+src/runtime/outcome.ts:43	src/runtime/outcome.ts	condition	mutation	skip-finalizers,stop-after-finalizer-error	Success, failed gates and failed output all flow to cleanup.
+src/step/step.ts:28	src/step/step.ts	condition	compiler	rust:step-callable	The step constructor requires a callable.

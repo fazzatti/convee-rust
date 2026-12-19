@@ -457,22 +457,27 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
           repository: fazzatti/convee
+          path: examples/document/reference
           ref: 8309494b229c7e74bc932cfe20e8bf6e3bc59e59
           persist-credentials: false
       - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
         with:
           deno-version: "2.9.6"
       - run: deno task test
+        working-directory: examples/document/reference
       - name: Exercise the original TypeScript runtime faults
-        run: |
-          deno task test:mutation
-          jq -e '.total == 80 and .killed == .total and (.results | length) == .total and all(.results[]; .status == "killed")' .artifacts/mutation/report.json
+        working-directory: examples/document/reference
+        run: deno task test:mutation
+      - run: python3 -B verification/parity/faults.py reference
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
           name: typescript-mutations
-          path: .artifacts/mutation/
+          path: examples/document/reference/.artifacts/mutation/
           include-hidden-files: true
           if-no-files-found: error
   runtime-mutations:
@@ -489,6 +494,7 @@ jobs:
           cache-on-failure: true
       - run: python3 -B verification/runtime_mutations_unit_test.py
       - run: python3 -B verification/runtime_mutations.py
+      - run: python3 -B verification/parity/faults.py rust
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:

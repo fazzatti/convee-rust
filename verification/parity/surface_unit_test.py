@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import patch
 
 import evidence
+import faults
 from reference import REF, read_table
 from surface import abi, api, audit, load_tables, quality
 
@@ -21,6 +22,26 @@ class AuditTest(unittest.TestCase):
                 with self.subTest(area=key, count=len(change)):
                     with self.assertRaises(ValueError):
                         audit(self.manifest, self.tables | {key: change})
+
+    def test_mutation_report_must_match_each_named_fault_even_at_full_score(self):
+        rows = self.tables["faults"]
+        results = [dict(id=r["id"], file=r["file"], critical=r["origin"] == "catalog",
+                        status="killed") for r in rows]
+        report = dict(total=80, killed=80, results=results)
+        faults.validate(rows, report, "reference")
+        for change in [dict(id=results[1]["id"]), dict(critical=False), dict(file="wrong"),
+                       dict(status="invalid"), dict(status="timeout"), dict(status="survived")]:
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                changed = [results[0] | change, *results[1:]]
+                faults.validate(rows, report | {"results": changed}, "reference")
+
+    def test_unrelated_rust_test_cannot_kill_a_mapped_mutation(self):
+        results = [dict(r, status="killed") for r in read_table("../runtime-mutants.tsv")]
+        report = dict(total=len(results), killed=len(results), results=results)
+        faults.validate(self.tables["faults"], report, "rust")
+        results[0]["test"] = "unrelated"
+        with self.assertRaisesRegex(ValueError, "mismatched origin"):
+            faults.validate(self.tables["faults"], report, "rust")
 
     def test_changed_type_export(self):
         row = next(r for r in self.tables["surface"] if r["kind"] == "type")
