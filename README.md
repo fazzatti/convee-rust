@@ -1,202 +1,157 @@
 # Convee for Rust
 
-Turn Rust functions into callable steps. Combine steps into a typed pipeline, add policies at specific boundaries, and run the same definition with different inputs or services. Convee keeps application failures, runtime diagnostics and cleanup errors visible to the caller.
+Convee is a Rust SDK for defining reusable, type-checked processes. A process takes one input and returns one outcome. Its plugins can validate or transform the input, recover from a failure, change the output and release resources.
 
-[Run a lesson](examples/README.md) · [Crate guide](convee/README.md) · [Attribute reference](convee-macros/README.md) · [TypeScript comparison](#relationship-to-typescript) · [Verification](verification/README.md)
+A single function, a pipeline, a batch of jobs and a WebAssembly export all expose the same step API. You can attach a policy to an entire operation or to one stage inside it. Attaching a plugin produces a new definition without changing the original.
 
-## Start here
+[Architecture](#architecture) · [Usage](#usage) · [Execution models](#execution-models) · [Cargo features](#cargo-features) · [Examples](#learn-by-example) · [Verification](#compatibility-and-verification)
 
-Use Rust 1.88 or newer for the core. The bundled Wasmtime host needs Rust 1.95 or newer. The examples in this repository use edition 2024.
+## Architecture
 
-**From this repository** run the first lesson without publishing or installing Convee globally.
+Convee separates the **definition** of a process from the **state of a call**. Rust checks the types connecting stages at compile time. Each invocation gets an execution plan with the hooks selected for that definition.
 
-```sh
-cd examples
-cargo run --locked --quiet --bin first-step
+| Component | Responsibility |
+| --- | --- |
+| [Step](convee/src/step/README.md) | `Unit` declares the input, output, error and execution mode. `Process<S>` builds a plan for a compatible state type. `Step<D>` makes the definition callable. |
+| [Pipeline](convee/src/pipe/README.md) | Connects each child’s output to the next input. The whole pipeline can itself be a child. |
+| [Plugin](convee/src/plugin/README.md) | Installs hooks at the boundary of a step, a pipeline or a batch. A fallible hook can change the domain error type visible to callers. |
+| [Context](convee/src/context/README.md) | Carries application state, cancellation, runtime services and the history of a run. |
+| [Batch](convee/src/batch/README.md) | Splits an input into typed jobs, limits active work and joins the results in the shape requested by the split. |
+
+### Invocation lifecycle
+
+```mermaid
+flowchart LR
+    input[Input hooks] --> body[Body]
+    body -->|Success| output[Output hooks]
+    body -->|Failure| recovery[Error hooks]
+    recovery -->|Recovered| output
+    input -->|Rejected| cleanup[Finalizers]
+    recovery -->|Unrecovered| cleanup
+    output --> cleanup
+    cleanup --> result[Outcome]
 ```
 
-Expected output is `7 pages need 4 sheets. Empty job needs 0.` Choose another program from the [40 runnable lessons](examples/README.md). All the Rust lesson binaries work without service credentials. Cargo needs network access the first time it fetches dependencies.
+Hooks in each phase run in registration order. Each input or output hook sees the value left by the previous one. Successful recovery supplies a value to the output hooks. An input or output rejection skips recovery at that boundary. An enclosing pipeline can still handle the child’s failure.
 
-**From an application** add the SDK to `Cargo.toml`. Use the registry entry once version 1.0.0 is published, or the local path while working with a checkout.
+An unrecovered child failure stops subsequent stages. Once a call enters its hooks, finalizers run on both success and failure as the call completes. [`Outcome<O, E>`](convee/src/error/README.md) is `Result<O, ConveeError<E>>`. The error keeps the domain cause, runtime diagnostics, trace and cleanup failures separately, so a cleanup failure can be reported alongside the original cause.
+
+## Usage
+
+The core requires Rust 1.88 or newer. For a sibling checkout, add the SDK to your application’s `Cargo.toml`.
 
 ```toml
 [dependencies]
-convee = "1"
-# For a sibling checkout, replace the line above with
-# convee = { path = "../convee-rust/convee" }
+convee = { path = "../convee-rust/convee" }
 ```
 
-The SDK re-exports its attribute macros. Keep the dependency named `convee` so generated paths resolve. If your manifest gives the dependency another name, for example `my_alias`, put `extern crate my_alias as convee;` at the root of the consuming crate. You do not need a second dependency on `convee-macros`.
-
-## A pipeline you can call
-
-Put this complete program in `src/main.rs` and run `cargo run`. The original counts two words. The newsroom needs to count a prefix too, so it derives its own policy at the exact step where text is still available.
+Once version 1.0.0 is published, use `convee = "1"` for registry installs. The SDK re-exports the [attribute macros](convee-macros/README.md) by default.
 
 ```rust
 use convee::prelude::*;
 
-// The caller gives the pipeline an owned String. This function only reads it.
 #[step]
 fn normalize(text: &str) -> String {
     text.trim().to_lowercase()
 }
 
-// Convert the intermediate text into the final output type.
 #[step]
 fn count(text: &str) -> usize {
     text.split_whitespace().count()
 }
 
-// Each adjacent pair is checked by the compiler.
 #[pipe]
 fn analyze() {
     normalize;
     count;
 }
 
-fn main() {
-    // Derive a new pipeline. The original still has its own behavior.
-    let headline = analyze.steps().normalize()
-        .with_plugin(plugin().on_output(|s: String| format!("title {s}")));
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let headline = analyze
+        .steps()
+        .normalize()
+        .with_plugin(plugin().on_output(|text: String| format!("title {text}")));
 
-    let plain = analyze("  Rust steps ".into()).unwrap();
-    let news = headline("  Rust steps ".into()).unwrap();
+    let plain = analyze("  Rust steps ".into())?;
+    let news = headline("  Rust steps ".into())?;
     assert_eq!((plain, news), (2, 3));
     println!("Plain {plain} / headline {news}");
+    Ok(())
 }
 ```
 
-Expected output is `Plain 2 / headline 3`. A plugin on `analyze` itself would receive a `usize` at output. The selector `.steps().normalize()` places the plugin one stage earlier, where the result is still a `String`. Keep the value returned by `with_plugin`. The original definition is reusable.
+The plugin runs where `normalize` returns a `String`, before `count` produces a `usize`. The derived pipeline counts the extra word. The original still returns two. A plugin attached directly to `analyze` would see the final count at its output.
 
-For closures and runtime choices, use `pipe(first).then(next)` or `chain![first, next]`. Use the named form when you want generated child selectors. A tuple is one input, so a function declared with two data arguments is called as `total((price, units))`.
+For existing functions and closures, use `step(f)`, `try_step(f)` or `async_step(f)`. Compose them with `pipe(first).then(next)` or `chain![first, next]`. Use `#[pipe]` for named child selectors. One async child makes the composed call awaitable.
 
-## What runs during a call
+### State and ownership
 
-1. **Input** — hooks see the most recent effective value in registration order. A failing validator stops the body.
-2. **Body** — one function, pipeline, batch or component export runs. A body failure enters recovery. A failed child stops the rest of its pipeline unless a surrounding policy handles it.
-3. **Recovery** — handle a domain cause, map it to a new type, or propagate it. Recovery receives the effective input from before the failing body. A successful recovery continues to output.
-4. **Output** — hooks transform or inspect the result. Input and output rejections skip recovery at that level. An enclosing pipeline can still handle the failure.
-5. **Cleanup** — registered finalizers run in order for a started lifecycle that drains to completion. Multiple cleanup errors are retained alongside the original cause. For work that may outlive a dropped future, use supervision and keep the executor alive.
+Pass owned inputs at the call site. Inputs and outputs implement `Clone + Send + Sync + 'static`. Readers can borrow `&T` and editors can take `&mut T`. An edit copies a shared value when another reader or snapshot still needs the old version. Interior mutability can still expose changes through shared handles. `run_shared` and `run_shared_with` let a caller and history share an output through `Arc`.
 
-A call returns `Outcome<O, E>`, which is `Result<O, ConveeError<E>>`. A synchronous call returns it immediately. A single asynchronous step makes the composed pipeline awaitable. The assertions above use `unwrap` for a known input. In an application inspect `domain()`, `runtime_cause()`, `cleanup` and `trace` before deciding whether to retry.
+Use `unit.run_with(&ctx, input)` when the operation needs application services or retained history. A step can require a capability through a trait bound on `S` in `Context<S>`. Cloning the context shares the run. `fork` creates an independent child history. [Capture policies](convee/src/context/README.md#inspect-live-and-completed-calls) retain metadata alone, outputs by default, or both inputs and outputs.
 
-| Decision | Use | Follow the code |
+## Execution models
+
+| API | Where the work runs | Lifetime |
 | --- | --- | --- |
-| Reject bad input before work | `#[step(pass)]` or a fallible input hook | [Borrow, edit and validate](examples/steps/borrow-edit.rs) |
-| Keep the value and add an observation | `inspect_input` or `inspect_output` | [Hook order](examples/plugins/hook-order.rs) |
-| Handle a known failure | `recover` or `on_error` | [Typed recovery](examples/errors/typed-recovery.rs) |
-| Inspect a failure with cleanup diagnostics | `report()` and typed causes | [Two failures in one call](examples/errors/cleanup-trace.rs) |
-| Retry a repeatable read once | Capture the original step in a derived policy | [Bounded retry](examples/composition/bounded-retry.rs) |
-| Configure a child after composition | `.steps()` and a named selector | [Repeated children](examples/pipelines/selected-occurrence.rs) |
+| `step`, `pipe` | On the calling thread, or as a future polled by the caller | One invocation |
+| [`concurrent`](convee/src/concurrent/README.md) | Bounded futures on an executor for work that can yield | Per-call capacity by default, optionally shared across calls |
+| [`parallel`](convee/src/parallel/README.md) | Dedicated native threads for independent CPU work | Per-call workers by default, optionally persistent |
+| [`wasm`](convee/src/wasm/README.md) | A typed guest export invoked through host bindings | Shared prepared code with a fresh or persistent instance |
 
-## Inputs, state and history
+`concurrent` and `parallel` both use `split` and `join`. Capacity limits how many jobs may run at once. The split determines how many jobs exist. Groups progress independently and join receives results in request order. A failed job skips join by default. Use `.collect()` before `.split(...)` to handle individual failures in the join.
 
-Inputs and outputs implement `Clone + Send + Sync + 'static`. Pass owned data at the call site. Use `&T` in a reader and `&mut T` when changing that version. A single mutable argument with no return annotation forwards the edited value. An explicit `-> ()` discards it. For validation or a fallible edit that should keep the input, use `#[step(pass)]`. A step taking `&str` accepts an owned `String`, and a step taking a slice accepts a `Vec`.
+<details>
+<summary>Async usage with two typed results from one shared input</summary>
 
-Choose `Context<S>` when a step needs application state, a runtime or retained history. A state type can satisfy several traits so each step asks for the smallest capability it needs. Supply the context with `run_with(&ctx, input)`. Clone the context to share one run or use `fork` for an independent child history.
-
-| Retention choice | What remains after completion | Example |
-| --- | --- | --- |
-| `Capture::None` | Metadata, the caller's return value and deliberately stored state | [Invocation and plugin stores](examples/context/scoped-state.rs) |
-| `Capture::Outputs` | Completed outputs without retaining inputs | [Intermediate review](examples/composition/import-review.rs) |
-| `Capture::All` | Input and output versions for inspection | [History and forks](examples/context/capture-history.rs) |
-
-For large data, `run_shared` and `run_shared_with` can share the output allocation with history. Edits detach when another handle still owns a version. A consuming step or a full snapshot may still need a copy. Interior mutation through a shared lock can change what earlier readers observe. See [shared versions](examples/context/shared-snapshot.rs).
-
-## Choose how work runs
-
-| Workload | Starting point | Lifetime and trade-off |
-| --- | --- | --- |
-| Ordered transformations | `pipe(first).then(next)` | One output becomes the next input. A failure skips remaining children |
-| Waiting on independent I/O | `concurrent(task)` | Futures share the caller's process. Blocking work can delay siblings |
-| CPU-intensive work | `parallel(worker(step).count(3))` | Dedicated native threads owned by each invocation by default |
-| Repeated work with costly setup | `.persistent(policy)` | Retain the owner across calls and await shutdown |
-| Component-defined calculation | `wasm(component).fresh()` | Share prepared code with an independent guest per call |
-| Guest state across calls | `module.persistent(policy)` | Serialize access to a live instance. Traps retire it |
-
-### From one request to many jobs
-
-A batch is itself a step. Configure `named`, capacity, timeouts and failure policy on the builder **before** splitting. The split maps one input to a tree of job descriptors. Join receives the same shape, with values in request order, after work and cleanup finish. Job completion order can differ.
+Enable the SDK’s `tokio` feature and add `tokio = { version = "1", features = ["macros", "rt", "time"] }` to the application dependencies.
 
 ```rust
 use convee::prelude::*;
 
 #[tokio::main(flavor = "current_thread")]
-async fn main() {
-    // Readers return different types but can share the same document.
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let title = step_ref(|s: &String| s.lines().next().unwrap_or_default().to_owned());
     let words = step_ref(|s: &String| s.split_whitespace().count());
     let report = concurrent((title, words))
-        .named("report")
         .split_shared(|(title, words), text| {
             (title.job_shared(text), words.job_shared(text))
         })
         .join_values();
 
-    // Tuple positions fix the output types. Only the two requested jobs run.
-    let result: (String, usize) = report("Rust steps\nA guide".into()).await.unwrap();
-    assert_eq!(result, ("Rust steps".into(), 4));
-    println!("{} / {} words", result.0, result.1);
+    let (title, words): (String, usize) = report("Rust steps\nA guide".into()).await?;
+    assert_eq!((title.as_str(), words), ("Rust steps", 4));
+    println!("{title} / {words} words");
+    Ok(())
 }
 ```
 
-For this second program, enable `convee = { version = "1", features = ["tokio"] }` and add `tokio = { version = "1", features = ["macros", "rt", "time"] }`. The output is `Rust steps / 4 words`.
+</details>
 
-- **Capacity** — seven slots and two jobs run at most two jobs at once. Twenty jobs can reuse those seven slots. Different worker groups progress independently. A count never duplicates the input.
-- **Admission** — `max_pending` covers active and queued leaves, including cleanup. An oversized batch is rejected as a whole. `CapacityScope::Shared` shares a concurrent definition's budget across calls.
-- **Failures** — default mode skips join if a job fails. `.collect()` before split passes one typed result per leaf. A batch deadline or failed admission still affects the whole call.
-- **Cancellation** — a deadline signals running work, skips queued work and drains started jobs. A native thread that ignores cancellation can delay shutdown. Use `start` and `cancel_and_wait` to request cancellation and observe the completed lifecycle.
-- **Ownership** — `close()` drains and closes. With `reopen_on_use(true)`, successful close permits a fresh generation. `dispose()` is terminal. A configured idle timer needs a working timer adapter. Keep the owner alive as long as derived steps can be called.
+[Supervision](convee/src/runtime/README.md) is enabled by default for concurrent and parallel batches. It requires a live runtime. Cancellation is cooperative. A blocked worker can delay cleanup. [Persistent owners](convee/src/ownership/README.md) support warmup, idle timeout, graceful `close`, opt-in reopening and permanent `dispose`.
 
-### Runtime features
+## Cargo features
 
-The default feature enables macros. `default-features = false` keeps the function builders, hooks, typed context, pipelines and concurrent scheduler. Ordinary futures use the caller's executor. Supervision is enabled by default for concurrent and parallel work, which needs a runtime. Enable `tokio`, pass the `smol` adapter explicitly, or implement `Runtime`.
-
-Enable `parallel` for worker threads, `wasm` for custom guest bindings, `wasmtime` for the bundled Component Model host, or `serde` for serializable diagnostic projections. A worker plugin can surround the whole batch, each caller-side dispatch, or a step inside a worker. See [three plugin scopes](examples/workers/plugin-scopes.rs) and [all feature combinations](convee/README.md#features).
-
-## Run complete applications
-
-Start in `examples/`. The source files contain the input fixtures, comments above each transition and assertions for the expected outcomes.
-
-| Application | Command | What to inspect |
-| --- | --- | --- |
-| [Import review](examples/composition/import-review.rs) | `cargo run --locked --features async --bin import-review` | Two invalid lines, one typed review and a formatted receipt |
-| [Document dispatch](examples/composition/dispatch-report.rs) | `cargo run --locked --features threads --bin dispatch-report` | A strict lookup stage followed by independent native worker groups |
-| [Processing line](examples/composition/processing-line.rs) | `cargo run --locked --features threads,components --bin processing-line` | The component returns 28 and the pipeline policy caps the displayed value at 20 |
-| [Document component](examples/document/README.md) | `cargo test --locked --manifest-path document/Cargo.toml` | A Rust guest that TypeScript can also load through generated bindings |
-
-## Choose a capability
-
-| Goal | Guide |
+| Feature | Enables |
 | --- | --- |
-| Wrap an existing function or declare a callable | [Steps](convee/src/step/README.md) · [Attribute macros](convee-macros/README.md) |
-| Transform values, recover, release resources | [Plugins](convee/src/plugin/README.md) · [Errors](convee/src/error/README.md) |
-| Chain steps and customize a named child | [Pipelines](convee/src/pipe/README.md) |
-| Pass typed state and inspect completed calls | [Run context](convee/src/context/README.md) |
-| Bound asynchronous work in the current process | [Concurrency](convee/src/concurrent/README.md) · [Split and join](convee/src/batch/README.md) |
-| Run CPU work on independent native threads | [Parallel workers](convee/src/parallel/README.md) · [Resource ownership](convee/src/ownership/README.md) |
-| Select an executor or stop an invocation | [Runtime and cancellation](convee/src/runtime/README.md) |
-| Call a component or expose selected Rust functions | [WASM host](convee/src/wasm/README.md) · [WIT guest](convee/src/guest/README.md) · [Rust and TypeScript example](examples/document/README.md) |
+| `macros` (default) | `#[step]`, `#[pipe]` and `#[plugin]` |
+| `tokio`, `smol` | Runtime adapters. Tokio can be detected automatically. Supply Smol or a custom `Runtime` through the context. |
+| `parallel` | Native worker groups |
+| `wasm` | Engine-independent host bindings, module preparation and instance management |
+| `wasmtime` | Component Model host including `wasm`. Requires Rust 1.95 or newer. |
+| `serde` | Serializable diagnostic reports |
 
-## Relationship to TypeScript
+With `default-features = false`, the function builders, pipelines, plugins, contexts, concurrent scheduler and [`export_steps!` guest macro](convee/src/guest/README.md) remain available. See the [crate guide](convee/README.md) for runtime configuration and dependency aliases.
 
-The [TypeScript SDK](https://github.com/fazzatti/convee) and this crate share the lifecycle and split-and-join model. Rust uses owned inputs, tuples for multiple parameters, typed `Result` values, immutable derivations, and trait bounds for context requirements. Native workers can move Rust values directly. WIT is the portable boundary for separately compiled components.
+## Learn by example
 
-| TypeScript use | Rust equivalent |
-| --- | --- |
-| `await sum(2, 3)` or `sum.run(2, 3)` | `sum((2, 3))?` for an immediate step, `sum((2, 3)).await?` for an async one |
-| Attach a plugin with `use` | Keep the derived value from `let configured = unit.with_plugin(policy)` |
-| One-off `runWith({ plugins, context }, input)` | `unit.with_plugin(policy).run_with(&ctx, input)` |
-| Remove a plugin by ID | `without_plugin(id)` for type-preserving edits, or reuse the original definition |
-| Select an inner step by name | `analyze.steps().normalize().with_plugin(policy)` |
-| `concurrent` with shared limits | `concurrent(task).capacity_scope(CapacityScope::Shared)` |
-| Worker module and count | `parallel(worker(unit).count(3))` with an independent Rust thread per active slot |
-| Persistent workers or WASM instances | `.persistent(policy)`, then explicit `close` or `dispose` |
-| Generated WIT bindings | `wasm(component).fresh()` with typed exports, or bind a custom engine |
+Start with [three short programs](examples/README.md#your-first-three-programs) that wrap a function, add a plugin and customize one child of a pipeline. Continue with a [learning path](examples/README.md#choose-a-learning-path) or browse the [examples index](examples/README.md#find-a-lesson). All 40 programs include commented source, a command, expected output and an experiment.
 
-Rust threads can exchange owned values or share an input through `split_shared` and `job_shared`. Readers borrow `&T`. Editors receive `&mut T` and detach when an earlier version is still shared. See [shared inputs](convee/src/batch/README.md#one-input-for-several-jobs) and [snapshot ownership](convee/src/context/README.md#share-versions-of-a-large-value). Worker cancellation requests cooperation from the running code. A task blocked in native code can delay cleanup. See the [runtime guide](convee/src/runtime/README.md) before choosing a deadline.
+## Compatibility and verification
 
-The [SDK map](verification/README.md#sdk-parity) links TypeScript exports, errors and tests to their Rust counterparts. The [verification guide](verification/README.md) covers [CRAP and coverage](verification/README.md#complexity-and-crap), benchmarks, cross-language tests and the limits of the formal proofs.
+The [TypeScript SDK](https://github.com/fazzatti/convee) shares the lifecycle and split-and-join model. Rust uses owned values, tuples for multiple arguments, immutable definitions and native threads. WIT connects Rust guests to both hosts. See the [API comparison](examples/README.md#coming-from-typescript) and [TypeScript parity map](verification/README.md#sdk-parity).
+
+The [verification suite](verification/README.md) combines tests against real runtimes with [formal checks](verification/README.md#formal-scope). Kani checks selected Rust functions under explicit bounds. Dafny proves properties of the corresponding models, including hook ordering, job admission and resource ownership.
 
 ## License
 
