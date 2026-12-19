@@ -6,6 +6,33 @@ concurrency:
   group: sdk-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  reference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: fazzatti/convee
+          ref: 8309494b229c7e74bc932cfe20e8bf6e3bc59e59
+          path: examples/document/reference
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: "24"
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
+        with:
+          deno-version: "2.9.6"
+      - name: Run the pinned TypeScript test inventory, consumers and stress tests
+        run: python3 verification/parity/reference.py
+      - name: Verify the reference contracts, models and negative controls
+        working-directory: examples/document/reference
+        run: |
+          deno task formal:setup
+          deno task test:formal
+          test -z "$(git status --porcelain --untracked-files=all -- verification)"
   interop:
     runs-on: ubuntu-latest
     timeout-minutes: 30

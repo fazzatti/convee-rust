@@ -1,0 +1,768 @@
+source	kind	cases	contract
+src/context/index.unit.test.ts:6	it	1	stores seeded execution state
+src/context/index.unit.test.ts:33	it	1	tracks step and plugin snapshots with full capture
+src/context/index.unit.test.ts:67	it	1	reuses existing snapshots and returns undefined for unknown ids
+src/context/index.unit.test.ts:83	it	1	returns undefined until a real invocation completes
+src/context/index.unit.test.ts:92	it	1	keeps only outputs when using output capture
+src/context/index.unit.test.ts:107	it	1	keeps only scoped state when using no capture
+src/context/index.unit.test.ts:121	it	1	reuses a parent context and applies seeded values onto it
+src/context/index.unit.test.ts:139	it	1	throws for invalid current-frame access and invalid controller usage
+src/context/index.unit.test.ts:147	reject	0	deliberately invalid input exercises the runtime guard
+src/error/index.unit.test.ts:15	it	1	creates a structured error with native cause support
+src/error/index.unit.test.ts:53	it	1	creates errors through the convenience factory
+src/error/index.unit.test.ts:69	it	1	creates typed error creators through the generic factory
+src/error/index.unit.test.ts:106	it	1	lets factory builders override the default message
+src/error/index.unit.test.ts:134	it	1	serializes error data and a simplified cause
+src/error/index.unit.test.ts:160	it	1	serializes nested Convee causes and raw values
+src/error/index.unit.test.ts:202	it	1	serializes undefined cause as undefined
+src/error/index.unit.test.ts:215	it	1	detects Convee errors through the helper
+src/error/index.unit.test.ts:229	it	1	rejects incomplete branded shapes and non-objects
+src/error/index.unit.test.ts:244	it	1	matches specific typed creators
+src/error/index.unit.test.ts:282	it	1	creates an unexpected error with sensible defaults
+src/error/index.unit.test.ts:294	it	1	accepts explicit override fields
+src/error/index.unit.test.ts:327	it	1	returns the same instance for Convee errors
+src/error/index.unit.test.ts:338	it	1	wraps native errors with context
+src/error/index.unit.test.ts:360	it	1	wraps native errors with default fallback values
+src/error/index.unit.test.ts:372	it	1	wraps non-errors as unexpected failures
+src/pipe/error.unit.test.ts:11	it	1	creates invalid target errors
+src/pipe/error.unit.test.ts:28	it	1	narrows meta by code
+src/pipe/error.unit.test.ts:49	it	1	detects pipe errors through the module guard
+src/pipe/error.unit.test.ts:74	it	1	throws PipeError for unknown async plugin targets
+src/pipe/error.unit.test.ts:83	reject	0	deliberately invalid input exercises the runtime guard
+src/pipe/error.unit.test.ts:99	it	1	normalizes unknown thrown values into PipeError
+src/pipe/error.unit.test.ts:147	it	1	throws PipeError when multi-input plugins return a bare value
+src/pipe/error.unit.test.ts:155	reject	0	deliberately invalid input exercises the runtime guard
+src/pipe/error.unit.test.ts:173	it	1	throws PipeError when sync pipelines contain async steps
+src/pipe/error.unit.test.ts:182	reject	0	deliberately invalid input exercises the runtime guard
+src/pipe/index.unit.test.ts:13	it	1	creates a callable pipeline with an explicit id
+src/pipe/index.unit.test.ts:33	it	1	creates a pipeline with a generated id
+src/pipe/index.unit.test.ts:43	it	1	wraps raw functions into targetable inner steps
+src/pipe/index.unit.test.ts:72	it	1	uses and removes pipeline plugins by id
+src/pipe/index.unit.test.ts:102	it	1	adds plugins targeted to inner steps through the pipeline
+src/pipe/index.unit.test.ts:135	it	1	rejects plugins with unknown targets
+src/pipe/index.unit.test.ts:144	reject	0	deliberately invalid input exercises the runtime guard
+src/pipe/index.unit.test.ts:160	it	1	applies plugins targeted to compatible inner steps without host helpers
+src/pipe/index.unit.test.ts:194	it	1	keeps targeted inner-step plugins scoped to the owning pipe
+src/pipe/index.unit.test.ts:221	it	1	rejects mutation of proxied pipeline properties
+src/pipe/index.unit.test.ts:239	it	1	exposes runtime members and steps through the proxy
+src/pipe/index.unit.test.ts:267	it	1	runs steps in order
+src/pipe/index.unit.test.ts:277	it	1	supports tuple outputs chaining into multi-argument steps
+src/pipe/index.unit.test.ts:286	it	1	lets run() match direct invocation
+src/pipe/index.unit.test.ts:296	it	1	runs pipeline-level plugins around the full chain
+src/pipe/index.unit.test.ts:328	it	1	applies single-use pipeline plugins through runWith()
+src/pipe/index.unit.test.ts:354	it	1	applies untargeted plugins and plugins targeted to the current pipeline id
+src/pipe/index.unit.test.ts:387	it	1	applies single-use plugins targeted to inner steps through runWith()
+src/pipe/index.unit.test.ts:419	it	1	rejects single-use plugins with unknown targets
+src/pipe/index.unit.test.ts:441	reject	0	deliberately invalid input exercises the runtime guard
+src/pipe/index.unit.test.ts:448	it	1	shares context across chained steps
+src/pipe/index.unit.test.ts:509	it	1	binds execution context into pipeline plugins
+src/pipe/index.unit.test.ts:558	it	1	allows nested pipelines to reuse the parent context
+src/pipe/index.unit.test.ts:640	it	1	can recover from pipeline errors through plugins
+src/pipe/index.unit.test.ts:680	it	1	continues the pipeline error flow when an error plugin returns another error
+src/pipe/index.unit.test.ts:704	it	1	normalizes thrown strings into pipeline errors
+src/pipe/index.unit.test.ts:741	it	1	normalizes unknown thrown values into a default pipeline error message
+src/pipe/index.unit.test.ts:776	it	1	normalizes bare returns from single-input pipeline plugins
+src/pipe/index.unit.test.ts:793	it	1	accepts full tuples returned from pipeline input plugins
+src/pipe/index.unit.test.ts:810	it	1	rejects bare returns from multi-input pipeline plugins
+src/pipe/index.unit.test.ts:815	reject	0	deliberately invalid input exercises the runtime guard
+src/pipe/index.unit.test.ts:834	it	1	enforces step chaining and plugin types
+src/pipe/index.unit.test.ts:879	reject	0	chained step input must match the previous step output
+src/pipe/index.unit.test.ts:886	reject	0	pipeline plugins must match the pipeline output type
+src/pipe/index.unit.test.ts:893	reject	0	plugin targets must be the pipeline id or one of its direct inner step ids
+src/pipe/index.unit.test.ts:906	reject	0	inner-step plugins must match the targeted step contract
+src/pipe/index.unit.test.ts:931	it	1	creates a synchronous pipeline with an explicit id
+src/pipe/index.unit.test.ts:947	it	1	creates a synchronous pipeline with a generated id
+src/pipe/index.unit.test.ts:956	it	1	wraps raw functions into targetable synchronous inner steps
+src/pipe/index.unit.test.ts:983	it	1	rejects non-sync steps at runtime when type checks are bypassed
+src/pipe/index.unit.test.ts:985	reject	0	deliberately invalid input exercises the runtime guard
+src/pipe/index.unit.test.ts:992	it	1	exposes synchronous runtime members and manages sync plugins
+src/pipe/index.unit.test.ts:1024	it	1	adds sync plugins targeted to inner steps through the pipeline
+src/pipe/index.unit.test.ts:1062	it	1	applies sync plugins targeted to compatible inner steps without host helpers
+src/pipe/index.unit.test.ts:1101	it	1	keeps targeted sync inner-step plugins scoped to the owning pipe
+src/pipe/index.unit.test.ts:1138	it	1	rejects sync plugins with unknown targets
+src/pipe/index.unit.test.ts:1154	reject	0	deliberately invalid input exercises the runtime guard
+src/pipe/index.unit.test.ts:1172	it	1	runs synchronous pipelines and plugins
+src/pipe/index.unit.test.ts:1197	it	1	runs synchronous input plugins and binds plugin context
+src/pipe/index.unit.test.ts:1240	it	1	rejects bare returns from multi-input sync pipeline plugins
+src/pipe/index.unit.test.ts:1247	reject	0	deliberately invalid input exercises the runtime guard
+src/pipe/index.unit.test.ts:1265	it	1	applies single-use sync plugins targeted to inner steps through runWith()
+src/pipe/index.unit.test.ts:1307	it	1	applies single-use sync pipeline plugins through runWith()
+src/pipe/index.unit.test.ts:1349	it	1	rejects single-use sync plugins with unknown targets
+src/pipe/index.unit.test.ts:1381	reject	0	deliberately invalid input exercises the runtime guard
+src/pipe/index.unit.test.ts:1388	it	1	shares context across synchronous pipeline steps
+src/pipe/index.unit.test.ts:1430	it	1	recovers from synchronous pipeline errors through plugins
+src/pipe/index.unit.test.ts:1461	it	1	continues the synchronous pipeline error flow when an error plugin returns another error
+src/pipe/index.unit.test.ts:1495	it	1	enforces synchronous pipeline typing
+src/pipe/index.unit.test.ts:1556	reject	0	sync pipelines reject async steps
+src/pipe/index.unit.test.ts:1563	reject	0	sync pipelines reject async-capable plugins
+src/pipe/index.unit.test.ts:1570	reject	0	sync plugin targets must be the pipeline id or one of its direct inner step ids
+src/pipe/index.unit.test.ts:1583	reject	0	inner-step sync plugins must match the targeted step contract
+src/plugin/error.unit.test.ts:11	it	1	creates unknown thrown plugin errors
+src/plugin/error.unit.test.ts:28	it	1	creates unknown thrown plugin errors without target metadata
+src/plugin/error.unit.test.ts:39	it	1	creates invalid definition plugin errors
+src/plugin/error.unit.test.ts:58	it	1	creates invalid definition plugin errors with minimal metadata
+src/plugin/error.unit.test.ts:70	it	1	narrows meta by code
+src/plugin/error.unit.test.ts:87	it	1	detects plugin errors through the module guard
+src/plugin/index.unit.test.ts:17	it	1	creates a plugin with an explicit id
+src/plugin/index.unit.test.ts:49	it	1	creates a plugin through the fluent builder with metadata
+src/plugin/index.unit.test.ts:63	it	1	creates a plugin through the fluent builder
+src/plugin/index.unit.test.ts:76	it	1	supports fluent hook chaining in any order
+src/plugin/index.unit.test.ts:90	it	1	lets fluent output-only plugins constrain only the output type
+src/plugin/index.unit.test.ts:106	it	1	infers plugin contracts from fluent hook definitions
+src/plugin/index.unit.test.ts:140	it	1	creates a plugin directly from PluginEngine
+src/plugin/index.unit.test.ts:166	it	1	creates a plugin with a generated id
+src/plugin/index.unit.test.ts:173	reject	0	output-only plugins should not expose input directly
+src/plugin/index.unit.test.ts:194	it	1	creates a synchronous plugin
+src/plugin/index.unit.test.ts:212	it	1	creates a synchronous plugin through the fluent builder with metadata
+src/plugin/index.unit.test.ts:228	it	1	creates a context-aware plugin factory
+src/plugin/index.unit.test.ts:244	it	1	creates a context-aware synchronous plugin factory
+src/plugin/index.unit.test.ts:265	it	1	returns a direct sync factory from plugin.sync.withContext()
+src/plugin/index.unit.test.ts:276	it	1	creates a context-aware sync plugin through the fluent builder
+src/plugin/index.unit.test.ts:293	it	1	creates a context-aware sync plugin through the fluent builder
+src/plugin/index.unit.test.ts:305	it	1	exposes fluent builder hook presence before a plugin is materialized
+src/plugin/index.unit.test.ts:315	it	1	exposes plugin members through a partially materialized fluent builder
+src/plugin/index.unit.test.ts:325	it	1	rejects invalid fluent hook registration arguments
+src/plugin/index.unit.test.ts:336	it	1	detects input, output and error hooks through helpers
+src/plugin/index.unit.test.ts:360	it	1	reports supported hooks through supports()
+src/plugin/index.unit.test.ts:378	it	1	supports guard checks for support-style plain objects and raw hooks
+src/plugin/index.unit.test.ts:411	it	1	matches target filtering rules
+src/plugin/index.unit.test.ts:430	it	1	exposes definition hooks and engine methods through the proxy
+src/plugin/index.unit.test.ts:446	it	1	rejects mutation of proxied public properties
+src/plugin/index.unit.test.ts:462	it	1	rejects mutation of fluent builder proxies
+src/plugin/index.unit.test.ts:472	it	1	runs input hooks
+src/plugin/index.unit.test.ts:485	it	1	returns the full input tuple from multi-input hooks
+src/plugin/index.unit.test.ts:501	it	1	lets single-input hooks return the bare value
+src/plugin/index.unit.test.ts:509	it	1	runs output hooks with the produced output
+src/plugin/index.unit.test.ts:517	it	1	runs error hooks and can recover
+src/plugin/index.unit.test.ts:531	it	1	runs synchronous hooks without promises
+src/plugin/index.unit.test.ts:551	it	1	enforces plugin hook typing
+src/plugin/index.unit.test.ts:554	reject	0	a plugin needs at least one lifecycle hook
+src/plugin/index.unit.test.ts:559	reject	0	fluent builders should not allow duplicate input hooks
+src/plugin/index.unit.test.ts:584	reject	0	inferred convenience plugins must reject incompatible step inputs
+src/plugin/index.unit.test.ts:620	reject	0	inferred convenience plugins must reject incompatible error input tuples
+src/plugin/index.unit.test.ts:625	reject	0	input hooks must accept the typed input arguments
+src/plugin/index.unit.test.ts:630	reject	0	multi-input hooks must return the full typed input tuple
+src/plugin/index.unit.test.ts:635	reject	0	output hooks must accept the step output type
+src/plugin/index.unit.test.ts:640	reject	0	error hooks must accept the typed input tuple
+src/plugin/index.unit.test.ts:645	reject	0	sync plugins cannot return promises from input hooks
+src/plugin/index.unit.test.ts:650	reject	0	sync plugins cannot return promises from output hooks
+src/plugin/index.unit.test.ts:655	reject	0	sync plugins cannot return promises from error hooks
+src/runtime/outcome.unit.test.ts:6	it	1	advances every possible phase on success and failure
+src/step/error.unit.test.ts:10	it	1	creates unknown thrown errors
+src/step/error.unit.test.ts:24	it	1	creates unknown thrown errors with plugin metadata
+src/step/error.unit.test.ts:37	it	1	creates invalid input plugin result errors
+src/step/error.unit.test.ts:58	it	1	narrows meta by code
+src/step/error.unit.test.ts:81	it	1	detects step errors through the module guard
+src/step/error.unit.test.ts:104	it	1	normalizes unknown thrown values into StepError for async steps
+src/step/error.unit.test.ts:143	it	1	normalizes unknown thrown values into StepError for sync steps
+src/step/error.unit.test.ts:182	it	1	throws StepError when multi-input plugins return a bare value
+src/step/error.unit.test.ts:188	reject	0	deliberately invalid input exercises the runtime guard
+src/step/index.unit.test.ts:11	it	1	creates a callable step with an explicit id
+src/step/index.unit.test.ts:24	it	1	creates a step with a generated id
+src/step/index.unit.test.ts:33	it	1	uses and removes plugins by plugin id
+src/step/index.unit.test.ts:52	it	1	rejects mutation of proxied public properties
+src/step/index.unit.test.ts:67	it	1	exposes runtime members through the proxy
+src/step/index.unit.test.ts:86	it	1	runs plugins around the wrapped function
+src/step/index.unit.test.ts:112	it	1	lets run() match direct invocation
+src/step/index.unit.test.ts:119	it	1	creates context for direct invocation without runWith()
+src/step/index.unit.test.ts:146	it	1	applies single-use plugins through runWith()
+src/step/index.unit.test.ts:178	it	1	shares seeded context across step and plugin lifecycles
+src/step/index.unit.test.ts:271	it	1	reuses parent context across nested step runs
+src/step/index.unit.test.ts:330	it	1	applies targeted single-use plugins through runWith()
+src/step/index.unit.test.ts:358	it	1	normalizes bare returns from single-input plugins
+src/step/index.unit.test.ts:375	it	1	rejects bare returns from multi-input plugins
+src/step/index.unit.test.ts:380	reject	0	deliberately invalid input exercises the runtime guard
+src/step/index.unit.test.ts:397	it	1	applies only plugins targeted to the current step id
+src/step/index.unit.test.ts:425	it	1	can recover from errors through plugins
+src/step/index.unit.test.ts:454	it	1	skips non-error plugins during error handling
+src/step/index.unit.test.ts:491	it	1	throws when only non-error plugins are active during error handling
+src/step/index.unit.test.ts:514	it	1	throws when no plugins are active during error handling
+src/step/index.unit.test.ts:523	it	1	continues the error flow when an error plugin returns another error
+src/step/index.unit.test.ts:545	it	1	normalizes thrown strings into errors
+src/step/index.unit.test.ts:573	it	1	normalizes unknown thrown values into a default error message
+src/step/index.unit.test.ts:601	it	1	enforces plugin types
+src/step/index.unit.test.ts:619	reject	0	single-use plugins must match the step input tuple
+src/step/index.unit.test.ts:629	reject	0	plugin input must match the step input tuple
+src/step/index.unit.test.ts:636	reject	0	plugin output must match the step output type
+src/step/index.unit.test.ts:644	reject	0	input hooks must accept the typed step input arguments
+src/step/index.unit.test.ts:657	reject	0	context keys are checked
+src/step/index.unit.test.ts:659	reject	0	context values are checked
+src/step/index.unit.test.ts:700	it	1	creates a synchronous step with an explicit id
+src/step/index.unit.test.ts:715	it	1	creates a synchronous step with a generated id
+src/step/index.unit.test.ts:724	it	1	uses and removes sync plugins by plugin id
+src/step/index.unit.test.ts:743	it	1	exposes synchronous runtime members through the proxy
+src/step/index.unit.test.ts:762	it	1	runs sync plugins around the wrapped function
+src/step/index.unit.test.ts:791	it	1	lets run() match direct invocation for sync steps
+src/step/index.unit.test.ts:798	it	1	shares context in synchronous steps and plugins
+src/step/index.unit.test.ts:858	it	1	applies single-use sync plugins through runWith()
+src/step/index.unit.test.ts:890	it	1	applies targeted single-use sync plugins through runWith()
+src/step/index.unit.test.ts:918	it	1	normalizes bare returns from single-input sync plugins
+src/step/index.unit.test.ts:935	it	1	rejects bare returns from multi-input sync plugins
+src/step/index.unit.test.ts:940	reject	0	deliberately invalid input exercises the runtime guard
+src/step/index.unit.test.ts:957	it	1	applies only sync plugins targeted to the current step id
+src/step/index.unit.test.ts:985	it	1	can recover from errors through sync plugins
+src/step/index.unit.test.ts:1014	it	1	skips non-error sync plugins during error handling
+src/step/index.unit.test.ts:1051	it	1	throws when only non-error sync plugins are active during error handling
+src/step/index.unit.test.ts:1074	it	1	continues the sync error flow when an error plugin returns another error
+src/step/index.unit.test.ts:1096	it	1	normalizes thrown strings into errors for sync steps
+src/step/index.unit.test.ts:1124	it	1	normalizes unknown thrown values into a default error message for sync steps
+src/step/index.unit.test.ts:1152	it	1	enforces sync step typing
+src/step/index.unit.test.ts:1157	reject	0	sync steps cannot wrap async functions
+src/step/index.unit.test.ts:1163	reject	0	sync single-use plugins reject async-capable plugins
+src/step/index.unit.test.ts:1173	reject	0	sync steps reject async-capable plugins
+src/step/index.unit.test.ts:1181	reject	0	sync input hooks must accept the typed step input arguments
+src/wasm/jco.unit.test.ts:26	it	1	shares preparation with a preload initiated inside the asset loader
+src/wasm/jco.unit.test.ts:47	it	1	prepares all modules once without instantiation and creates independent sessions
+src/wasm/jco.unit.test.ts:92	it	1	rejects mismatched artifacts and malformed bytes without instantiating
+src/wasm/jco.unit.test.ts:106	it	1	shares in-flight failure and retries preparation on the next request
+src/wasm/jco.unit.test.ts:130	it	1	loads fetchable assets and preserves failed HTTP status
+src/wasm/jco.unit.test.ts:150	it	1	rejects missing manifest entries and cleans failed initialization
+src/wasm/jco.unit.test.ts:187	it	1	supports no-import components and optional cleanup and preserves classifier identity
+src/wasm/jco.unit.test.ts:200	it	1	rejects invalid factories, callbacks, sources and manifests at construction
+src/workers/config.unit.test.ts:12	it	1	validates complete resource and lifetime configuration without starting workers
+src/workers/config.unit.test.ts:72	it	1	snapshots group settings and rejects invalid branded modules
+src/workers/config.unit.test.ts:83	it	1	clones data and cycles without transferring buffer ownership
+src/workers/definition.unit.test.ts:7	it	1	is immutable and import-safe, accepts native units, and copies caller registrations
+src/workers/definition.unit.test.ts:39	it	1	rejects invalid executable definitions, module locations and brands
+src/workers/error.unit.test.ts:6	it	1	worker errors retain adapter identity and project remote errors deliberately
+src/workers/host.unit.test.ts:16	it	1	runs plain functions and native pipelines with worker-local hooks and fresh contexts
+src/workers/host.unit.test.ts:55	it	1	reports malformed requests and load failures, then ignores subsequent messages
+src/workers/host.unit.test.ts:100	it	1	overlapping initialization and jobs cannot revive a failed host
+src/workers/host.unit.test.ts:134	it	1	projects uncloneable outputs and surfaces a broken diagnostic channel
+src/workers/module-url.unit.test.ts:6	it	1	preserves TypeScript for source consumers and JavaScript for installed consumers
+src/workers/pool.unit.test.ts:36	it	1	warms every instance, queues jobs and dispatches as soon as one slot is ready
+src/workers/pool.unit.test.ts:53	it	1	task and output-clone failures preserve job diagnostics and reusable capacity
+src/workers/pool.unit.test.ts:84	it	1	initial startup errors fail the group without retrying broken initialization
+src/workers/pool.unit.test.ts:116	it	1	a crash fails only the active job, awaits termination and replaces for later work
+src/workers/pool.unit.test.ts:146	it	1	execution timeout never replays the timed out job
+src/workers/pool.unit.test.ts:159	it	1	failed replacement attempts consume a group-wide budget and settle collateral work
+src/workers/pool.unit.test.ts:176	it	1	an exhausted budget shuts down healthy instances in that group
+src/workers/pool.unit.test.ts:188	it	1	malformed, duplicate, uncorrelated and hostile replies cannot settle unrelated jobs
+src/workers/pool.unit.test.ts:228	it	1	dispatch throws and message decoding failures stop and replace the instance
+src/workers/pool.unit.test.ts:246	it	1	shutdown during async construction stops the returned transport and prevents replacement
+src/workers/pool.unit.test.ts:266	it	1	shutdown rejects active/queued work and ignores already-queued callbacks
+src/workers/pool.unit.test.ts:293	it	1	cleanup attempts every transport and retains failures instead of hanging
+src/workers/pool.unit.test.ts:317	it	1	counts complete batches across callers and releases individual slots
+src/workers/pool.unit.test.ts:340	it	1	handles synchronous replies without recursive dispatch
+src/workers/pool.unit.test.ts:355	it	1	ignores a dispatch throw after reentrant shutdown already settled the job
+src/workers/pool.unit.test.ts:371	it	1	failed cleanup prevents replacement and settles waiting jobs
+src/workers/pool.unit.test.ts:387	it	1	cleanup failure after terminal stop does not launch replacement
+src/workers/pool.unit.test.ts:402	it	1	generation cleanup aggregates group errors after attempting every worker
+src/workers/pool.unit.test.ts:425	it	1	does not construct after synchronous shutdown cancels an unstarted slot
+src/workers/pool.unit.test.ts:437	it	1	aborts the factory signal and terminates a transport returned after its deadline
+src/workers/pool.unit.test.ts:455	it	1	reports unconfirmed cleanup instead of hanging behind a constructor that never resolves
+src/workers/protocol.unit.test.ts:6	it	1	protocol accepts only correlated result, readiness and error envelopes
+src/workers/transport.unit.test.ts:45	it	1	honors cancellation before construction and across the asynchronous Node loader
+src/workers/transport.unit.test.ts:82	it	1	selects Node/Bun threads, web module workers and explicit unsupported-host failures
+src/workers/transport.unit.test.ts:127	it	1	maps EventEmitter messages, crashes and clean unexpected exits and awaits asynchronous termination
+src/workers/transport.unit.test.ts:162	it	1	connects worker bootstrap to parentPort and rejects accidental main-thread startup
+src/workers/transport.unit.test.ts:205	it	1	connects web-worker message events to a runtime-neutral host
+src/workers/vite.unit.test.ts:17	it	1	retains existing worker build plugins and installs the bootstrap loader
+src/workers/vite.unit.test.ts:38	it	1	resolves synthetic entries and loads a definition without recursive worker imports
+src/workers/vite.unit.test.ts:47	it	1	rewrites actual imported worker calls, including aliases, tuples, comments and string keys
+src/workers/vite.unit.test.ts:63	it	1	recognizes installed npm, JSR and local worker entrypoints
+src/workers/vite.unit.test.ts:78	it	1	does not reinterpret unrelated functions, dynamic options or non-module URLs
+src/workers/vite.unit.test.ts:105	it	1	resolves shadowed aliases, hoisting, patterns, switch scopes and parameter defaults
+src/workers/vite.unit.test.ts:147	it	1	uses the last possible module writer and preserves explicit entry precedence
+src/workers/vite.unit.test.ts:169	it	1	supports quoted named imports without colliding with application identifiers
+test/architecture/boundaries.integration.test.ts:47	it	1	production graph resolves every import and re-export within approved layers
+test/architecture/boundaries.integration.test.ts:99	it	1	public type and runtime exports match the reviewed package fixture
+test/architecture/boundaries.integration.test.ts:112	it	1	packaging exports only production source, license and documentation
+test/architecture/boundaries.integration.test.ts:136	it	1	optional worker entrypoint has reviewed exports and no core import side effect
+test/architecture/boundaries.integration.test.ts:176	it	1	optional WASM entrypoints preserve the reviewed types and core independence
+test/architecture/boundaries.integration.test.ts:198	it	1	import analysis distinguishes type-only imports and runtime re-exports
+test/architecture/boundaries.integration.test.ts:212	it	1	architecture rejects external dependencies and computed dynamic imports
+test/architecture/package-release.integration.test.ts:7	it	1	removes only proof comments while preserving TSDoc, directives, literals and line breaks
+test/architecture/package-release.integration.test.ts:33	it	1	includes every annotated production file in the proof manifest
+test/architecture/package-release.integration.test.ts:43	it	1	preserves the syntax tokens and public TSDoc of every prepared production module
+test/architecture/package-release.integration.test.ts:62	it	1	rejects an unknown proof directive before preparing a release
+test/basic-step.integration.test.ts:14	it	1	creates a minimal callable step
+test/basic-step.integration.test.ts:21	it	1	supports single-argument string steps
+test/basic-step.integration.test.ts:29	reject	0	string step rejects numbers
+test/basic-step.integration.test.ts:36	it	1	supports zero-argument steps
+test/basic-step.integration.test.ts:44	reject	0	zero-argument steps reject extra arguments
+test/basic-step.integration.test.ts:51	it	1	supports complex object inputs and outputs
+test/basic-step.integration.test.ts:97	reject	0	complex object steps validate nested shapes
+test/basic-step.integration.test.ts:109	it	1	supports tuple outputs for downstream composition
+test/basic-step.integration.test.ts:117	it	1	supports multi-argument object composition
+test/basic-step.integration.test.ts:143	it	1	supports union-shaped inputs
+test/basic-step.integration.test.ts:152	it	1	sumTwo accepts only numbers as arguments at the type level
+test/basic-step.integration.test.ts:160	reject	0	argument must be numeric
+test/basic-step.integration.test.ts:163	reject	0	argument must be numeric
+test/basic-step.integration.test.ts:166	reject	0	argument must be numeric
+test/concurrency/alignment.integration.test.ts:12	it	1	gives overlapping invocations independent capacity and admission by default
+test/concurrency/alignment.integration.test.ts:45	it	1	captures explicit shared ownership at construction without sharing budgets between definitions
+test/concurrency/alignment.integration.test.ts:85	it	1	exposes a common invocation signal without reserving task names
+test/concurrency/alignment.integration.test.ts:103	it	1	cancels one invocation without affecting another invocation's tasks or signals
+test/concurrency/alignment.integration.test.ts:152	it	1	keeps body and finalizer failures in one batch and exposes them to outer recovery
+test/concurrency/concurrent.integration.test.ts:22	it	1	composes functions, steps and pipelines with ordered heterogeneous results
+test/concurrency/concurrent.integration.test.ts:42	it	1	preserves closure, class, function and original error identities
+test/concurrency/concurrent.integration.test.ts:75	it	1	does not start tasks while asynchronous split is building the plan
+test/concurrency/concurrent.integration.test.ts:95	it	1	shares global and per-task capacities across overlapping calls without blocking other task groups
+test/concurrency/concurrent.integration.test.ts:130	it	1	retains capacity through asynchronous task output and finally hooks
+test/concurrency/concurrent.integration.test.ts:174	it	1	runs all-mode cleanup before aggregating all original errors in input order
+test/concurrency/concurrent.integration.test.ts:217	it	1	keeps native outer plugins, temporary hooks and finalization behavior
+test/concurrency/concurrent.integration.test.ts:247	it	1	shares native parent state while isolating concurrent task invocation views
+test/concurrency/concurrent.integration.test.ts:276	it	1	rejects admission atomically and accepts later work after capacity is released
+test/concurrency/concurrent.integration.test.ts:310	it	1	cancels queued work but retains active capacity and outer finalizers until settlement
+test/concurrency/concurrent.integration.test.ts:356	it	1	propagates a derived signal to cooperative tasks and skips join
+test/concurrency/concurrent.integration.test.ts:384	it	1	rejects pre-aborted calls through native error/finally hooks without running split
+test/concurrency/concurrent.integration.test.ts:412	it	1	supports deadlines during split, running work and join without early cleanup
+test/concurrency/concurrent.integration.test.ts:448	it	1	supports empty plans, synchronous steps and snapshots mutable configuration
+test/concurrency/concurrent.integration.test.ts:467	it	1	rejects foreign and cross-invocation jobs and malformed trees before side effects
+test/concurrency/concurrent.integration.test.ts:506	it	1	validates limits, callables, modes and invocation controls
+test/concurrency/context.integration.test.ts:23	it	24	shared context ${capture}: ${phase}, ${order} completes first
+test/concurrency/context.integration.test.ts:119	it	3	nested pipes preserve their own live frame and previous completed child (${capture})
+test/concurrency/context.integration.test.ts:156	it	1	shared-parent failure cannot pop another live invocation
+test/concurrency/context.integration.test.ts:179	it	1	configuration changes do not affect an in-flight step or pipe routing plan
+test/concurrency/edges.integration.test.ts:12	it	1	enforces shared global capacity even when the task limits would allow more work
+test/concurrency/edges.integration.test.ts:47	it	1	drains failed input and output hooks before admitting the next task
+test/concurrency/edges.integration.test.ts:97	it	1	keeps body recovery and finalizer failures inside their task lifecycle
+test/concurrency/edges.integration.test.ts:135	it	1	normalizes non-Error failures from custom compatible callables
+test/concurrency/edges.integration.test.ts:160	it	1	removes a cancelled waiting invocation while unrelated active and queued invocations continue
+test/concurrency/edges.integration.test.ts:195	it	1	does not release a timed-out non-cooperative task or run outer finalizers early
+test/concurrency/edges.integration.test.ts:237	it	1	cleans up external abort listeners and does not let a late abort affect later calls
+test/concurrency/edges.integration.test.ts:270	it	1	handles split, join and outer input failures without starting or replaying work
+test/concurrency/edges.integration.test.ts:302	it	1	checks abortion during descriptor access before batch admission
+test/concurrency/edges.integration.test.ts:323	it	1	supports special own task names without prototype dispatch and invokes each descriptor occurrence
+test/concurrency/model.integration.test.ts:6	it	1	settling one of two active jobs releases exactly one task slot
+test/concurrency/model.integration.test.ts:41	it	1	preserves every result and lifecycle across 192 queued jobs and 64 overlapping runs
+test/concurrency/shape-roundtrip.integration.test.ts:11	it	1	associates repeated descriptors with their occurrence when all jobs settle in reverse order
+test/concurrency/shape-roundtrip.integration.test.ts:63	it	1	accepts depth 256, rejects the next level before any job, and rejects inherited hole contents
+test/context.integration.test.ts:85	it	1	keeps only shared state when capture is none and no plugin is used
+test/context.integration.test.ts:105	it	1	captures only outputs when capture is outputs
+test/context.integration.test.ts:122	it	1	captures both input and output when capture is all
+test/context.integration.test.ts:139	it	1	applies the plus-two plugin as a single-use output plugin
+test/context.integration.test.ts:159	it	1	applies the double plugin after the step output
+test/context.integration.test.ts:182	it	1	lets seeded request ids change the base calculation
+test/context.integration.test.ts:200	it	1	keeps plugin snapshots isolated to runs that actually use a plugin
+test/context.integration.test.ts:223	it	1	records plugin traces after step traces in shared state
+test/context.integration.test.ts:239	it	1	supports connector-like object workflows with shared context
+test/fixtures/order-processing.integration.test.ts:6	it	1	consumer fixture: parse, validate, enrich and audit an order
+test/multi-pipe.integration.test.ts:74	it	1	runs a fully explicit nested pipe
+test/multi-pipe.integration.test.ts:84	it	1	runs a fully raw nested pipe
+test/multi-pipe.integration.test.ts:98	it	1	supports a raw outer pre-step with explicit inner and final steps
+test/multi-pipe.integration.test.ts:108	it	1	supports a raw first inner step
+test/multi-pipe.integration.test.ts:117	it	1	supports a raw second inner step with triple middle behavior
+test/multi-pipe.integration.test.ts:127	it	1	supports a raw finalize step
+test/multi-pipe.integration.test.ts:136	it	1	targets the first inner step with a plus-four output plugin
+test/multi-pipe.integration.test.ts:147	it	1	applies a minus-five outer output plugin
+test/multi-pipe.integration.test.ts:154	it	1	applies a times-two outer output plugin
+test/multi-pipe.integration.test.ts:161	it	1	supports combined pre, inner target, and outer output behavior
+test/multi-pipe.integration.test.ts:177	it	1	shares context across nested pipes of pipes
+test/multi-pipe.integration.test.ts:266	it	1	supports connector-style nested object pipelines inspired by workflow repos
+test/parse-pipe.integration.test.ts:32	it	1	creates a pipe from steps that parse a string into an object
+test/parse-pipe.integration.test.ts:41	it	1	creates a pipe from steps that parse a string and verifies if it has a specific property
+test/parse-pipe.integration.test.ts:56	it	1	handles errors thrown during parsing and provides a default object
+test/pipe-matrix.integration.test.ts:66	it	1	runs a fully explicit numeric pipe
+test/pipe-matrix.integration.test.ts:73	it	1	runs a fully raw numeric pipe
+test/pipe-matrix.integration.test.ts:87	it	1	supports a mixed raw and explicit pipe
+test/pipe-matrix.integration.test.ts:98	it	1	applies a persistent input plugin before the first step
+test/pipe-matrix.integration.test.ts:105	it	1	applies a doubling input plugin before the first step
+test/pipe-matrix.integration.test.ts:112	it	1	targets the second step with a plus-eleven output plugin
+test/pipe-matrix.integration.test.ts:122	it	1	targets the second step with a doubling output plugin
+test/pipe-matrix.integration.test.ts:132	it	1	applies a persistent output plugin at the pipeline level
+test/pipe-matrix.integration.test.ts:139	it	1	applies a single-use output plugin without persisting it
+test/pipe-matrix.integration.test.ts:149	it	1	can negate the final result with an output plugin
+test/pipe-matrix.integration.test.ts:156	it	1	supports combined input, inner-step, persistent output, and single-use output plugins
+test/pipe-matrix.integration.test.ts:175	it	1	supports negative inputs through mixed raw and explicit steps
+test/pipe-matrix.integration.test.ts:185	it	1	supports connector-style object pipelines inspired by workflow repos
+test/properties/models.integration.test.ts:23	it	1	property: raw, wrapped, sync and async graphs agree with an independent fold
+test/properties/models.integration.test.ts:48	it	1	property: registration command sequences match an ordered reference registry
+test/properties/models.integration.test.ts:101	it	1	property: arbitrary JSON values survive exact tuple transport
+test/properties/models.integration.test.ts:113	it	1	property: arbitrary thrown diagnostics serialize without a secondary exception
+test/properties/models.integration.test.ts:127	it	1	property: independent concurrent invocations do not share state
+test/properties/models.integration.test.ts:147	it	1	property: body recovery and propagated errors agree with a result model
+test/regressions/callable.integration.test.ts:18	it	24	${mode}: ${method} preserves arguments and receiver-independent identity
+test/regressions/callable.integration.test.ts:37	it	4	${mode}: use/remove return the original callable
+test/regressions/callable.integration.test.ts:46	it	4	${mode}: methods are stable, metadata immutable, lists defensive
+test/regressions/callable.integration.test.ts:80	it	40	${mode}: preserves ${name}
+test/regressions/callable.integration.test.ts:85	it	4	${mode}: persistent hooks run before one-shot hooks without registration
+test/regressions/callable.integration.test.ts:102	it	1	exact single-array types work at the public entrypoint
+test/regressions/callable.integration.test.ts:122	it	1	duplicate IDs reject ambiguous routes but repeated step objects are allowed
+test/regressions/errors-and-retention.integration.test.ts:41	it	11	error serialization safely projects ${label}
+test/regressions/errors-and-retention.integration.test.ts:49	it	1	serialization is bounded, handles cycles and does not invoke custom toJSON or getters
+test/regressions/errors-and-retention.integration.test.ts:78	it	1	hostile diagnostic objects cannot crash serialization
+test/regressions/errors-and-retention.integration.test.ts:96	it	3	catalog guard rejects unknown ${domain} codes
+test/regressions/errors-and-retention.integration.test.ts:110	it	1	branded objects without Error behavior are not runtime error instances
+test/regressions/errors-and-retention.integration.test.ts:124	it	3	${capture}: 10000 invocations retain per-ID snapshots, not every frame
+test/regressions/errors-and-retention.integration.test.ts:148	it	1	snapshot arrays and entries own their structure but retain payload identity
+test/regressions/errors-and-retention.integration.test.ts:169	it	1	input snapshots cannot change through the caller's mutable tuple
+test/regressions/finally.integration.test.ts:42	it	24	finalizes once after ${phase}, preserves the outcome and closes context
+test/regressions/finally.integration.test.ts:98	it	4	continues all finalizers and aggregates failures without recovering them
+test/regressions/finally.integration.test.ts:163	it	16	rejects successful execution when cleanup throws ${String(thrown)}
+test/regressions/finally.integration.test.ts:189	it	4	runs selected cleanup-only plugins even if an earlier input hook aborts
+test/regressions/finally.integration.test.ts:209	it	4	finalizes after invalid input tuple normalization
+test/regressions/finally.integration.test.ts:223	it	4	applies temporary plugins once and respects removal for later runs
+test/regressions/finally.integration.test.ts:248	it	2	${mode} awaits cleanup and freezes the hook plan for an in-flight invocation
+test/regressions/finally.integration.test.ts:275	it	1	releases a one-slot resource after input and output hook failures
+test/regressions/finally.integration.test.ts:311	it	1	keeps concurrent contexts isolated and awaits rejecting finalizers
+test/regressions/finally.integration.test.ts:340	it	1	routes child cleanup independently and finalizes nested pipes inside out
+test/regressions/finally.integration.test.ts:366	it	3	retains invocation-local cleanup frames with a shared parent and ${capture} capture
+test/regressions/finally.integration.test.ts:395	it	1	continues after an asynchronous rejection and finalizes duplicate registrations individually
+test/regressions/finally.integration.test.ts:418	it	1	supports factories, context variants, and truthful guards
+test/regressions/finally.integration.test.ts:457	it	4	${mode} rejects hidden async cleanup but continues other finalizers
+test/regressions/hostile-boundaries.integration.test.ts:19	it	4	${mode}: callable cannot acquire misleading runtime properties
+test/regressions/hostile-boundaries.integration.test.ts:30	it	4	${mode}: one error hook cannot rewrite another hook's original input
+test/regressions/hostile-boundaries.integration.test.ts:56	it	2	${mode}: asynchronous hooks cannot expose the plan to returned tuple mutation
+test/regressions/hostile-boundaries.integration.test.ts:83	it	1	normalized plugin descriptors exclude arbitrary properties from definitions
+test/regressions/hostile-boundaries.integration.test.ts:97	it	1	non-callable step bodies fail at construction
+test/regressions/hostile-boundaries.integration.test.ts:136	it	32	${code}: domain guard rejects malformed metadata ${value}
+test/regressions/hostile-boundaries.integration.test.ts:142	it	8	${code}: domain guard validates all required metadata fields
+test/regressions/hostile-boundaries.integration.test.ts:160	it	1	domain guards validate optional strings and array element types
+test/regressions/hostile-boundaries.integration.test.ts:187	it	1	serialization preserves built-in error names without evaluating getters
+test/regressions/hostile-boundaries.integration.test.ts:233	it	1	diagnostics tolerate missing error properties and deep prototype chains
+test/regressions/lifecycle.integration.test.ts:32	it	128	${mode}: ${phase} failure ${index} normalizes, records and closes frames
+test/regressions/lifecycle.integration.test.ts:74	it	28	${mode}: hook combination ${mask} has deterministic order
+test/regressions/lifecycle.integration.test.ts:111	it	4	${mode}: successful output hooks never replay after a later failure
+test/regressions/lifecycle.integration.test.ts:144	it	4	${mode}: input validation cannot be bypassed by recovery
+test/regressions/lifecycle.integration.test.ts:168	it	4	${mode}: body recovery enters output once, short circuits remaining recoveries
+test/regressions/ownership-boundaries.integration.test.ts:9	it	1	preserves a running split or join rejection when abort arrives before settlement
+test/regressions/ownership-boundaries.integration.test.ts:43	it	1	rejects a batch first reserved after graceful close while waiting for the caller
+test/regressions/ownership-boundaries.integration.test.ts:77	it	1	retires Convee-owned binding failures even when a classifier accepts every guest exception
+test/regressions/proof-boundaries.integration.test.ts:16	it	1	shares the 1,000-object diagnostic budget across siblings and saturates it
+test/regressions/proof-boundaries.integration.test.ts:31	it	1	agrees with exact integer admission at the maximum safe limit
+test/regressions/proof-boundaries.integration.test.ts:43	it	1	copies tuple containers while preserving reference and undefined arguments
+test/regressions/proof-boundaries.integration.test.ts:54	it	1	stops an eligibility search at its first match and retains the original registration span
+test/regressions/proof-boundaries.integration.test.ts:76	it	1	uses native UTF-16 offsets and generates collision-free worker bindings
+test/regressions/proof-boundaries.integration.test.ts:87	it	1	matches native lowercase hexadecimal for every digest byte
+test/regressions/sync-and-plugins.integration.test.ts:40	it	8	${mode}: rejected native Promise in ${phase} has no secondary unhandled rejection
+test/regressions/sync-and-plugins.integration.test.ts:60	it	32	${mode}: rejects ${label} in ${phase}
+test/regressions/sync-and-plugins.integration.test.ts:81	it	6	plugin validation rejects invalid hook ${String(missing)}
+test/regressions/sync-and-plugins.integration.test.ts:92	it	1	typed plugin construction rejects a null definition from JavaScript
+test/regressions/sync-and-plugins.integration.test.ts:99	it	1	hook guards support callable structural descriptors
+test/regressions/sync-and-plugins.integration.test.ts:105	it	1	optional undefined hook is absent and reserved properties cannot override identity
+test/regressions/sync-and-plugins.integration.test.ts:130	it	1	sync rejection does not invoke a custom thenable or trust an overridden Promise.catch
+test/regressions/sync-and-plugins.integration.test.ts:156	it	1	sync rejection remains explicit when a Promise subclass has hostile species
+test/regressions/sync-and-plugins.integration.test.ts:169	it	1	all six sync fluent orders compose without casts
+test/regressions/sync-and-plugins.integration.test.ts:203	it	1	structural sync adapter cannot smuggle a Promise
+test/regressions/sync-and-plugins.integration.test.ts:212	it	1	async failures in one-shot target validation reject rather than throwing synchronously
+test/regressions/verified-traces.integration.test.ts:17	it	1	compares both drivers and enclosing pipes against every exit from the phase table
+test/regressions/verified-traces.integration.test.ts:109	it	1	captures the parent plan on entry and the next child's own registrations when it starts
+test/regressions/verified-traces.integration.test.ts:127	it	1	regrouping pure children preserves each argument vector and the final result
+test/regressions/verified-traces.integration.test.ts:162	it	1	keeps the active registration target separate from shared state for reused IDs
+test/resources/concurrency.integration.test.ts:13	it	2	releases completed inputs, descriptors and cancellation listeners with ${capacityScope} capacity
+test/resources/retention.integration.test.ts:29	it	3	${capture}: completed frames do not retain 5000 distinct input objects
+test/resources/wasm.integration.test.ts:7	it	1	does not retain 1000 completed owned outputs, including the last result
+test/single-pipe.integration.test.ts:8	it	1	creates a minimal callable pipe from raw functions
+test/single-pipe.integration.test.ts:22	reject	0	raw-function pipes keep the inferred input type
+test/single-pipe.integration.test.ts:29	it	1	supports mixed explicit steps and raw functions
+test/single-pipe.integration.test.ts:40	it	1	wraps raw functions into visible inner steps that can be targeted
+test/single-pipe.integration.test.ts:64	it	1	supports synchronous raw-function pipes too
+test/single-step-plugin.integration.test.ts:18	it	1	makeSumTwoStep returns isolated step instances
+test/single-step-plugin.integration.test.ts:32	it	1	supports a single input plugin
+test/single-step-plugin.integration.test.ts:46	it	1	supports multiple input plugins in sequence
+test/single-step-plugin.integration.test.ts:62	it	1	supports a single output plugin
+test/single-step-plugin.integration.test.ts:71	it	1	supports multiple output plugins in sequence
+test/single-step-plugin.integration.test.ts:86	it	1	supports combined input and output plugins
+test/single-step-plugin.integration.test.ts:100	it	1	supports mixed persistent and single-use plugins
+test/single-step-plugin.integration.test.ts:119	it	1	supports single-use plugins through runWith() without persisting them
+test/single-step-plugin.integration.test.ts:148	it	1	supports a single error recovery plugin
+test/single-step-plugin.integration.test.ts:166	it	1	rejects when no error plugin handles the error
+test/single-step-plugin.integration.test.ts:172	it	1	lets multiple error plugins cooperate until one handles the error
+test/single-step-plugin.integration.test.ts:193	it	1	keeps enriching the error when multiple plugins rethrow
+test/single-step-plugin.integration.test.ts:208	it	1	lets different plugins handle different errors
+test/single-step-plugin.integration.test.ts:236	it	1	runs output plugins after an error plugin recovers
+test/single-step-plugin.integration.test.ts:255	it	1	supports single-use error plugins through runWith()
+test/single-step-plugin.integration.test.ts:273	it	1	supports context-aware steps and plugins
+test/single-step-plugin.integration.test.ts:308	it	1	rejects incompatible plugins at the type level
+test/single-step-plugin.integration.test.ts:315	reject	0	input plugin tuple must match the step input tuple
+test/single-step-plugin.integration.test.ts:322	reject	0	output plugin output type must match the step output type
+test/single-step-plugin.integration.test.ts:331	reject	0	single-use plugins must match the step input tuple
+test/single-step-plugin.integration.test.ts:343	reject	0	error plugin input tuple must match the step input tuple
+test/types/concurrency.integration.test.ts:1	positive	0	concurrency public type assertions
+test/types/concurrency.integration.test.ts:17	reject	0	Plain objects are not valid scheduled descriptors.
+test/types/concurrency.integration.test.ts:21	reject	0	Split cannot schedule arbitrary objects.
+test/types/concurrency.integration.test.ts:39	reject	0	Builders are direct; there is no extra tasks wrapper.
+test/types/concurrency.integration.test.ts:41	reject	0	Invocation signals cannot be replaced by a consumer.
+test/types/concurrency.integration.test.ts:43	reject	0	Task names are checked and available to IntelliSense.
+test/types/concurrency.integration.test.ts:45	reject	0	Job arguments follow the exact underlying callable.
+test/types/concurrency.integration.test.ts:47	reject	0	Required callable arguments cannot be omitted.
+test/types/concurrency.integration.test.ts:49	reject	0	No extra callable arguments are accepted.
+test/types/concurrency.integration.test.ts:62	reject	0	The first output remains a number.
+test/types/concurrency.integration.test.ts:64	reject	0	The second output remains a string.
+test/types/concurrency.integration.test.ts:88	reject	0	An invocation still requires the original input.
+test/types/concurrency.integration.test.ts:90	reject	0	Wrong invocation input is rejected.
+test/types/concurrency.integration.test.ts:92	reject	0	Cancellation requires an AbortSignal.
+test/types/concurrency.integration.test.ts:94	reject	0	A native outer plugin cannot change the output contract.
+test/types/concurrency.integration.test.ts:103	reject	0	Fulfilled outcomes do not contain an error.
+test/types/concurrency.integration.test.ts:108	reject	0	Failed outcomes do not contain a value.
+test/types/concurrency.integration.test.ts:124	reject	0	Capacity ownership accepts only explicit supported scopes.
+test/types/concurrency.integration.test.ts:141	reject	0	Failure diagnostics cannot be changed through the public type.
+test/types/consumer.integration.test.ts:1	positive	0	consumer public type assertions
+test/types/consumer.integration.test.ts:12	reject	0	one array is not two scalar arguments
+test/types/consumer.integration.test.ts:14	reject	0	array transport requires an outer argument tuple
+test/types/consumer.integration.test.ts:26	reject	0	undefined-valued argument is not a nullary callback
+test/types/consumer.integration.test.ts:36	reject	0	async raw functions are not sync steps
+test/types/consumer.integration.test.ts:38	reject	0	async middle graph member cannot slip through normalization
+test/types/consumer.integration.test.ts:44	reject	0	async step wrappers are not sync graph members
+test/types/consumer.integration.test.ts:46	reject	0	promises are not synchronous outputs
+test/types/consumer.integration.test.ts:49	reject	0	PromiseLike is not a synchronous output
+test/types/consumer.integration.test.ts:51	reject	0	conditional async returns are not synchronous
+test/types/consumer.integration.test.ts:53	reject	0	sync input hooks cannot be async
+test/types/consumer.integration.test.ts:55	reject	0	sync output hooks cannot be async
+test/types/consumer.integration.test.ts:57	reject	0	sync error hooks cannot be async
+test/types/consumer.integration.test.ts:66	reject	0	the input contract cannot change when adding an input hook
+test/types/consumer.integration.test.ts:70	reject	0	the output contract cannot change after error recovery inference
+test/types/consumer.integration.test.ts:72	reject	0	duplicate hooks are unavailable
+test/types/consumer.integration.test.ts:80	reject	0	context values retain their declared types
+test/types/consumer.integration.test.ts:92	reject	0	incompatible graph link
+test/types/consumer.integration.test.ts:94	reject	0	empty pipelines have no input/output contract
+test/types/finally.integration.test.ts:1	positive	0	finally public type assertions
+test/types/finally.integration.test.ts:15	reject	0	a finalizer cannot be registered twice
+test/types/finally.integration.test.ts:23	reject	0	async cleanup is not accepted by the sync builder
+test/types/finally.integration.test.ts:25	reject	0	sync steps cannot accept async cleanup
+test/types/finally.integration.test.ts:27	reject	0	sync typed definitions cannot accept async cleanup
+test/types/finally.integration.test.ts:30	reject	0	the finally branch must not bypass input compatibility
+test/types/finally.integration.test.ts:43	reject	0	finalizer context retains its declared types
+test/types/sync-boundaries.integration.test.ts:1	positive	0	sync-boundaries public type assertions
+test/types/sync-boundaries.integration.test.ts:4	reject	0	no-argument output hooks must still reject async results
+test/types/sync-boundaries.integration.test.ts:6	reject	0	no-argument input hooks must still reject async results
+test/types/sync-boundaries.integration.test.ts:8	reject	0	no-argument recovery hooks must still reject async results
+test/types/sync-boundaries.integration.test.ts:10	reject	0	asynchronous callbacks are not synchronous steps
+test/types/sync-boundaries.integration.test.ts:12	reject	0	a possible Promise is enough to make a callback asynchronous
+test/types/wasm-abi.integration.test.ts:1	positive	0	wasm-abi public type assertions
+test/types/wasm-abi.integration.test.ts:29	wit	0	fresh.echoScalarValue
+test/types/wasm-abi.integration.test.ts:35	wit	0	fresh.inspectScalarValue
+test/types/wasm-abi.integration.test.ts:41	wit	0	fresh.echoAligned
+test/types/wasm-abi.integration.test.ts:47	wit	0	fresh.listAligned
+test/types/wasm-abi.integration.test.ts:53	wit	0	fresh.enum256
+test/types/wasm-abi.integration.test.ts:59	wit	0	fresh.enum257
+test/types/wasm-abi.integration.test.ts:65	wit	0	fresh.echoBool
+test/types/wasm-abi.integration.test.ts:71	wit	0	fresh.echoU8
+test/types/wasm-abi.integration.test.ts:77	wit	0	fresh.echoS8
+test/types/wasm-abi.integration.test.ts:83	wit	0	fresh.echoU16
+test/types/wasm-abi.integration.test.ts:89	wit	0	fresh.echoS16
+test/types/wasm-abi.integration.test.ts:95	wit	0	fresh.echoU32
+test/types/wasm-abi.integration.test.ts:101	wit	0	fresh.echoS32
+test/types/wasm-abi.integration.test.ts:107	wit	0	fresh.echoU64
+test/types/wasm-abi.integration.test.ts:113	wit	0	fresh.echoS64
+test/types/wasm-abi.integration.test.ts:119	wit	0	fresh.echoF32
+test/types/wasm-abi.integration.test.ts:125	wit	0	fresh.echoF64
+test/types/wasm-abi.integration.test.ts:131	wit	0	fresh.echoChar
+test/types/wasm-abi.integration.test.ts:137	wit	0	fresh.echoString
+test/types/wasm-abi.integration.test.ts:143	wit	0	fresh.listBool
+test/types/wasm-abi.integration.test.ts:149	wit	0	fresh.listU8
+test/types/wasm-abi.integration.test.ts:155	wit	0	fresh.listS8
+test/types/wasm-abi.integration.test.ts:161	wit	0	fresh.listU16
+test/types/wasm-abi.integration.test.ts:167	wit	0	fresh.listS16
+test/types/wasm-abi.integration.test.ts:173	wit	0	fresh.listU32
+test/types/wasm-abi.integration.test.ts:179	wit	0	fresh.listS32
+test/types/wasm-abi.integration.test.ts:185	wit	0	fresh.listU64
+test/types/wasm-abi.integration.test.ts:191	wit	0	fresh.listS64
+test/types/wasm-abi.integration.test.ts:197	wit	0	fresh.listF32
+test/types/wasm-abi.integration.test.ts:203	wit	0	fresh.listF64
+test/types/wasm-abi.integration.test.ts:209	wit	0	fresh.listChar
+test/types/wasm-abi.integration.test.ts:215	wit	0	fresh.listString
+test/types/wasm-abi.integration.test.ts:221	wit	0	fresh.flags1
+test/types/wasm-abi.integration.test.ts:227	wit	0	fresh.flags8
+test/types/wasm-abi.integration.test.ts:233	wit	0	fresh.flags9
+test/types/wasm-abi.integration.test.ts:239	wit	0	fresh.flags16
+test/types/wasm-abi.integration.test.ts:245	wit	0	fresh.flags17
+test/types/wasm-abi.integration.test.ts:251	wit	0	fresh.flags32
+test/types/wasm-abi.integration.test.ts:257	wit	0	fresh.echoShade
+test/types/wasm-abi.integration.test.ts:263	wit	0	fresh.echoChoice
+test/types/wasm-abi.integration.test.ts:269	wit	0	fresh.echoPacket
+test/types/wasm-abi.integration.test.ts:275	wit	0	fresh.inspectPacket
+test/types/wasm-abi.integration.test.ts:281	wit	0	fresh.throughHost
+test/types/wasm-abi.integration.test.ts:287	wit	0	fresh.echoTuple
+test/types/wasm-abi.integration.test.ts:293	wit	0	fresh.echoNested
+test/types/wasm-abi.integration.test.ts:299	wit	0	fresh.echoOption
+test/types/wasm-abi.integration.test.ts:305	wit	0	fresh.echoResult
+test/types/wasm-abi.integration.test.ts:311	wit	0	fresh.resultOk
+test/types/wasm-abi.integration.test.ts:317	wit	0	fresh.resultErr
+test/types/wasm-abi.integration.test.ts:323	wit	0	fresh.resultUnit
+test/types/wasm-abi.integration.test.ts:329	wit	0	fresh.echoIdentifier
+test/types/wasm-abi.integration.test.ts:335	wit	0	fresh.charCode
+test/types/wasm-abi.integration.test.ts:341	wit	0	fresh.stringCodes
+test/types/wasm-abi.integration.test.ts:347	wit	0	fresh.bitsF32
+test/types/wasm-abi.integration.test.ts:353	wit	0	fresh.bitsF64
+test/types/wasm-abi.integration.test.ts:359	wit	0	fresh.noArgs
+test/types/wasm-abi.integration.test.ts:365	wit	0	fresh.noResult
+test/types/wasm-abi.integration.test.ts:371	wit	0	fresh.flat16
+test/types/wasm-abi.integration.test.ts:377	wit	0	fresh.flat17
+test/types/wasm-abi.integration.test.ts:385	wit	0	persistent.echoScalarValue
+test/types/wasm-abi.integration.test.ts:391	wit	0	persistent.inspectScalarValue
+test/types/wasm-abi.integration.test.ts:397	wit	0	persistent.echoAligned
+test/types/wasm-abi.integration.test.ts:403	wit	0	persistent.listAligned
+test/types/wasm-abi.integration.test.ts:409	wit	0	persistent.enum256
+test/types/wasm-abi.integration.test.ts:415	wit	0	persistent.enum257
+test/types/wasm-abi.integration.test.ts:421	wit	0	persistent.echoBool
+test/types/wasm-abi.integration.test.ts:427	wit	0	persistent.echoU8
+test/types/wasm-abi.integration.test.ts:433	wit	0	persistent.echoS8
+test/types/wasm-abi.integration.test.ts:439	wit	0	persistent.echoU16
+test/types/wasm-abi.integration.test.ts:445	wit	0	persistent.echoS16
+test/types/wasm-abi.integration.test.ts:451	wit	0	persistent.echoU32
+test/types/wasm-abi.integration.test.ts:457	wit	0	persistent.echoS32
+test/types/wasm-abi.integration.test.ts:463	wit	0	persistent.echoU64
+test/types/wasm-abi.integration.test.ts:469	wit	0	persistent.echoS64
+test/types/wasm-abi.integration.test.ts:475	wit	0	persistent.echoF32
+test/types/wasm-abi.integration.test.ts:481	wit	0	persistent.echoF64
+test/types/wasm-abi.integration.test.ts:487	wit	0	persistent.echoChar
+test/types/wasm-abi.integration.test.ts:493	wit	0	persistent.echoString
+test/types/wasm-abi.integration.test.ts:499	wit	0	persistent.listBool
+test/types/wasm-abi.integration.test.ts:505	wit	0	persistent.listU8
+test/types/wasm-abi.integration.test.ts:511	wit	0	persistent.listS8
+test/types/wasm-abi.integration.test.ts:517	wit	0	persistent.listU16
+test/types/wasm-abi.integration.test.ts:523	wit	0	persistent.listS16
+test/types/wasm-abi.integration.test.ts:529	wit	0	persistent.listU32
+test/types/wasm-abi.integration.test.ts:535	wit	0	persistent.listS32
+test/types/wasm-abi.integration.test.ts:541	wit	0	persistent.listU64
+test/types/wasm-abi.integration.test.ts:547	wit	0	persistent.listS64
+test/types/wasm-abi.integration.test.ts:553	wit	0	persistent.listF32
+test/types/wasm-abi.integration.test.ts:559	wit	0	persistent.listF64
+test/types/wasm-abi.integration.test.ts:565	wit	0	persistent.listChar
+test/types/wasm-abi.integration.test.ts:571	wit	0	persistent.listString
+test/types/wasm-abi.integration.test.ts:577	wit	0	persistent.flags1
+test/types/wasm-abi.integration.test.ts:583	wit	0	persistent.flags8
+test/types/wasm-abi.integration.test.ts:589	wit	0	persistent.flags9
+test/types/wasm-abi.integration.test.ts:595	wit	0	persistent.flags16
+test/types/wasm-abi.integration.test.ts:601	wit	0	persistent.flags17
+test/types/wasm-abi.integration.test.ts:607	wit	0	persistent.flags32
+test/types/wasm-abi.integration.test.ts:613	wit	0	persistent.echoShade
+test/types/wasm-abi.integration.test.ts:619	wit	0	persistent.echoChoice
+test/types/wasm-abi.integration.test.ts:625	wit	0	persistent.echoPacket
+test/types/wasm-abi.integration.test.ts:631	wit	0	persistent.inspectPacket
+test/types/wasm-abi.integration.test.ts:637	wit	0	persistent.throughHost
+test/types/wasm-abi.integration.test.ts:643	wit	0	persistent.echoTuple
+test/types/wasm-abi.integration.test.ts:649	wit	0	persistent.echoNested
+test/types/wasm-abi.integration.test.ts:655	wit	0	persistent.echoOption
+test/types/wasm-abi.integration.test.ts:661	wit	0	persistent.echoResult
+test/types/wasm-abi.integration.test.ts:667	wit	0	persistent.resultOk
+test/types/wasm-abi.integration.test.ts:673	wit	0	persistent.resultErr
+test/types/wasm-abi.integration.test.ts:679	wit	0	persistent.resultUnit
+test/types/wasm-abi.integration.test.ts:685	wit	0	persistent.echoIdentifier
+test/types/wasm-abi.integration.test.ts:691	wit	0	persistent.charCode
+test/types/wasm-abi.integration.test.ts:697	wit	0	persistent.stringCodes
+test/types/wasm-abi.integration.test.ts:703	wit	0	persistent.bitsF32
+test/types/wasm-abi.integration.test.ts:709	wit	0	persistent.bitsF64
+test/types/wasm-abi.integration.test.ts:715	wit	0	persistent.noArgs
+test/types/wasm-abi.integration.test.ts:721	wit	0	persistent.noResult
+test/types/wasm-abi.integration.test.ts:727	wit	0	persistent.flat16
+test/types/wasm-abi.integration.test.ts:733	wit	0	persistent.flat17
+test/types/wasm-abi.integration.test.ts:758	reject	0	The generated export inventory determines valid step names.
+test/types/wasm-abi.integration.test.ts:760	reject	0	u64 values are bigint, even when a number fits exactly.
+test/types/wasm-abi.integration.test.ts:762	reject	0	u32 values are number, not bigint.
+test/types/wasm-abi.integration.test.ts:764	reject	0	Generated numeric lists require the declared typed array.
+test/types/wasm-abi.integration.test.ts:766	reject	0	Big integer arrays cannot accept a floating-point array.
+test/types/wasm-abi.integration.test.ts:768	reject	0	Wide list output retains bigint elements.
+test/types/wasm-abi.integration.test.ts:772	reject	0	Non-numeric lists preserve their element type.
+test/types/wasm-abi.integration.test.ts:774	reject	0	Nested list record fields preserve their types.
+test/types/wasm-abi.integration.test.ts:776	reject	0	Unknown flags are not silently accepted as named capabilities.
+test/types/wasm-abi.integration.test.ts:778	reject	0	Flag values are boolean.
+test/types/wasm-abi.integration.test.ts:780	reject	0	Enums are closed string unions.
+test/types/wasm-abi.integration.test.ts:782	reject	0	The 256-case enum stops at index 255.
+test/types/wasm-abi.integration.test.ts:784	reject	0	The 257-case enum stops at index 256.
+test/types/wasm-abi.integration.test.ts:786	reject	0	Discriminants remain linked to their payloads.
+test/types/wasm-abi.integration.test.ts:788	reject	0	Required variant payloads cannot be omitted.
+test/types/wasm-abi.integration.test.ts:790	reject	0	Payload-free variants do not acquire an optional payload.
+test/types/wasm-abi.integration.test.ts:792	reject	0	Scalar variants preserve their width's JS representation.
+test/types/wasm-abi.integration.test.ts:794	reject	0	Nested options require an outer discriminant.
+test/types/wasm-abi.integration.test.ts:796	reject	0	Inner option payload is string or undefined, not another tag.
+test/types/wasm-abi.integration.test.ts:798	reject	0	Nested results retain their declared error payload.
+test/types/wasm-abi.integration.test.ts:800	reject	0	Function Result success is unwrapped by generated Jco types.
+test/types/wasm-abi.integration.test.ts:802	reject	0	Every required record field must be present.
+test/types/wasm-abi.integration.test.ts:804	reject	0	Record fields are validated through nested aggregates.
+test/types/wasm-abi.integration.test.ts:806	reject	0	Tuples retain ordered element types.
+test/types/wasm-abi.integration.test.ts:808	reject	0	Fixed tuples cannot accept extra elements.
+test/types/wasm-abi.integration.test.ts:810	reject	0	No-argument functions cannot acquire an input.
+test/types/wasm-abi.integration.test.ts:812	reject	0	The indirect parameter ABI still requires all 17 inputs.
+test/types/wasm-abi.integration.test.ts:814	reject	0	Plugins cannot silently replace an aggregate with a scalar.
+test/types/wasm-abi.integration.test.ts:816	reject	0	Void results cannot become an inferred string.
+test/types/wasm-abi.integration.test.ts:821	reject	0	Imported capabilities must return the generated aggregate.
+test/types/wasm-abi.integration.test.ts:827	reject	0	Imported capabilities must accept the generated aggregate.
+test/types/wasm.integration.test.ts:1	positive	0	wasm public type assertions
+test/types/wasm.integration.test.ts:18	reject	0	Export names are linked to generated declarations.
+test/types/wasm.integration.test.ts:20	reject	0	Inputs preserve generated argument types.
+test/types/wasm.integration.test.ts:22	reject	0	Wide integers are bigint, never lossy JavaScript numbers.
+test/types/wasm.integration.test.ts:24	reject	0	Output inference cannot silently become any.
+test/types/wasm.integration.test.ts:26	reject	0	Plugin output must match the generated export.
+test/types/wasm.integration.test.ts:36	reject	0	Host capabilities must implement the generated import interface.
+test/types/workers.integration.test.ts:1	positive	0	workers public type assertions
+test/types/workers.integration.test.ts:55	reject	0	Worker plugin output must match the callable.
+test/types/workers.integration.test.ts:57	reject	0	Wrong outer input.
+test/types/workers.integration.test.ts:59	reject	0	Successful output is not a number.
+test/types/workers.integration.test.ts:64	reject	0	Group names are validated and offered by IntelliSense.
+test/types/workers.integration.test.ts:66	reject	0	Arguments are inferred from the worker function.
+test/types/workers.integration.test.ts:68	reject	0	Extra arguments are rejected.
+test/types/workers.integration.test.ts:73	reject	0	The first job returns number, never string.
+test/types/workers.integration.test.ts:78	reject	0	Worker definitions require a callable, not an object registry.
+test/wasm/abi-failures.integration.test.ts:23	it	3	rejects malformed guest ${name} and releases its session
+test/wasm/abi-failures.integration.test.ts:44	it	1	links both core modules and retires malformed guest output before recovery
+test/wasm/abi-failures.integration.test.ts:73	it	1	rejects a missing non-first core module and cleans the created imports
+test/wasm/abi-failures.integration.test.ts:88	it	1	checks the digest of every core asset before constructing any imports
+test/wasm/abi-failures.integration.test.ts:108	it	1	rejects valid core bytes paired with incompatible generated glue
+test/wasm/abi-failures.integration.test.ts:129	it	2	retires a real aggregate host ${failure} without replay
+test/wasm/abi-failures.integration.test.ts:178	it	1	releases fresh-session imports when generated input lowering fails
+test/wasm/abi-harness.unit.test.ts:6	it	1	detects wrong signs, widths, order, fields, discriminants and buffer values
+test/wasm/abi.integration.test.ts:9	it	56	${id} with fresh instances
+test/wasm/abi.integration.test.ts:12	it	56	${id} with a persistent instance
+test/wasm/abi.integration.test.ts:20	it	1	executes every generated function and every unique matrix category
+test/wasm/host.integration.test.ts:10	it	1	creates fresh import closures per session and releases them on close
+test/wasm/host.integration.test.ts:38	it	1	preserves an unknown host exception and retires the affected session
+test/wasm/model.integration.test.ts:7	it	1	matches 300 seeded close, ready, trap, application-error and state transitions
+test/wasm/resource.integration.test.ts:71	it	1	remains lazy, composes in pipes and closes fresh sessions after finalizers
+test/wasm/resource.integration.test.ts:93	it	1	shares persistent guest state, owns outputs and resets only on intentional reopen
+test/wasm/resource.integration.test.ts:121	it	1	holds capacity and drains through delayed output hooks and finalizers
+test/wasm/resource.integration.test.ts:153	it	1	drains slow initialization and preserves already admitted calls after close
+test/wasm/resource.integration.test.ts:177	it	1	uses optional idle close with full-lifecycle idleness and terminal disposal
+test/wasm/resource.integration.test.ts:208	it	1	retains recognized domain errors but retires unsafe state before outer recovery
+test/wasm/resource.integration.test.ts:222	it	1	bounds replacements, never replays and does not reset the budget after success
+test/wasm/resource.integration.test.ts:243	it	1	counts failed replacement starts and avoids retrying initial setup
+test/wasm/resource.integration.test.ts:264	it	1	blocks uncertain cleanup and preserves both execution and cleanup errors
+test/wasm/resource.integration.test.ts:292	it	1	reports cleanup in ordinary finalization, including a preexisting body failure
+test/wasm/resource.integration.test.ts:314	it	1	applies input/output/error hooks and frees admission after setup or input failure
+test/wasm/resource.integration.test.ts:367	it	1	rejects reentrant acquisition from a guest import without waiting on itself
+test/wasm/resource.integration.test.ts:387	it	1	copies cyclic owned data but rejects shared memory hidden in nested containers
+test/wasm/resource.integration.test.ts:429	it	1	works when the runtime does not expose shared memory
+test/wasm/resource.integration.test.ts:448	it	1	rejects async, absent and uncloneable exports, and never borrows guest output memory
+test/wasm/resource.integration.test.ts:473	it	1	retires traps even when a classifier incorrectly accepts them, and retains classifier failures
+test/wasm/resource.integration.test.ts:525	it	1	closes idle owners permanently by default and surfaces failed idle cleanup
+test/wasm/resource.integration.test.ts:549	it	1	supports cold close/dispose and eager preparation without creating a session
+test/wasm/resource.integration.test.ts:568	it	1	makes disposal terminal even while a reopenable close is already draining
+test/wasm/resource.integration.test.ts:586	it	1	does not retire successful guest state when output or finally plugins fail
+test/wasm/resource.integration.test.ts:604	it	1	permits a successful replacement after a failed start within the same finite budget
+test/wasm/resource.integration.test.ts:632	it	1	validates setup without executing imports, and requires a nonempty step name
+test/wasm/resource.integration.test.ts:661	it	1	stops immediately if initial or replacement creation reports uncertain cleanup
+test/wasm/rust.integration.test.ts:8	it	1	executes generated typed strings, records, variants, options, bytes and u64
+test/wasm/rust.integration.test.ts:31	it	1	creates isolated fresh instances and intentionally retains persistent state
+test/wasm/rust.integration.test.ts:56	it	1	routes declared Results through error plugins, preserving state until a real panic
+test/wasm/worker.integration.test.ts:7	it	1	runs one intentional WASM step with independent worker capacity and ordered joins
+test/wasm/worker.integration.test.ts:19	it	1	collects guest application failures and reuses persistent workers for subsequent calls
+test/workers/concurrency-parity.integration.test.ts:8	it	1	uses direct job builders, ordered joins and aggregate errors through both executors
+test/workers/parallel.integration.test.ts:36	it	1	preserves nested heterogeneous tuples and native callable, run, runWith and pipeline behavior
+test/workers/parallel.integration.test.ts:68	it	1	uses independent group capacities with no pairing or readiness barrier
+test/workers/parallel.integration.test.ts:97	it	1	separates inner, caller-job and outer plugins, allowing caller recovery before aggregation
+test/workers/parallel.integration.test.ts:162	it	1	all mode waits for finalizers and retains failures while collect preserves the nested shape
+test/workers/parallel.integration.test.ts:206	it	1	input/output/finally hook failures follow native recovery boundaries
+test/workers/parallel.integration.test.ts:243	it	1	outer split/join/admission failures can recover and every path finalizes
+test/workers/parallel.integration.test.ts:284	it	1	atomically rejects malformed, foreign, cyclic, sparse and uncloneable batches before job hooks
+test/workers/parallel.integration.test.ts:356	it	1	snapshots callbacks and payloads and never transfers the input buffer
+test/workers/parallel.integration.test.ts:387	it	1	per-job context is fresh, explicit and isolated from persistent worker closure state
+test/workers/parallel.integration.test.ts:423	it	1	holds capacity through caller finalization and rejects reentrant admissions
+test/workers/parallel.integration.test.ts:462	it	1	reuses workers, drains hooks/join before close, rejects during draining and optionally reopens
+test/workers/parallel.integration.test.ts:492	it	1	default close is terminal, await using has one lifetime per scope, and escaped steps stay closed
+test/workers/parallel.integration.test.ts:530	it	1	idle timeout is optional and does not interrupt caller hooks or join
+test/workers/parallel.integration.test.ts:565	it	1	terminate aborts remote work, never reopens and does not arm an idle timer
+test/workers/parallel.integration.test.ts:586	it	1	reentrant getters cannot close or exceed capacity during payload snapshotting
+test/workers/parallel.integration.test.ts:650	it	1	settles hostile non-Error plugin setup failures as job outcomes
+test/workers/parallel.integration.test.ts:674	it	1	surfaces explicit and idle cleanup errors and prevents reopening failed cleanup
+test/workers/parallel.integration.test.ts:697	it	1	ordinary transport cleanup uses native finalizer aggregation
+test/workers/worker.integration.test.ts:34	it	1	isolates worker state, retains ordered CPU results and cleans ordinary invocations
+test/workers/worker.integration.test.ts:53	it	1	keeps persistent closure state but creates fresh seeded job contexts
+test/workers/worker.integration.test.ts:76	it	1	reports bounded domain diagnostics and clone failures without poisoning the worker
+test/workers/worker.integration.test.ts:102	it	1	replaces crashed and timed out instances without replaying their jobs
+test/workers/worker.integration.test.ts:135	it	1	caller error hooks recover a real transport timeout before join
+tools/docs-examples.unit.test.ts:9	it	1	README checker extracts both TypeScript fence names and source lines
+tools/docs-examples.unit.test.ts:21	it	1	README checker accepts CRLF and single-quoted package imports
+tools/docs-examples.unit.test.ts:30	it	1	README checker ignores non-TypeScript fences
+tools/docs-examples.unit.test.ts:37	it	1	README checker resolves the optional workers entrypoint locally
+tools/docs-examples.unit.test.ts:51	it	1	resolves both optional WASM entrypoints
+tools/docs-examples.unit.test.ts:60	it	1	README checker preserves imports from other packages
+tools/docs-examples.unit.test.ts:66	it	1	supports named worker modules and the Vite entrypoint without path traversal
+tools/docs-examples.unit.test.ts:78	it	1	example configuration only relaxes unused teaching declarations
+tools/docs-examples.unit.test.ts:95	it	1	example configuration accepts a project without compiler overrides
+tools/mutation-result.unit.test.ts:8	it	2	mutation parser recognizes ${color} test summaries
+tools/mutation-result.unit.test.ts:26	it	4	mutation parser rejects infrastructure evidence: ${output}
+tools/mutation-result.unit.test.ts:36	it	1	mutation timeout takes priority over a partial test failure
+tools/mutation-result.unit.test.ts:42	it	1	passing mutant remains a survivor even if logs mention a failure
