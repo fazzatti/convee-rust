@@ -174,3 +174,113 @@ fn guest_errors_link_combined_faults_and_preserve_the_application_payload() {
     assert!(application.to_string().contains("diagnostic unavailable"));
     assert!(application.source().is_none());
 }
+
+#[cfg(feature = "serde")]
+#[test]
+fn typed_causes_round_trip_as_reports_without_serializing_the_native_payload() {
+    use std::{fmt, sync::Weak};
+
+    fn check<T: convee::Domain>(value: T) {
+        let original = Arc::new(value);
+        let cause = original.clone();
+        let inner = try_step(move |_: ()| Err::<(), _>(cause.clone())).named("nested");
+        let failure = pipe(inner).named("root")(()).unwrap_err();
+        assert!(Arc::ptr_eq(failure.domain().unwrap(), &original));
+        let json = serde_json::to_string(&failure.report()).unwrap();
+        let report: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(report["code"], "DOMAIN");
+        assert_eq!(report["trace"][0]["step"], "nested");
+        assert_eq!(report["trace"][1]["step"], "root");
+        assert!(report["primary"].as_str().unwrap().chars().count() <= 1024);
+        assert_eq!(report["cleanup"], serde_json::json!([]));
+        assert!(Arc::ptr_eq(failure.domain().unwrap(), &original));
+    }
+    struct Node {
+        parent: Weak<Node>,
+        visits: Arc<AtomicUsize>,
+    }
+    impl fmt::Debug for Node {
+        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.write_str("opaque graph")
+        }
+    }
+    impl serde::Serialize for Node {
+        fn serialize<S: serde::Serializer>(&self, _: S) -> Result<S::Ok, S::Error> {
+            self.visits.fetch_add(1, Ordering::SeqCst);
+            panic!("application serialization is outside the diagnostic boundary")
+        }
+    }
+    let visits = Arc::new(AtomicUsize::new(0));
+    let node = Arc::new_cyclic(|parent| Node {
+        parent: parent.clone(),
+        visits: visits.clone(),
+    });
+    let weak = node.parent.clone();
+    check(node);
+    assert!(weak.upgrade().is_none());
+    assert_eq!(visits.load(Ordering::SeqCst), 0);
+    check(());
+    check(None::<u8>);
+    check(serde_json::Value::Null);
+    check(u128::MAX);
+    check(std::any::TypeId::of::<u8>());
+    check((|| 3) as fn() -> i32);
+    check(std::io::Error::other("failed"));
+    check(try_step(|_: ()| Err::<(), _>("nested"))(()).unwrap_err());
+    check(serde_json::json!({"code": "custom", "message": "shape"}));
+    check((2u128, None::<u8>, "text"));
+    check(f64::NAN);
+    check(f64::INFINITY);
+    check(Hostile);
+
+    let cleanup = step(|_: ()| ()).with_plugin(plugin().try_finally(|_: Context| Err("release")));
+    let json = serde_json::to_value(cleanup(()).unwrap_err().report()).unwrap();
+    assert!(json["primary"].is_null());
+    assert_eq!(json["cleanup"][0]["frame"]["phase"], "Finally");
+}
+
+#[test]
+fn diagnostic_limits_are_inclusive_per_list_even_with_large_siblings() {
+    let base = try_step(|_: ()| Err::<(), _>("domain"))
+        .named("body")
+        .with_plugin(plugin().named("release").try_finally(|_: Context| Err(7)));
+    let original = base(()).unwrap_err();
+    for traces in [0usize, 99, 100, 101, 1000] {
+        for cleanups in [0usize, 99, 100, 101, 1001] {
+            let mut error = original.clone();
+            error.trace.resize(traces, original.trace[0].clone());
+            error.cleanup.resize(cleanups, original.cleanup[0].clone());
+            let report = error.report();
+            assert_eq!(report.trace.len(), traces.min(100));
+            assert_eq!(report.cleanup.len(), cleanups.min(100));
+            assert_eq!(
+                report.omitted,
+                traces.saturating_sub(100) + cleanups.saturating_sub(100)
+            );
+            assert_eq!(report.code, if cleanups > 0 { "RT_000" } else { "DOMAIN" });
+            assert_eq!(report.primary.as_deref(), Some("\"domain\""));
+            assert_eq!(error.trace.len(), traces);
+            assert_eq!(error.cleanup.len(), cleanups);
+        }
+    }
+}
+
+#[test]
+fn panic_diagnostics_keep_typed_hook_and_target_locations() {
+    for named in [false, true] {
+        let hook = plugin().on_input(|_: i32| -> i32 { std::panic::panic_any(13) });
+        let hook = if named { hook.named("gate") } else { hook };
+        let id = hook.id().to_owned();
+        let unit = step(|n: i32| n).named("target").with_plugin(hook);
+        let failure = unit(3).unwrap_err();
+        let cause = failure.runtime_cause().unwrap();
+        assert_eq!(cause.code, "RT_PANIC");
+        assert_eq!(cause.frame.plugin.as_deref(), Some(id.as_str()));
+        assert_eq!(cause.frame.step.as_ref(), "target");
+        assert_eq!(cause.frame.phase, Phase::Input);
+        assert!(cause.message.contains("non-string panic"));
+        assert!(failure.domain().is_none());
+        let mapped: ConveeError<()> = failure.map(|source| match source {});
+        assert_eq!(mapped.report().trace[0].phase, Phase::Input);
+    }
+}
