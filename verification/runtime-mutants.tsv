@@ -114,3 +114,24 @@ store-presence	context/store.rs	lock(&self.0).contains_key(&(TypeId::of::<T>(), 
 project-root	error/report.rs	f.root_run_id	f.run_id	projections_preserve_root_identity_and_distinguish_every_execution_boundary
 project-origin	error/report.rs	f.kind	FrameKind::Step	projections_preserve_root_identity_and_distinguish_every_execution_boundary
 plugin-origin	context/mod.rs	ctx.frame.kind = FrameKind::Plugin;	ctx.frame.kind = FrameKind::Step;	projections_preserve_root_identity_and_distinguish_every_execution_boundary
+skip-chain-edge	pipe/mod.rs	crate::step::execution::child(&next, ctx, value)\n                    .await\n                    .map_err(|e| e.map(Either::Right))	Err(crate::ConveeError::fault(crate::Diagnostic::new("RT_PANIC", "skipped child", ctx.frame)))	typed_chain_and_enclosing_recovery
+release-entire-group	batch/scheduler.rs	crate::core::release(queue.counts[group])	0	release_debits_one_running_job_and_never_the_whole_group
+reverse-leaves	batch/job.rs	join_all(self.into_iter().map(|item| item.dispatch(state))).boxed()	join_all(self.into_iter().map(|item| item.dispatch(state))).map(|mut values| { values.reverse(); values }).boxed()	direct_jobs_have_the_same_four_call_paths_and_aggregate_order
+skip-session-retirement	wasm/mod.rs	crate::core::settle_guest(result, || state.retire(), Fault::cleanup)?	crate::core::settle_guest(result, || Ok(()), Fault::cleanup)?	persistent_guest_uses_typed_application_errors_and_finite_restart_budget
+retire-application-result	wasm/mod.rs	Ok(Err(domain))	Err(Fault::new("WASM_TRAP", "misclassified application failure"))	persistent_guest_uses_typed_application_errors_and_finite_restart_budget
+guest-capacity	ownership/mod.rs	core::admitted(life.status.active, 1, self.limit)	Some(life.status.active + 1)	shared_capacity_spans_outer_hooks_and_close_waits_for_finalizers
+ignore-worker-occupancy	batch/scheduler.rs	crate::core::room(\n            queue.waiting.len(),\n            queue.running.len(),\n            leaves.len(),\n            self.limits.pending,\n        )	crate::core::room(queue.waiting.len(), 0, leaves.len(), self.limits.pending)	reservation_checks_close_before_capacity_and_group_availability
+skip-finalizers	step/execution.rs	                self.finally	                self.finally.into_iter().take(0).collect::<Vec<_>>()	cleanup_keeps_the_first_error_and_runs_skipped_registrations
+stop-after-finalizer-error	core.rs	failure(e)	failure(e); break	duplicate_rejecting_finalizers_drain_in_registration_then_enclosing_order
+discard-primary-error	core.rs	attach(result.err(), failures)	attach(None, failures)	duplicate_rejecting_finalizers_drain_in_registration_then_enclosing_order
+stop-after-transform	step/execution.rs	value = result?;	value = result?; break;	tuple_plugins_transform_each_effective_value_and_one_off_derivations_are_local
+omit-snapshot-entry	context/store.rs	*kind == id	false	store_membership_and_snapshots_preserve_typed_identity
+lose-step-lookup	context/mod.rs	lock(&self.root.history).steps.get(id).cloned()	None	effective_input_recovery_and_order
+lose-plugin-lookup	context/mod.rs	lock(&self.root.history).plugins.get(id).cloned()	None	repeated_plugin_id_shares_state_without_redirecting_active_frames
+always-no-current	context/mod.rs	self.active.load(Ordering::Acquire).then(|| self.current())	None	repeated_plugin_id_shares_state_without_redirecting_active_frames
+reset-plugin-store	context/mod.rs	lock(&self.root.history)\n            .plugin_stores\n            .entry(id)\n            .or_default()\n            .clone()	Store::default()	repeated_plugin_id_shares_state_without_redirecting_active_frames
+stale-gate-record	step/execution.rs	        record(&value);	        ();	effective_input_recovery_and_order
+skip-output-plugins	core.rs	output(result).await	Ok(result)	all_six_builder_orders_keep_the_same_effective_input_and_output
+skip-worker-middleware	parallel/worker.rs	crate::step::execution::child(&step.definition, ctx, input)	let mut plan = <D as crate::Process<S>>::plan(&step.definition); plan.inputs.clear(); plan.outputs.clear(); plan.execute_child(ctx, input)	groups_preserve_order_and_apply_three_separate_plugin_layers
+invert-gate-order	step/execution.rs	transform::<_, _, E, _>(view, Phase::Input, input, self.inputs)	transform::<_, _, E, _>(view, Phase::Input, input, self.inputs.into_iter().rev().collect())	tuple_plugins_transform_each_effective_value_and_one_off_derivations_are_local
+reset-step-store	context/mod.rs	lock(&self.root.history)\n            .step_stores\n            .entry(id)\n            .or_default()\n            .clone()	Store::default()	typed_orders_share_request_metadata_between_independent_steps

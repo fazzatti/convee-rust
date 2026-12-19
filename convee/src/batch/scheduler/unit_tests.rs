@@ -95,3 +95,32 @@ fn reservation_checks_close_before_capacity_and_group_availability() {
     assert!(q.waiting.is_empty() && q.running.is_empty());
     assert_eq!(q.counts, [0]);
 }
+
+#[test]
+fn release_debits_one_running_job_and_never_the_whole_group() {
+    let mut groups = super::super::Generation::register(&crate::step(|n: u8| n));
+    Arc::get_mut(&mut groups).unwrap()[0].limit = 2;
+    let scheduler = Arc::new(Scheduler::new(Limits {
+        global: 4,
+        pending: 4,
+        engine: Engine::Concurrent,
+        groups,
+    }));
+    let owner = Pool::new(|| unreachable!(), 1, None);
+    let leaves = (0..4)
+        .map(|n| Leaf {
+            group: 0,
+            path: vec![n],
+        })
+        .collect();
+    let mut tickets = scheduler.admit(leaves, &owner).unwrap();
+    let snapshot = || {
+        let q = lock(&scheduler.queue);
+        (q.running.len(), q.waiting.len(), q.counts[0])
+    };
+    assert_eq!(snapshot(), (2, 2, 2));
+    for expected in [(2, 1, 2), (2, 0, 2), (1, 0, 1), (0, 0, 0)] {
+        drop(tickets.pop_front().unwrap());
+        assert_eq!(snapshot(), expected);
+    }
+}
