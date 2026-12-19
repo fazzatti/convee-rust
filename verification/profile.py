@@ -19,6 +19,10 @@ EXPECTED = {
     "typed read", "typed miss", "64 concurrent jobs", "warm preload", "persistent binding",
     "64 KiB binding none", "8 jobs on 2 warm workers",
 }
+ISOLATED = (
+    "isolated 64 KiB none", "isolated 64 KiB outputs", "isolated 64 KiB all",
+    "isolated 16 KiB all", "isolated 256 KiB all",
+)
 
 
 def build(source, scratch):
@@ -42,9 +46,10 @@ def build(source, scratch):
     return binaries
 
 
-def sample(binary, width):
+def sample(binary, width, workload=None):
     rows = {}
-    for line in subprocess.check_output([binary], text=True).splitlines():
+    args = [binary, workload] if workload else [binary]
+    for line in subprocess.check_output(args, text=True).splitlines():
         name, iters, *values = line.split("\t")
         count = int(iters)
         if name in rows or count <= 0 or len(values) != width:
@@ -53,8 +58,16 @@ def sample(binary, width):
         if min(measurements) < 0 or (width == 9 and min(measurements) == 0):
             raise ValueError(f"invalid measurements {line}")
         rows[name] = dict(count=count, totals=measurements)
-    if rows.keys() != EXPECTED:
-        raise ValueError(f"unexpected workload set {rows.keys() ^ EXPECTED}")
+    required = {workload} if workload else EXPECTED
+    if rows.keys() != required:
+        raise ValueError(f"unexpected workload set {rows.keys() ^ required}")
+    return rows
+
+
+def run_all(binary, width):
+    rows = sample(binary, width)
+    for workload in ISOLATED:
+        rows.update(sample(binary, width, workload))
     return rows
 
 
@@ -115,8 +128,8 @@ def main(baseline):
             scratch = Path(temp) / side
             scratch.mkdir()
             binaries[side] = build(src, scratch)
-        timings = [sample(binaries[side]["time"], 9) for side in ORDER]
-        allocations = {side: sample(exe["alloc"], 3) for side, exe in binaries.items()}
+        timings = [run_all(binaries[side]["time"], 9) for side in ORDER]
+        allocations = {side: run_all(exe["alloc"], 3) for side, exe in binaries.items()}
     info.update(timings=timings, allocations=allocations, summary=summarize(timings, allocations))
     out = ROOT / "target/profile.json"
     out.parent.mkdir(exist_ok=True)

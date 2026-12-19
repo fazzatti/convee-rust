@@ -37,6 +37,15 @@ class Comparison(unittest.TestCase):
             with self.assertRaises(ValueError):
                 profile.summarize(runs, stats)
 
+    def test_isolated_workloads_start_the_binary_separately(self):
+        with patch.object(profile.subprocess, "check_output") as launch:
+            launch.side_effect = lambda args, **kw: "".join(
+                f"{name}\t8\t0\t0\t0\n" for name in (args[1:] or profile.EXPECTED)
+            )
+            result = profile.run_all("allocator", 3)
+            self.assertEqual(result.keys(), profile.EXPECTED.union(profile.ISOLATED))
+            self.assertEqual(launch.call_count, 1 + len(profile.ISOLATED))
+
     def test_missing_duplicate_or_invalid_measurements_are_rejected(self):
         with patch.object(profile.subprocess, "check_output") as launch:
             valid = "".join(f"{name}\t8\t0\t0\t0\n" for name in profile.EXPECTED)

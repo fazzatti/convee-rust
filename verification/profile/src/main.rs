@@ -80,6 +80,20 @@ fn double(x: u32) -> u32 {
     x * 2
 }
 
+// These workloads each start in a fresh process, with no allocator history from
+// other cases. Retain the original mixed run separately for comparison.
+fn isolated_payload(policy: Capture, label: &str, size: usize) {
+    let ctx = Context::with_capture((), policy);
+    let large = step(std::convert::identity::<Vec<u8>>);
+    let flow = pipe(large.clone()).then(large.clone()).then(large);
+    let mut bytes = vec![7; size];
+    measure(label, 7, || {
+        let input = black_box(std::mem::take(&mut bytes));
+        bytes = black_box(flow.run_with(&ctx, input).unwrap());
+        u32::from(bytes[0])
+    });
+}
+
 fn payloads() {
     let small = step(inc);
     let large = step(std::convert::identity::<Vec<u8>>);
@@ -162,7 +176,11 @@ fn pipelines() {
     let history = Context::with_capture((), Capture::All);
     ten.run_with(&history, 1).unwrap();
     measure("previous after ten", 11, || {
-        *black_box(&history).previous().unwrap().output::<u32>().unwrap()
+        *black_box(&history)
+            .previous()
+            .unwrap()
+            .output::<u32>()
+            .unwrap()
     });
     measure("typed output after ten", 11, || {
         *black_box(&history).output_of(&ten).unwrap()
@@ -247,6 +265,17 @@ fn workers() {
 }
 
 fn main() {
+    if let Some(label) = std::env::args().nth(1) {
+        let (policy, size) = match label.as_str() {
+            "isolated 64 KiB none" => (Capture::None, 65536),
+            "isolated 64 KiB outputs" => (Capture::Outputs, 65536),
+            "isolated 64 KiB all" => (Capture::All, 65536),
+            "isolated 16 KiB all" => (Capture::All, 16384),
+            "isolated 256 KiB all" => (Capture::All, 262144),
+            _ => panic!("unknown workload {label}"),
+        };
+        return isolated_payload(policy, &label, size);
+    }
     payloads();
     pipelines();
     bridge();
