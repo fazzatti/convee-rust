@@ -146,7 +146,7 @@ async fn lifecycle_transitions_on_one_signature() {
     }
     for (limit, fail) in [(1, false), (1, true), (0, false)] {
         let pool = Pool::new(move || ResourceMock(fail), limit, None);
-        let p = Plan::leased("leased", pool, |_: u8, _: Context, resource| async move {
+        let p = Plan::leased("leased", pool, false, |_: Payload<u8>, _: Context, resource| async move {
             resource.map(|_| 1u8).map_err(|_| 2u8)
         });
         let result = p.execute(Context::new(()), 0).await;

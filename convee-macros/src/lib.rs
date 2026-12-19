@@ -37,6 +37,9 @@ pub fn plugin(attr: TokenStream, item: TokenStream) -> TokenStream {
 /// one optional `Context<S>` or `&Context<S>`, preserving trait bounds on S.
 /// A return type of `Result<O, E>` exposes a typed domain error. Other
 /// return types are successful values. Use `id = "name"` for a stable ID.
+/// A single `&mut T` with no return annotation forwards the edited input.
+/// Write `-> ()` to discard it. Use `#[step(pass)]` on a borrowed validator
+/// returning `()` or `Result<(), E>` to pass the input on success.
 /// Multiple contexts or mutable context references fail compilation.
 #[proc_macro_attribute]
 pub fn step(attr: TokenStream, item: TokenStream) -> TokenStream {
@@ -137,6 +140,8 @@ struct StepInputs {
     vars: Vec<Tokens>,
     args: Vec<Tokens>,
     state: Option<Type>,
+    view: Option<Tokens>,
+    single_editor: bool,
 }
 
 fn step_inputs(sig: &syn::Signature) -> syn::Result<StepInputs> {
@@ -144,6 +149,10 @@ fn step_inputs(sig: &syn::Signature) -> syn::Result<StepInputs> {
     let mut vars = vec![];
     let mut args = vec![];
     let mut state = None;
+    let mut all_borrowed = true;
+    let mut mutates = false;
+    let mut references = vec![];
+    let mut bindings = vec![];
     for arg in &sig.inputs {
         let FnArg::Typed(pat) = arg else {
             return Err(Error::new_spanned(arg, "expected a free function"));
@@ -155,12 +164,17 @@ fn step_inputs(sig: &syn::Signature) -> syn::Result<StepInputs> {
                 return Err(Error::new_spanned(arg, "only one context can be injected"));
             }
             state = Some(ctx.into_iter().next().unwrap_or_else(|| parse_quote!(())));
-            args.push(inject_context(ty)?);
+            let injected = inject_context(ty)?;
+            references.push(injected.clone());
+            args.push(injected);
         } else {
             let slot = format_ident!("__arg{}", vars.len());
             inputs.push(x);
+            references.push(quote!(#slot));
+            bindings.push(slot.clone());
             match borrowed(ty) {
                 Some(r) if r.mutability.is_some() => {
+                    mutates = true;
                     args.push(quote!(&mut #slot));
                     vars.push(quote!(mut #slot));
                 }
@@ -169,6 +183,7 @@ fn step_inputs(sig: &syn::Signature) -> syn::Result<StepInputs> {
                     vars.push(quote!(#slot));
                 }
                 _ => {
+                    all_borrowed = false;
                     args.push(quote!(#slot));
                     vars.push(quote!(#slot));
                 }
@@ -181,11 +196,20 @@ fn step_inputs(sig: &syn::Signature) -> syn::Result<StepInputs> {
     } else {
         quote!((#(#inputs),*))
     };
+    let view = if all_borrowed && !inputs.is_empty() {
+        args = references;
+        let access = if mutates { quote!(edit) } else { quote!(view) };
+        Some(quote!(let (#(#bindings),*) = __value.#access();))
+    } else {
+        None
+    };
     Ok(StepInputs {
         input_ty,
         vars,
         args,
         state,
+        view,
+        single_editor: inputs.len() == 1 && mutates,
     })
 }
 
@@ -199,44 +223,88 @@ fn cached_id(name: &Tokens) -> Tokens {
     })
 }
 
+fn step_options(attr: Tokens, name: &syn::Ident) -> syn::Result<(Tokens, bool)> {
+    use syn::parse::Parser;
+    let mut id = None;
+    let mut pass = false;
+    let options = syn::punctuated::Punctuated::<syn::Meta, syn::Token![,]>::parse_terminated;
+    for option in options.parse2(attr)? {
+        match option {
+            syn::Meta::NameValue(v) if v.path.is_ident("id") && id.is_none() => {
+                let value = v.value;
+                id = Some(quote!(const { #value }));
+            }
+            syn::Meta::Path(p) if p.is_ident("pass") && !pass => pass = true,
+            other => return Err(Error::new_spanned(other, "expected a single id or pass")),
+        }
+    }
+    Ok((id.unwrap_or_else(|| quote!(stringify!(#name))), pass))
+}
+
+fn borrowed_body(invoke: Tokens, pass: bool, fallible: bool) -> Tokens {
+    match (pass, fallible) {
+        (true, true) => quote!(#invoke.map(|()| __value)),
+        (true, false) => quote!({ let () = #invoke; Ok(__value) }),
+        (false, true) => quote!(#invoke.map(::convee::step::Payload::Owned)),
+        (false, false) => quote!(Ok(::convee::step::Payload::Owned(#invoke))),
+    }
+}
+
 fn expand_step(attr: Tokens, mut item: ItemFn) -> syn::Result<Tokens> {
     let name = item.sig.ident.clone();
     let ident = format_ident!("__ConveeStep_{}", name);
     let original = format_ident!("__convee_body_{}", name);
     let vis = item.vis.clone();
     let attrs = &item.attrs;
-    let mut id = quote!(stringify!(#name));
-    if !attr.is_empty() {
-        let expr: syn::MetaNameValue = syn::parse2(attr)?;
-        if !expr.path.is_ident("id") {
-            return Err(Error::new_spanned(expr.path, "expected id"));
-        }
-        let v = expr.value;
-        id = quote!(const { #v });
-    }
+    let (id, pass) = step_options(attr, &name)?;
     let StepInputs {
         input_ty,
         vars,
         args,
         state,
+        view,
+        single_editor,
     } = step_inputs(&item.sig)?;
     let (output, error, fallible) = result(&item.sig.output);
+    let forward = pass || single_editor && matches!(item.sig.output, ReturnType::Default);
+    let output = if forward {
+        if view.is_none() || !matches!(&output,Type::Tuple(t) if t.elems.is_empty()) {
+            return Err(Error::new_spanned(
+                &item.sig,
+                "pass requires borrowed data and a return of () or Result<(), E>",
+            ));
+        }
+        input_ty.clone()
+    } else {
+        quote!(#output)
+    };
     let (mode, wait) = if item.sig.asyncness.is_some() {
         (quote!(::convee::Async), quote!(.await))
     } else {
         (quote!(::convee::Immediate), quote!())
     };
     let invoke = quote!(#original(#(#args),*) #wait);
-    let invoke = if fallible {
-        invoke
-    } else {
-        quote!(Ok(#invoke))
-    };
     let id = cached_id(&id);
-    let plan = if state.is_some() {
-        quote!(::convee::Plan::domain(::convee::Unit::id(self), |(#(#vars),*):Self::Input, __ctx| async move { #invoke }))
+    let plan = if let Some(bind) = view {
+        let body = borrowed_body(invoke, forward, fallible);
+        let (method, ctx) = if state.is_some() {
+            (quote!(borrowed_with), quote!(, __ctx))
+        } else {
+            (quote!(borrowed), quote!())
+        };
+        quote!(::convee::Plan::#method(::convee::Unit::id(self),
+            |mut __value: ::convee::step::Payload<Self::Input> #ctx| async move {
+                #bind
+                #body
+            }
+        ))
     } else {
-        quote!(::convee::Plan::function(::convee::Unit::id(self), |(#(#vars),*):Self::Input| async move { #invoke }))
+        let invoke = if fallible { invoke } else { quote!(Ok(#invoke)) };
+        if state.is_some() {
+            quote!(::convee::Plan::domain(::convee::Unit::id(self), |(#(#vars),*):Self::Input, __ctx| async move { #invoke }))
+        } else {
+            quote!(::convee::Plan::function(::convee::Unit::id(self), |(#(#vars),*):Self::Input| async move { #invoke }))
+        }
     };
     let mut generics = item.sig.generics.clone();
     let state = match state {

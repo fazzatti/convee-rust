@@ -67,7 +67,7 @@ impl<D: Process<S>, S: State> Launch<S> for Task<D> {
     fn launch(
         &self,
         ctx: Context<S>,
-        input: Self::Input,
+        input: crate::step::Payload<Self::Input>,
         _: (),
         _: Capture,
     ) -> BoxFuture<'static, Outcome<Self::Output, Self::Error>> {

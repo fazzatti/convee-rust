@@ -2,6 +2,7 @@
 use crate::{
     Context, Data, Domain, Either, Merge, Mode, Outcome, Plan, Process, State, Step, Unit,
 };
+use crate::step::Payload;
 use futures::{FutureExt, future::BoxFuture};
 use std::sync::Arc;
 
@@ -68,6 +69,17 @@ pub trait Execute<S: State>: Chain {
         ctx: Context<S>,
         input: Self::Input,
     ) -> BoxFuture<'static, Outcome<Self::Output, Self::Error>>;
+
+    // Existing custom chains keep their owned signature.
+    fn sequence_value(
+        &self,
+        ctx: Context<S>,
+        input: Payload<Self::Input>,
+    ) -> BoxFuture<'static, Outcome<Payload<Self::Output>, Self::Error>> {
+        self.sequence(ctx, input.take())
+            .map(|result| result.map(Payload::Owned))
+            .boxed()
+    }
 }
 
 impl<D: Unit> Chain for First<D> {
@@ -91,7 +103,15 @@ impl<D: Process<S>, S: State> Execute<S> for First<D> {
         ctx: Context<S>,
         input: D::Input,
     ) -> BoxFuture<'static, Outcome<D::Output, D::Error>> {
-        crate::step::execution::child(&self.0, ctx, input)
+        crate::step::execution::child(&self.0, ctx, Payload::Owned(input))
+    }
+
+    fn sequence_value(
+        &self,
+        ctx: Context<S>,
+        input: Payload<D::Input>,
+    ) -> BoxFuture<'static, Outcome<Payload<D::Output>, D::Error>> {
+        crate::step::execution::forward(&self.0, ctx, input)
     }
 }
 
@@ -123,12 +143,22 @@ where
         ctx: Context<S>,
         input: A::Input,
     ) -> BoxFuture<'static, Outcome<B::Output, Self::Error>> {
-        let first = self.0.sequence(ctx.clone(), input);
+        self.sequence_value(ctx, Payload::Owned(input))
+            .map(|result| result.map(Payload::take))
+            .boxed()
+    }
+
+    fn sequence_value(
+        &self,
+        ctx: Context<S>,
+        input: Payload<A::Input>,
+    ) -> BoxFuture<'static, Outcome<Payload<B::Output>, Self::Error>> {
+        let first = self.0.sequence_value(ctx.clone(), input);
         let next = self.1.clone();
         crate::core::advance(
             async move { first.await.map_err(|e| e.map(Either::Left)) },
             move |value| async move {
-                crate::step::execution::child(&next, ctx, value)
+                crate::step::execution::forward(&next, ctx, value)
                     .await
                     .map_err(|e| e.map(Either::Right))
             },
@@ -198,7 +228,7 @@ impl<C: Chain> crate::step::Base for Pipe<C> {}
 impl<C: Execute<S>, S: State> Process<S> for Pipe<C> {
     fn plan(&self) -> Plan<Self::Input, Self::Output, Self::Error, S> {
         let chain = self.chain.clone();
-        let mut p = Plan::new(self.id(), move |i, c| chain.sequence(c, i));
+        let mut p = Plan::sequence(self.id(), move |i, c| chain.sequence_value(c, i));
         p.kind = Self::KIND;
         p.access = chain_access(C::CHILD_SCOPES_ONLY);
         p.supervised = self.supervises();

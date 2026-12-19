@@ -27,7 +27,7 @@ async fn waiting_for_a_slot_respects_concurrent_warmup() {
     let g = group();
     let guard = g.0.slots[0].lock().await;
     let rt = Arc::new(TestRuntime);
-    let mut call = Box::pin(g.call((), Context::new(()), rt));
+    let mut call = Box::pin(g.call(Payload::Owned(()), Context::new(()), rt));
     assert!(futures::poll!(&mut call).is_pending());
     drop(guard);
     call.await.unwrap();
@@ -42,7 +42,7 @@ async fn replacement_budget_is_checked_again_after_another_slot_spends_it() {
         state.initialized = true;
         lock(&g.0.budget).used = 1;
     }
-    let result = g.call((), Context::new(()), Arc::new(TestRuntime)).await;
+    let result = g.call(Payload::Owned(()), Context::new(()), Arc::new(TestRuntime)).await;
     assert!(matches!(result, Err(WorkerError::Unavailable)));
     assert!(!g.available());
 }
@@ -69,7 +69,7 @@ async fn thread_state_machine_covers_setup_runtime_and_replacement() {
     let startup_failure = |init: Factory<(), (), (), ()>| make(setup(), init);
     let call = |g: Threads<(), (), (), ()>| {
         let rt = rt.clone();
-        async move { g.call((), Context::new(()), rt).await }
+        async move { g.call(Payload::Owned(()), Context::new(()), rt).await }
     };
     let denied = make(
         Config {
@@ -155,14 +155,14 @@ async fn thread_state_machine_covers_setup_runtime_and_replacement() {
         }),
     );
     assert!(matches!(
-        replacement.call((), Context::new(()), rt.clone()).await,
+        replacement.call(Payload::Owned(()), Context::new(()), rt.clone()).await,
         Err(WorkerError::Crash)
     ));
     replacement
-        .call((), Context::new(()), rt.clone())
+        .call(Payload::Owned(()), Context::new(()), rt.clone())
         .await
         .unwrap();
-    replacement.call((), Context::new(()), rt).await.unwrap();
+    replacement.call(Payload::Owned(()), Context::new(()), rt).await.unwrap();
     replacement.release().unwrap();
 }
 
@@ -215,7 +215,7 @@ async fn dropped_calls_cancel_and_quarantine_remote_work() {
     );
     let rt = Arc::new(TestRuntime);
     let ctx = Context::new(());
-    let mut run = Box::pin(g.call((), ctx.clone(), rt.clone()));
+    let mut run = Box::pin(g.call(Payload::Owned(()), ctx.clone(), rt.clone()));
     tokio::select! {
         _=ready.notified()=>{},
         _=&mut run=>panic!("job must still be active"),
@@ -223,7 +223,7 @@ async fn dropped_calls_cancel_and_quarantine_remote_work() {
     drop(run);
     assert!(g.needs_drain());
     assert!(ctx.check_cancelled().is_err());
-    g.call((), Context::new(()), rt).await.unwrap();
+    g.call(Payload::Owned(()), Context::new(()), rt).await.unwrap();
     assert_eq!(starts.load(Ordering::SeqCst), 2);
     assert!(!g.needs_drain());
     g.release().unwrap();
@@ -243,7 +243,7 @@ async fn runtime_panic_inside_the_step_retires_the_slot() {
             }))
         }),
     );
-    let result = g.call((), Context::new(()), Arc::new(TestRuntime)).await;
+    let result = g.call(Payload::Owned(()), Context::new(()), Arc::new(TestRuntime)).await;
     assert!(matches!(result, Err(WorkerError::Crash)));
     g.release().unwrap();
 }
@@ -291,10 +291,10 @@ async fn panicking_adapters_do_not_leave_half_ready_slots() {
     let g = group();
     g.ready(Arc::new(TestRuntime)).await.unwrap();
     assert!(matches!(
-        g.call((), Context::new(()), Arc::new(Panics)).await,
+        g.call(Payload::Owned(()), Context::new(()), Arc::new(Panics)).await,
         Err(WorkerError::Runtime)
     ));
-    g.call((), Context::new(()), Arc::new(TestRuntime))
+    g.call(Payload::Owned(()), Context::new(()), Arc::new(TestRuntime))
         .await
         .unwrap();
     g.release().unwrap();
@@ -372,7 +372,7 @@ async fn panicking_deadline_poll_disconnects_setup_and_drains_active_work() {
     );
     g.ready(Arc::new(TestRuntime)).await.unwrap();
     assert!(matches!(
-        g.call((), Context::new(()), Arc::new(BadClock)).await,
+        g.call(Payload::Owned(()), Context::new(()), Arc::new(BadClock)).await,
         Err(WorkerError::Runtime)
     ));
     assert!(done.load(std::sync::atomic::Ordering::SeqCst));

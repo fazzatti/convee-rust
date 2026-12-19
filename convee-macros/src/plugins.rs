@@ -177,6 +177,13 @@ fn value_argument(
         ));
     }
     Ok(match borrow {
+        Some(r) if matches!(kind, "input" | "output") => {
+            if r.mutability.is_some() {
+                quote!(#x.edit())
+            } else {
+                quote!(#x.view())
+            }
+        }
         Some(r) if r.mutability.is_some() => quote!(&mut #x),
         Some(_) => quote!(&#x),
         None if unit && matches!(kind, "input" | "output") => {
@@ -193,6 +200,7 @@ struct Invocation {
     next: Type,
     fallible: bool,
     unit: bool,
+    borrows: bool,
 }
 
 fn invocation(
@@ -204,6 +212,7 @@ fn invocation(
     let (output, next, fallible) = result(&sig.output);
     let unit = matches!(&output,Type::Tuple(t) if t.elems.is_empty());
     let mut injected = false;
+    let mut borrows = false;
     let mut args = vec![];
     let mut values = vec![];
     for arg in &sig.inputs {
@@ -220,6 +229,7 @@ fn invocation(
             requirements.state = Some(ctx.into_iter().next().unwrap_or_else(|| parse_quote!(())));
             args.push(inject_context(&p.ty)?);
         } else {
+            borrows = borrowed(&p.ty).is_some();
             args.push(value_argument(kind, p, values.is_empty(), unit)?);
             values.push(t);
         }
@@ -243,6 +253,7 @@ fn invocation(
         next,
         fallible,
         unit,
+        borrows,
     })
 }
 
@@ -252,11 +263,18 @@ fn gate(kind: &str, hook: Invocation, gates: &mut Tokens) -> Tokens {
         next,
         fallible,
         unit,
+        borrows,
         ..
     } = hook;
+    let suffix = if borrows { "_borrowed" } else { "" };
+    let call = match (borrows && !unit, fallible) {
+        (true, true) => quote!(#call.map(::convee::step::Payload::Owned)),
+        (true, false) => quote!(::convee::step::Payload::Owned(#call)),
+        _ => call,
+    };
     if fallible {
         *gates = quote!(::convee::Either<#next,#gates>);
-        let attach = format_ident!("try_{}", kind);
+        let attach = format_ident!("try_{}{}", kind, suffix);
         let out = if unit {
             quote!(#call.map(|()|__v))
         } else {
@@ -267,7 +285,7 @@ fn gate(kind: &str, hook: Invocation, gates: &mut Tokens) -> Tokens {
             let mut __plan=__plan.#attach(__convee_id.clone(),move |mut __v, __ctx|async move{#out});
         }
     } else {
-        let add = format_ident!("add_{}", kind);
+        let add = format_ident!("add_{}{}", kind, suffix);
         let out = if unit { quote!(#call;__v) } else { call };
         quote! {
             let __config=self.clone();

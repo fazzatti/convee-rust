@@ -368,7 +368,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: fazzatti/convee-rust
-          ref: cbda0021665751bc43ebdc788c14324bc0b2ee0e
+          ref: 18d581c76eb70d608af5fb04a85eb1f19d167b33
           path: target/profile-baseline
           persist-credentials: false
       - run: python3 -B verification/profile_unit_test.py

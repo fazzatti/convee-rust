@@ -4,6 +4,7 @@ use crate::{
     State, Step, Unit,
     batch::{GroupSpec, Groups, Handle, Job, Launch, Registry, Split, Target},
     plugin::{Attach, Decorated},
+    step::Payload,
 };
 use futures::future::BoxFuture;
 use std::{marker::PhantomData, sync::Arc, time::Duration};
@@ -98,7 +99,7 @@ impl Config {
 /// Local execution loop, constructed on the dedicated thread. A handler
 /// may retain non-Send state that never leaves its thread.
 pub(super) type Handler<I, O, E, X> =
-    Box<dyn FnMut(I, Context<X>, Arc<dyn crate::Runtime>) -> Outcome<O, E>>;
+    Box<dyn FnMut(Payload<I>, Context<X>, Arc<dyn crate::Runtime>) -> Outcome<O, E>>;
 type Middleware<I, O, E, X, D> = Arc<dyn Fn(Step<Remote<I, O, E, X>>) -> Step<D> + Send + Sync>;
 pub(super) type Factory<I, O, E, X> =
     Arc<dyn Fn(WorkerSlot) -> Result<Handler<I, O, E, X>, Arc<str>> + Send + Sync>;
@@ -242,7 +243,7 @@ where
             let mut run = init(slot)
                 .map_err(|e| Arc::<str>::from(crate::error::bounded(format_args!("{e:?}"))))?;
             Ok(Box::new(move |i, ctx, _| {
-                run(i, &ctx).map_err(|e| ConveeError::application(e, ctx.frame))
+                run(i.take(), &ctx).map_err(|e| ConveeError::application(e, ctx.frame))
             }))
         }),
         format!("worker-{}", crate::context::unique()).into(),
@@ -360,7 +361,7 @@ impl<I: Data, O: Data, E: Domain, X: Data + Default> Unit for Remote<I, O, E, X>
 impl<I: Data, O: Data, E: Domain, X: Data + Default, S: State> Process<S> for Remote<I, O, E, X> {
     fn plan(&self) -> Plan<I, O, WorkerError<E>, S> {
         let remote = self.clone();
-        Plan::domain(self.id(), move |i, c: Context<S>| async move {
+        Plan::transport(self.id(), false, move |i, c: Context<S>| async move {
             let rt = c.runtime().map_err(|_| WorkerError::Runtime)?;
             let ctx = c
                 .fork(remote.seed, remote.capture)
@@ -402,7 +403,7 @@ impl<
     fn launch(
         &self,
         ctx: Context<S>,
-        input: I,
+        input: Payload<I>,
         seed: X,
         capture: Capture,
     ) -> BoxFuture<'static, Outcome<O, D::Error>> {

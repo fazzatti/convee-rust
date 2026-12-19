@@ -136,6 +136,60 @@ fn payloads() {
     });
 }
 
+#[step]
+fn read_first(bytes: &[u8]) -> u32 {
+    u32::from(bytes[0])
+}
+
+#[plugin(input)]
+fn inspect_bytes(bytes: &[u8]) {
+    black_box(bytes[0]);
+}
+
+#[plugin(input)]
+fn write_byte(bytes: &mut [u8]) {
+    bytes[0] += 1;
+}
+
+#[plugin(output)]
+fn inspect_result(bytes: &[u8]) {
+    black_box(bytes[0]);
+}
+
+// Exactly the same public API on both revisions. Include the one caller-side
+// allocation in both measurements whenever the terminal step consumes the input.
+fn readers_and_editors() {
+    let observe = read_first
+        .with_plugin(inspect_bytes)
+        .with_plugin(inspect_bytes)
+        .with_plugin(inspect_bytes);
+    let edit = read_first
+        .with_plugin(write_byte)
+        .with_plugin(write_byte)
+        .with_plugin(write_byte);
+    let inspect = step(std::convert::identity::<Vec<u8>>)
+        .with_plugin(inspect_result)
+        .with_plugin(inspect_result);
+    let flow = pipe(pipe(inspect)).then(observe.clone());
+    let source = vec![7; 65536];
+    for (capture, label) in [
+        (Capture::None, "none"),
+        (Capture::Outputs, "outputs"),
+        (Capture::All, "all"),
+    ] {
+        let ctx = Context::with_capture((), capture);
+        measure(&format!("64 KiB readers {label}"), 7, || {
+            observe.run_with(&ctx, black_box(source.clone())).unwrap()
+        });
+        measure(&format!("64 KiB editors {label}"), 10, || {
+            edit.run_with(&ctx, black_box(source.clone())).unwrap()
+        });
+        measure(&format!("64 KiB nested readers {label}"), 7, || {
+            flow.run_with(&ctx, black_box(source.clone())).unwrap()
+        });
+    }
+}
+
 fn pipelines() {
     let unit = step(inc);
     let ctx = Context::new(());
@@ -286,4 +340,5 @@ fn main() {
     pipelines();
     bridge();
     workers();
+    readers_and_editors();
 }

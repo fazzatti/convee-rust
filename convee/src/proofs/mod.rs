@@ -69,6 +69,15 @@ fn history_respects_policy() {
 }
 
 #[kani::proof]
+fn sharing_is_decided_by_visibility_and_consumption() {
+    let (record, borrowed) = kani::any();
+    let mode = exposure(record, borrowed);
+    assert_eq!(mode == Exposure::Skip, !record);
+    assert_eq!(mode == Exposure::Share, record && borrowed);
+    assert_eq!(mode == Exposure::Copy, record && !borrowed);
+}
+
+#[kani::proof]
 fn only_unobservable_payloads_can_skip_a_snapshot() {
     let (tag, fresh, inputs, outputs, finalizers) = kani::any();
     let access = match kani::any::<u8>() {

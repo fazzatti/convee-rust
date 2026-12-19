@@ -93,8 +93,26 @@ pub(crate) enum Access {
     Live,
     /// A child may retain the shared history, but cannot see the parent's live values.
     History,
-    /// The function receives only the owned input.
+    /// The function has no access to the invocation context.
     None,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Exposure {
+    Skip,
+    Share,
+    Copy,
+}
+
+/// Snapshot strategy for an owned value. Existing handles always reuse their allocation.
+pub(crate) fn exposure(record: bool, borrows: bool) -> Exposure {
+    if !record {
+        Exposure::Skip
+    } else if borrows {
+        Exposure::Share
+    } else {
+        Exposure::Copy
+    }
 }
 
 /// A context-aware body or any hook may inspect live values independently

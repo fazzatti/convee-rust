@@ -596,8 +596,10 @@ impl<B: Bindings, I: Data, O: Data, E: Domain, S: State> Process<S> for Export<B
         let mut plan = Plan::leased(
             self.name.clone(),
             self.pool.clone(),
+            false,
             move |input, _, lease| async move {
                 let generation = lease.map_err(Fault::from)?;
+                let input = input.take();
                 generation
                     .invoke(|session| {
                         session.begin_call()?;

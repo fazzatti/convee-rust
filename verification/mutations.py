@@ -14,6 +14,11 @@ import tempfile
 SUITE = Path(__file__).resolve().parent
 ROOT = SUITE.parent
 MUTATIONS = {
+    "sharing_is_decided_by_visibility_and_consumption": [
+        ("if !record { Exposure::Skip", "if record { Exposure::Skip"),
+        ("else if borrows { Exposure::Share", "else if !borrows { Exposure::Share"),
+        ("Exposure::Share } else { Exposure::Copy", "Exposure::Share } else { Exposure::Share"),
+    ],
     "asset_hex_accepts_exactly_two_lowercase_digits": [
         ("b'a'..=b'f' => Some(c - b'a' + 10)", "b'a'..=b'f' => Some(c - b'a' + 9)"),
         ("digit(high)? << 4", "digit(high)? << 3"),

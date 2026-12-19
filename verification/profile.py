@@ -12,7 +12,8 @@ ROOT = Path(__file__).resolve().parents[1]
 ORDER = ("before", "after", "after", "before") * 3
 EXPECTED = {
     *(f"{kind} {policy}" for policy in ("none", "outputs", "all")
-      for kind in ("scalar", "64 KiB", "64 KiB three steps")),
+      for kind in ("scalar", "64 KiB", "64 KiB three steps", "64 KiB readers",
+                   "64 KiB editors", "64 KiB nested readers")),
     "64 KiB direct call", "64 KiB shared three steps all", "step clone", "fresh context", "named step",
     "named pipeline with hook", "five hooks", "recovery success", "recovery failure",
     "validate ten", "ten steps", "previous after ten", "typed output after ten",

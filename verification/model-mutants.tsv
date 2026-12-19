@@ -40,3 +40,7 @@ worker	timeout-reuse	{Starting,Replacing} then Next(s.(phase := Closed)	{Startin
 worker	stale-reply	s.phase == Busy && token == s.live	s.phase == Busy	Step
 worker	retry-cold	s.phase == Starting then Next(s.(phase := Closed)	s.phase == Starting then Next(s.(phase := Failed)	Step,Progress,Startup
 worker	initial-send	if s.phase == Ready then Next(s.(phase := Busy	if s.phase == Empty then Next(s.(phase := Busy	Step
+context	commit-failed-edit	case Reject(_) => Versions(v.current, prior, v.copies)	case Reject(n) => Versions(n, prior, v.copies)	EffectiveVersion
+context	mutate-prior-version	v.saved + [v.current] else v.saved	v.saved + [v.current+1] else v.saved	EffectiveVersion
+context	duplicate-reader	case Read => Versions(v.current, prior, v.copies)	case Read => Versions(v.current, prior, v.copies+1)	EffectiveVersion
+context	omit-gate-history	else Walk(Gate(v,gates[0],true),gates[1..])	else Walk(Gate(v,gates[0],false),gates[1..])	EffectiveVersion,EarlierSnapshotsSurvive

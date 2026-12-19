@@ -30,8 +30,8 @@ duplicate-gate	step/execution.rs	!crate::core::recoverable(result.is_err(), hook
 recovery-phase	step/execution.rs	ctx.hook(&id, Phase::Error)	ctx.hook(&id, Phase::Input)	async_error_context_propagates_typed_replacements_and_skips_success
 recovery-loses-cleanup	step/execution.rs	error.cleanup.clone()	vec![]	unwinding_recovery_preserves_child_cleanup_and_enclosing_cleanup
 cleanup-append	step/execution.rs	error.cleanup.extend(failures);	drop(failures);	duplicate_rejecting_finalizers_drain_in_registration_then_enclosing_order
-record-gate-output	step/execution.rs	ctx.output(Arc::new(v.clone()))	()	plugin_inspection_and_snapshots
-record-hook-input	step/execution.rs	ctx.input(Arc::new(v.clone()))	()	plugin_inspection_and_snapshots
+record-gate-output	step/value.rs	ctx.output(snapshot)	()	plugin_inspection_and_snapshots
+record-hook-input	step/value.rs	ctx.input(snapshot)	()	plugin_inspection_and_snapshots
 cleanup-phase	step/execution.rs	view.hook(&id, Phase::Finally)	view.hook(&id, Phase::Run)	plugin_inspection_and_snapshots
 drop-frame	step/execution.rs	e.trace.push(ctx.frame.clone());	();	typed_causes_round_trip_as_reports_without_serializing_the_native_payload
 forget-invocation	step/execution.rs	ctx.finish(None);	();	plugin_inspection_and_snapshots
@@ -114,7 +114,7 @@ store-presence	context/store.rs	lock(&self.0).contains_key(&lookup as &dyn Key)	
 project-root	error/report.rs	f.root_run_id	f.run_id	projections_preserve_root_identity_and_distinguish_every_execution_boundary
 project-origin	error/report.rs	f.kind	FrameKind::Step	projections_preserve_root_identity_and_distinguish_every_execution_boundary
 plugin-origin	context/mod.rs	ctx.frame.kind = FrameKind::Plugin;	ctx.frame.kind = FrameKind::Step;	projections_preserve_root_identity_and_distinguish_every_execution_boundary
-skip-chain-edge	pipe/mod.rs	crate::step::execution::child(&next, ctx, value)\n                    .await\n                    .map_err(|e| e.map(Either::Right))	Err(crate::ConveeError::fault(crate::Diagnostic::new("RT_PANIC", "skipped child", ctx.frame)))	typed_chain_and_enclosing_recovery
+skip-chain-edge	pipe/mod.rs	crate::step::execution::forward(&next, ctx, value)\n                    .await\n                    .map_err(|e| e.map(Either::Right))	Err(crate::ConveeError::fault(crate::Diagnostic::new("RT_PANIC", "skipped child", ctx.frame)))	typed_chain_and_enclosing_recovery
 release-entire-group	batch/scheduler.rs	crate::core::release(queue.counts[group])	0	release_debits_one_running_job_and_never_the_whole_group
 reverse-leaves	batch/job.rs	join_all(self.into_iter().map(|item| item.dispatch(state))).boxed()	join_all(self.into_iter().map(|item| item.dispatch(state))).map(|mut values| { values.reverse(); values }).boxed()	direct_jobs_have_the_same_four_call_paths_and_aggregate_order
 skip-session-retirement	wasm/mod.rs	crate::core::settle_guest(result, || state.retire(), Fault::cleanup)?	crate::core::settle_guest(result, || Ok(()), Fault::cleanup)?	persistent_guest_uses_typed_application_errors_and_finite_restart_budget
@@ -130,10 +130,10 @@ lose-step-lookup	context/mod.rs	lock(&self.root.history).steps.get(id).cloned()	
 lose-plugin-lookup	context/mod.rs	lock(&self.root.history).plugins.get(id).cloned()	None	repeated_plugin_id_shares_state_without_redirecting_active_frames
 always-no-current	context/mod.rs	self.active()\n            .load(Ordering::Acquire)\n            .then(|| self.current())	None	repeated_plugin_id_shares_state_without_redirecting_active_frames
 reset-plugin-store	context/mod.rs	lock(&self.root.history)\n            .plugin_stores\n            .entry(id)\n            .or_default()\n            .clone()	Store::default()	repeated_plugin_id_shares_state_without_redirecting_active_frames
-stale-gate-record	step/execution.rs	        record(&value);	        ();	effective_input_recovery_and_order
+stale-gate-record	step/execution.rs	Ok(value.record(ctx, phase, exposure(record, borrows)))	Ok(value)	effective_input_recovery_and_order
 skip-output-plugins	core.rs	output(result).await	Ok(result)	all_six_builder_orders_keep_the_same_effective_input_and_output
-skip-worker-middleware	parallel/worker.rs	crate::step::execution::child(&step.definition, ctx, input)	let mut plan = <D as crate::Process<S>>::plan(&step.definition); plan.inputs.clear(); plan.outputs.clear(); plan.execute_child(ctx, input)	groups_preserve_order_and_apply_three_separate_plugin_layers
-invert-gate-order	step/execution.rs	transform::<_, _, E, _>(view, Phase::Input, input, self.inputs, read)	transform::<_, _, E, _>(view, Phase::Input, input, self.inputs.into_iter().rev().collect(), read)	tuple_plugins_transform_each_effective_value_and_one_off_derivations_are_local
+skip-worker-middleware	parallel/worker.rs	crate::step::execution::child(&step.definition, ctx, input)	let mut plan = <D as crate::Process<S>>::plan(&step.definition); plan.inputs.clear(); plan.outputs.clear(); plan.execute(ctx, input.take())	groups_preserve_order_and_apply_three_separate_plugin_layers
+invert-gate-order	step/execution.rs	transform::<_, _, E, _>(view, Phase::Input, input, self.inputs, read, self.borrows)	transform::<_, _, E, _>(view, Phase::Input, input, self.inputs.into_iter().rev().collect(), read, self.borrows)	tuple_plugins_transform_each_effective_value_and_one_off_derivations_are_local
 reset-step-store	context/mod.rs	lock(&self.root.history)\n            .step_stores\n            .entry(id)\n            .or_default()\n            .clone()	Store::default()	typed_orders_share_request_metadata_between_independent_steps
 unneeded-clone	step/execution.rs	plan.access = Access::None;	plan.access = Access::Live;	isolated_steps_copy_only_the_payloads_selected_for_history
 skip-output-observer	step/execution.rs	self.outputs.len()	0	live_observers_see_effective_payloads_even_without_history

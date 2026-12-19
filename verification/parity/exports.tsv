@@ -28,6 +28,7 @@ convee/src/plugin/selection.rs	struct:Filtered trait:Filterable
 convee/src/runtime/mod.rs	enum:RuntimeError struct:Cancellation struct:Cancelled struct:Running struct:Smol struct:Tokio trait:Runtime type:Task
 convee/src/step/contextual.rs	fn:async_step_with fn:step_with fn:try_step_with struct:Contextual
 convee/src/step/execution.rs	struct:Plan
-convee/src/step/mod.rs	fn:async_step fn:step fn:try_step struct:AsAsync struct:Async struct:Function struct:Immediate struct:Step trait:Base trait:Data trait:Merge trait:Mode trait:Process trait:State trait:Unit type:CallResult type:Callable use:contextual::{Contextual,async_step_with,step_with,try_step_with} use:execution::Plan
+convee/src/step/mod.rs	fn:async_step fn:step fn:try_step struct:AsAsync struct:Async struct:Function struct:Immediate struct:Step trait:Base trait:Data trait:Merge trait:Mode trait:Process trait:State trait:Unit type:CallResult type:Callable use:contextual::{Contextual,async_step_with,step_with,try_step_with} use:execution::Plan use:value::Payload
+convee/src/step/value.rs	enum:Payload
 convee/src/wasm/component.rs	struct:Component struct:Guest use:wasmtime
 convee/src/wasm/mod.rs	enum:WasmError fn:wasm mod:component struct:Export struct:Exports struct:Fault struct:Module struct:Persistent trait:Bindings trait:Session

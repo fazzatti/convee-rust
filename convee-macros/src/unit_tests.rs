@@ -558,3 +558,47 @@ fn hook_state_parameters_are_local_even_inside_qualified_types() {
     assert!(expanded.contains("< __ConveeState as Read > :: Value"));
     assert!(expanded.contains(":: application :: C"));
 }
+
+#[test]
+fn forwarding_requires_borrows_and_preserves_explicit_unit_results() {
+    for (attr, sig) in [
+        ("pass", "fn f(i: u8) {}"),
+        ("pass", "fn f() {}"),
+        ("pass", "fn f(i: &u8, n: u8) {}"),
+        ("pass", "fn f(i: &u8) -> usize { 0 }"),
+        ("pass", "fn f(i: &u8) -> Result<u8, u8> { Ok(0) }"),
+        ("pass, pass", "fn f(i: &u8) {}"),
+        ("id = 1, id = 2", "fn f(i: &u8) {}"),
+        ("tag", "fn f(i: &u8) {}"),
+        ("pass = 1", "fn f(i: &u8) {}"),
+    ] {
+        assert!(expand_step(attr.parse().unwrap(), syn::parse_str(sig).unwrap()).is_err());
+    }
+    for (attr, sig, output) in [
+        ("", "fn f(i: &mut u8) {}", "u8"),
+        ("", "fn f(i: &mut u8) -> () {}", "()"),
+        ("", "fn f(i: &mut u8) -> u32 { 0 }", "u32"),
+        ("", "fn f(i: &u8) -> Result<u8, u16> { Ok(0) }", "u8"),
+        ("pass", "fn f(i: &u8) -> Result<(), u16> { Ok(()) }", "u8"),
+        ("pass, id = \"set\"", "fn f(i: &mut u8) {}", "u8"),
+        ("pass", "fn f(i: &u8, x: &mut u32) {}", "(u8 , u32)"),
+        ("", "fn f(x: u8, y: &mut u8) {}", "()"),
+        ("", "fn f(i: u8, _: &Context) -> u8 { i }", "u8"),
+    ] {
+        let generated = expand_step(attr.parse().unwrap(), syn::parse_str(sig).unwrap()).unwrap();
+        assert!(generated.to_string().contains(&format!("type Output = {output} ;")));
+    }
+}
+
+#[test]
+fn borrowed_gates_can_forward_or_replace_success_values() {
+    for sig in [
+        "fn f(n: &u8) {}",
+        "fn f(n: &mut u8) -> Result<(), u8> { Ok(()) }",
+        "fn f(n: &u8) -> u8 { *n }",
+        "fn f(n: &u8) -> Result<u8, u8> { Ok(*n) }",
+    ] {
+        let generated = plugins::expand(quote!(input), syn::parse_str(sig).unwrap()).unwrap();
+        assert!(generated.to_string().contains("input_borrowed"));
+    }
+}

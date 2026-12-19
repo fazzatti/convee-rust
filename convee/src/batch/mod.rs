@@ -2,6 +2,7 @@
 
 use crate::core::{BatchFailure, resolve_batch, stop_and_drain};
 use crate::ownership::{OwnerError, Pool, Resource};
+use crate::step::Payload;
 use crate::{Cancellation, Context, Data, Plan, Process, State, Step, Unit, context::unique};
 use futures::{
     FutureExt,
@@ -238,7 +239,7 @@ pub struct Builder<G, K, M = All> {
 }
 
 type Splitter<H, I, B> =
-    Arc<dyn Fn(H, I) -> BoxFuture<'static, Result<B, BatchError>> + Send + Sync>;
+    Arc<dyn Fn(H, Payload<I>) -> BoxFuture<'static, Result<B, BatchError>> + Send + Sync>;
 type Joiner<J, O> = Arc<dyn Fn(J) -> BoxFuture<'static, Result<O, BatchError>> + Send + Sync>;
 
 /// The split is typed. Join can now infer the exact shape and error mode of its input.
@@ -249,6 +250,7 @@ type Joiner<J, O> = Arc<dyn Fn(J) -> BoxFuture<'static, Result<O, BatchError>> +
 pub struct Partition<G: Groups<K>, K, M, I, B> {
     builder: Builder<G, K, M>,
     split: Splitter<G::Handles, I, B>,
+    shared: bool,
 }
 
 impl<G: Groups<K>, K, M> Builder<G, K, M> {
@@ -318,6 +320,23 @@ impl<G: Groups<K>, K, M> Builder<G, K, M> {
             marker: PhantomData,
         }
     }
+    /// Send one input to several tasks or workers without cloning its contents.
+    ///
+    /// The callback receives typed handles and a reference to one shared value.
+    /// Pass it to each handle's [`Handle::job_shared`]. The resulting step still
+    /// accepts `I`. Splitting runs once before admission, with the same validation,
+    /// join and error behavior as [`Self::split`].
+    pub fn split_shared<I: Data, B: Shape>(
+        self,
+        f: impl Fn(G::Handles, &Arc<I>) -> B + State,
+    ) -> Partition<G, K, M, I, B> {
+        Partition {
+            builder: self,
+            shared: true,
+            split: Arc::new(move |h, i| future::ready(Ok(f(h, &i.share()))).boxed()),
+        }
+    }
+
     /// Describe the complete, inert job tree for one input.
     ///
     /// The callback receives typed group handles and the effective input. Return a job or a
@@ -354,7 +373,8 @@ impl<G: Groups<K>, K, M> Builder<G, K, M> {
     {
         Partition {
             builder: self,
-            split: Arc::new(move |h, i| f(h, i).boxed()),
+            shared: false,
+            split: Arc::new(move |h, i| f(h, i.take()).boxed()),
         }
     }
 }
@@ -575,6 +595,7 @@ where
         let mut p = Plan::leased(
             self.id(),
             self.pool.clone(),
+            self.definition.partition.shared,
             move |input, ctx, permit| async move {
                 let generation = permit.map_err(BatchError::worker_admission)?;
                 def.invoke(input, ctx, generation, &owner).await
@@ -593,7 +614,7 @@ impl<G: Groups<K>, K: 'static, M: Resolution<B>, I: Data, B: Shape, O: Data>
 {
     async fn invoke<S: State>(
         self: Arc<Self>,
-        input: I,
+        input: Payload<I>,
         mut ctx: Context<S>,
         generation: Arc<Generation>,
         owner: &Pool<Generation>,
@@ -642,7 +663,7 @@ impl<G: Groups<K>, K: 'static, M: Resolution<B>, I: Data, B: Shape, O: Data>
 
     async fn process<S: State>(
         &self,
-        input: I,
+        input: Payload<I>,
         ctx: Context<S>,
         generation: Arc<Generation>,
         owner: &Pool<Generation>,

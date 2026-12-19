@@ -130,8 +130,9 @@ fn nested_pipeline_snapshots_respect_both_outer_hooks_and_child_views() {
         v
     }));
     let value = observed.run_with(&ctx, value).unwrap();
-    // Two child snapshots and three for the parent (input, before and after the hook).
-    assert_eq!(value.0.load(Ordering::SeqCst), 7);
+    // The parent and child share their input. One copy feeds the owned body,
+    // one the owned hook, and one the caller while the parent retains its output.
+    assert_eq!(value.0.load(Ordering::SeqCst), 5);
     assert!(ctx.previous().unwrap().output::<Counted>().is_none());
 }
 

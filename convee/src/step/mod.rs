@@ -14,6 +14,9 @@ use std::{
 
 mod contextual;
 pub(crate) mod execution;
+mod value;
+#[doc(hidden)]
+pub use value::Payload;
 pub use contextual::{Contextual, async_step_with, step_with, try_step_with};
 pub use execution::Plan;
 use execution::{Entry, prepare};

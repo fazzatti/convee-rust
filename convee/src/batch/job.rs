@@ -1,5 +1,6 @@
 //! Typed inert descriptors. Every occurrence acquires its own ticket.
 use super::{BatchError, Failure, GroupSpec, Rejection, Settled, scheduler::Ticket};
+use crate::step::Payload;
 use crate::{Cancellation, Context, ConveeError, Data, Diagnostic, Domain, Outcome, State};
 use futures::{
     FutureExt,
@@ -19,7 +20,7 @@ pub(crate) trait Launch<S: State>: Target {
     fn launch(
         &self,
         ctx: Context<S>,
-        input: Self::Input,
+        input: Payload<Self::Input>,
         seed: Self::Seed,
         capture: crate::Capture,
     ) -> BoxFuture<'static, Outcome<Self::Output, Self::Error>>;
@@ -42,6 +43,19 @@ impl<T: Target> Handle<T> {
     /// The descriptor owns the input. Each occurrence in the returned tree becomes one
     /// scheduled job after admission. A stale descriptor rejects the whole batch.
     pub fn job(&self, input: T::Input) -> Job<T> {
+        self.describe(Payload::Owned(input))
+    }
+
+    /// Schedule a reader or editor of an existing shared input.
+    ///
+    /// Each descriptor keeps one handle to the same allocation. Readers can borrow
+    /// it directly. Editors detach on write and by-value bodies obtain an owned
+    /// value. Every occurrence still has independent admission, hooks and cleanup.
+    pub fn job_shared(&self, input: &Arc<T::Input>) -> Job<T> {
+        self.describe(Payload::Shared(input.clone()))
+    }
+
+    fn describe(&self, input: Payload<T::Input>) -> Job<T> {
         Job {
             group: self.group,
             split: self.split,
@@ -78,7 +92,7 @@ impl<T: Target> Handle<T> {
 pub struct Job<T: Target> {
     group: usize,
     split: u64,
-    input: T::Input,
+    input: Payload<T::Input>,
     pub(crate) seed: T::Seed,
     pub(crate) capture: crate::Capture,
     marker: PhantomData<fn() -> T>,

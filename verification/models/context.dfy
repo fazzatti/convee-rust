@@ -30,6 +30,50 @@ module Context {
     ensures Project(Record(s, level, observed), level) == Project(s, level)
   {}
 
+  // Each successful write creates a new version. A failed gate cannot commit
+  // a partial edit and a read never creates a new version.
+  datatype Update = Read | Edit(next: int) | Reject(partial: int)
+  datatype Versions = Versions(current: int, saved: seq<int>, copies: nat)
+
+  function Gate(v: Versions, change: Update, keep: bool): Versions {
+    var prior := if keep then v.saved + [v.current] else v.saved;
+    match change
+    case Read => Versions(v.current, prior, v.copies)
+    case Edit(n) => Versions(n, prior, v.copies + (if keep then 1 else 0))
+    case Reject(_) => Versions(v.current, prior, v.copies)
+  }
+
+  lemma EffectiveVersion(v: Versions, change: Update, keep: bool)
+    ensures Gate(v,change,keep).current == (if change.Edit? then change.next else v.current)
+    ensures Gate(v,change,keep).saved == v.saved + (if keep then [v.current] else [])
+    ensures Gate(v,change,keep).copies == v.copies + (if change.Edit? && keep then 1 else 0)
+  {
+    match change
+    case Read =>
+    case Edit(_) =>
+    case Reject(_) =>
+  }
+
+  function Walk(v: Versions, gates: seq<Update>): Versions
+    decreases |gates|
+  {
+    if |gates| == 0 || gates[0].Reject? then v
+    else Walk(Gate(v,gates[0],true),gates[1..])
+  }
+
+  lemma EarlierSnapshotsSurvive(v: Versions, gates: seq<Update>)
+    ensures v.saved <= Walk(v,gates).saved
+    ensures |gates| > 0 && gates[0].Reject? ==> Walk(v,gates) == v
+    ensures |gates| > 0 && !gates[0].Reject? ==> v.saved + [v.current] <= Walk(v,gates).saved
+    decreases |gates|
+  {
+    if |gates| > 0 && !gates[0].Reject? {
+      EffectiveVersion(v,gates[0],true);
+      EarlierSnapshotsSurvive(Gate(v,gates[0],true),gates[1..]);
+      assert v.saved <= v.saved + [v.current];
+    }
+  }
+
   function SaveHook(active: View, failure: Field, level: Level): View {
     var selected := if failure == Empty then active.error else failure;
     Project(Scope(active.id, active.input, active.output, selected), level)

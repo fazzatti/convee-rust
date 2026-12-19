@@ -1,0 +1,313 @@
+#![cfg(feature = "macros")]
+
+use convee::prelude::*;
+use std::sync::{
+    Arc,
+    atomic::{AtomicUsize, Ordering::SeqCst},
+};
+
+#[derive(Debug)]
+struct Document {
+    bytes: Vec<u8>,
+    copies: Arc<AtomicUsize>,
+}
+
+impl Document {
+    fn new(marker: u8) -> Self {
+        Self {
+            bytes: vec![marker; 65536],
+            copies: Arc::default(),
+        }
+    }
+
+    fn address(&self) -> usize {
+        self.bytes.as_ptr() as usize
+    }
+}
+
+impl Clone for Document {
+    fn clone(&self) -> Self {
+        self.copies.fetch_add(1, SeqCst);
+        Self {
+            bytes: self.bytes.clone(),
+            copies: self.copies.clone(),
+        }
+    }
+}
+
+#[step(pass)]
+fn inspect_document(doc: &Document) {
+    assert_eq!(doc.bytes.len(), 65536);
+}
+
+#[step(id = "verify", pass)]
+async fn verify_document(doc: &Document) -> Result<(), &'static str> {
+    tokio::task::yield_now().await;
+    if doc.bytes[0] == 0 {
+        Err("empty")
+    } else {
+        Ok(())
+    }
+}
+
+#[step]
+fn locate(doc: &Document) -> usize {
+    doc.address()
+}
+
+#[step]
+fn increment_document(doc: &mut Document) {
+    doc.bytes[0] += 1;
+}
+
+#[step]
+fn marker(doc: &Document) -> u8 {
+    doc.bytes[0]
+}
+
+#[plugin(input)]
+fn observe_input(doc: &Document, c: &Context) {
+    assert_eq!(doc.address(), c.current().input::<Document>().unwrap().address());
+}
+
+#[plugin(output)]
+fn observe_output(doc: &Document, c: &Context) {
+    assert_eq!(doc.address(), c.current().output::<Document>().unwrap().address());
+}
+
+#[plugin(input)]
+fn validate_input(doc: &Document) -> Result<(), &'static str> {
+    if doc.bytes[0] == 0 { Err("input") } else { Ok(()) }
+}
+
+#[plugin(output)]
+async fn validate_output(doc: &Document) -> Result<(), &'static str> {
+    tokio::task::yield_now().await;
+    if doc.bytes[0] == 1 { Err("output") } else { Ok(()) }
+}
+
+#[pipe]
+fn read_only() {
+    inspect_document;
+    verify_document;
+    locate;
+}
+
+#[tokio::test]
+async fn borrowed_nested_readers_and_gates_share_one_original_across_suspension() {
+    let check = inspect_document
+        .with_plugin(observe_input)
+        .with_plugin(observe_output)
+        .with_plugin(validate_input)
+        .as_async()
+        .with_plugin(validate_output);
+    let flow = pipe(pipe(check)).then(read_only);
+    for capture in [Capture::None, Capture::Outputs, Capture::All] {
+        let ctx = Context::with_capture((), capture);
+        let input = Document::new(3);
+        let (address, copies) = (input.address(), input.copies.clone());
+        assert_eq!(flow.run_with(&ctx, input).await.unwrap(), address);
+        assert_eq!(copies.load(SeqCst), 0);
+        let hook = ctx.plugin("observe_output").unwrap();
+        assert_eq!(hook.input::<Document>().is_some(), capture == Capture::All);
+        assert_eq!(hook.output::<Document>().is_some(), capture != Capture::None);
+        if capture == Capture::All {
+            for id in [flow.id(), inspect_document.id(), verify_document.id(), locate.id()] {
+                let frame = ctx.get(&id).unwrap();
+                assert_eq!(frame.input::<Document>().unwrap().address(), address);
+            }
+            assert!(Arc::ptr_eq(
+                &ctx.output_of(&inspect_document).unwrap(),
+                &ctx.output_of(&verify_document).unwrap(),
+            ));
+        }
+    }
+}
+
+#[test]
+fn a_mutable_step_detaches_exactly_when_an_earlier_snapshot_survives() {
+    let edited = pipe(inspect_document).then(increment_document).then(marker);
+    for (capture, expected) in [(Capture::None, 0), (Capture::Outputs, 1), (Capture::All, 1)] {
+        let ctx = Context::with_capture((), capture);
+        let input = Document::new(7);
+        let copies = input.copies.clone();
+        assert_eq!(edited.run_with(&ctx, input).unwrap(), 8);
+        assert_eq!(copies.load(SeqCst), expected);
+        if capture != Capture::None {
+            let before = ctx.output_of(&inspect_document).unwrap();
+            let after = ctx.output_of(&increment_document).unwrap();
+            assert_ne!(before.address(), after.address());
+            assert_eq!((before.bytes[0], after.bytes[0]), (7, 8));
+        }
+    }
+    let input = Document::new(3);
+    let address = input.address();
+    let out = increment_document(input).unwrap();
+    assert_eq!((out.bytes[0], out.address(), out.copies.load(SeqCst)), (4, address, 0));
+}
+
+#[plugin(input)]
+fn edit_input(doc: &mut Document) {
+    doc.bytes[0] += 1;
+}
+
+#[plugin(output)]
+fn edit_output(doc: &mut Document) {
+    doc.bytes[0] += 10;
+}
+
+#[test]
+fn hook_history_owns_each_pre_edit_version_and_outer_return_is_independent() {
+    let action = inspect_document
+        .with_plugin(edit_input)
+        .with_plugin(observe_input)
+        .with_plugin(edit_output)
+        .with_plugin(observe_output);
+    let ctx = Context::with_capture((), Capture::All);
+    let mut value = action.run_with(&ctx, Document::new(2)).unwrap();
+    assert_eq!(value.bytes[0], 13);
+    assert_eq!(value.copies.load(SeqCst), 3);
+    value.bytes[0] = 99;
+    let hook = |id: &str| ctx.plugin(id).unwrap();
+    assert_eq!(hook("edit_input").input::<Document>().unwrap().bytes[0], 2);
+    assert_eq!(hook("observe_input").input::<Document>().unwrap().bytes[0], 3);
+    assert_eq!(hook("edit_output").output::<Document>().unwrap().bytes[0], 3);
+    assert_eq!(hook("observe_output").output::<Document>().unwrap().bytes[0], 13);
+    let latest = ctx.previous().unwrap();
+    assert_eq!(latest.input::<Document>().unwrap().bytes[0], 3);
+    assert_eq!(latest.output::<Document>().unwrap().bytes[0], 13);
+}
+
+#[step(pass)]
+async fn fail_edit(doc: &mut Document, c: &Context) -> Result<(), &'static str> {
+    doc.bytes[0] = 255;
+    tokio::task::yield_now().await;
+    assert_ne!(c.current().input::<Document>().unwrap().bytes[0], 255);
+    Err("failed")
+}
+
+#[plugin(error)]
+fn repair_edit(cause: &'static str, input: &Document) -> Document {
+    assert_eq!(cause, "failed");
+    assert_eq!(input.bytes[0], 5);
+    Document::new(input.bytes[0])
+}
+
+#[tokio::test]
+async fn recovery_gets_effective_input_without_a_partial_async_edit() {
+    let process = fail_edit.with_plugin(edit_input).with_plugin(repair_edit).with_plugin(edit_output);
+    for capture in [Capture::None, Capture::Outputs, Capture::All] {
+        let ctx = Context::with_capture((), capture);
+        let result = process.run_with(&ctx, Document::new(4)).await.unwrap();
+        assert_eq!(result.bytes[0], 15);
+        if capture == Capture::All {
+            let recovered = ctx.plugin("repair_edit").unwrap();
+            assert_eq!(recovered.input::<Document>().unwrap().bytes[0], 5);
+            assert!(ctx.previous().unwrap().error.is_some());
+        }
+    }
+}
+
+#[tokio::test]
+async fn rejected_reader_stops_at_the_right_gate_and_runs_cleanup() {
+    let cleanups = Arc::new(AtomicUsize::new(0));
+    let count = cleanups.clone();
+    let gated = inspect_document
+        .as_async()
+        .with_plugin(validate_input)
+        .with_plugin(validate_output)
+        .with_plugin(plugin().on_finally(move || {
+            count.fetch_add(1, SeqCst);
+        }));
+    for (n, wanted) in [(0, Either::Right(Either::Left("input"))), (1, Either::Left("output"))] {
+        let err = gated(Document::new(n)).await.unwrap_err();
+        assert_eq!(err.domain(), Some(&wanted));
+    }
+    assert!(gated(Document::new(3)).await.is_ok());
+    assert_eq!(cleanups.load(SeqCst), 3);
+}
+
+#[step]
+fn edit_slice(bytes: &mut [u8]) {
+    bytes.reverse();
+}
+
+#[step]
+#[allow(clippy::unused_unit)]
+fn discard_edit(bytes: &mut [u8]) -> () {
+    bytes.reverse();
+}
+
+#[step]
+fn borrowed_tuple(text: &str, bytes: &[u8]) -> usize {
+    text.len() + bytes.len()
+}
+
+#[step]
+fn mixed_tuple(text: &str, mut bytes: Vec<u8>) -> Vec<u8> {
+    bytes.extend_from_slice(text.as_bytes());
+    bytes
+}
+
+#[step(pass)]
+fn edit_tuple(bytes: &mut [u8], text: &str) {
+    bytes[0] = text.as_bytes()[0];
+}
+
+#[test]
+fn references_preserve_slice_tuple_context_and_explicit_unit_types() {
+    assert_eq!(edit_slice(vec![1, 2]).unwrap(), [2, 1]);
+    let _: () = discard_edit(vec![1, 2]).unwrap();
+    assert_eq!(borrowed_tuple(("abc".into(), vec![1])).unwrap(), 4);
+    assert_eq!(mixed_tuple(("A".into(), vec![1])).unwrap(), [1, 65]);
+    let tuple = edit_tuple((vec![0], "X".into())).unwrap();
+    assert_eq!(tuple, (vec![88], "X".to_string()));
+}
+
+#[tokio::test]
+async fn owned_custom_sequence_entry_points_still_deliver_plain_results() {
+    use convee::pipe::Execute;
+    let ctx = Context::with_capture((), Capture::All);
+    let single = pipe(inspect_document);
+    let value = single.definition().chain.sequence(ctx.clone(), Document::new(9)).await.unwrap();
+    let chain = single.then(marker);
+    assert_eq!(chain.definition().chain.sequence(ctx, value).await.unwrap(), 9);
+}
+
+#[cfg(feature = "tokio")]
+#[tokio::test]
+async fn shared_fanout_clones_handles_and_isolates_mutating_siblings() {
+    let editor = pipe(increment_document).then(marker);
+    let batch = concurrent((task(locate), task(editor)))
+        .split_shared(|(reader, writer), doc| {
+            let job = reader.job_shared(doc);
+            (job.clone(), writer.job_shared(doc), job)
+        })
+        .join_values();
+    let ctx = Context::with_capture((), Capture::All);
+    let original = Document::new(2);
+    let (address, copies) = (original.address(), original.copies.clone());
+    assert_eq!(batch.run_with(&ctx, original).await.unwrap(), (address, 3, address));
+    assert_eq!(copies.load(SeqCst), 1);
+    let saved = ctx.previous().unwrap();
+    assert_eq!(saved.input::<Document>().unwrap().bytes[0], 2);
+}
+
+#[cfg(all(feature = "tokio", feature = "parallel"))]
+#[tokio::test]
+async fn shared_native_workers_receive_one_buffer_through_both_plugin_layers() {
+    let readers = worker(locate.with_plugin(observe_input)).count(2).with_plugin(observe_input);
+    let batch = parallel(readers)
+        .split_shared(|w, doc| [w.job_shared(doc), w.job_shared(doc)])
+        .join_values()
+        .persistent(Policy::default());
+    let ctx = Context::with_capture((), Capture::All);
+    for n in 1..=2 {
+        let original = Document::new(n);
+        let (address, copies) = (original.address(), original.copies.clone());
+        let result = batch.step().run_with(&ctx, original).await.unwrap();
+        assert_eq!(result, [address; 2]);
+        assert_eq!(copies.load(SeqCst), 0);
+    }
+    batch.close().await.unwrap();
+}

@@ -7,6 +7,7 @@ use crate::{
     context::lock,
     core,
     ownership::{OwnerError, Resource},
+    step::Payload,
 };
 use async_lock::Mutex as AsyncMutex;
 use futures::{
@@ -21,7 +22,7 @@ use std::{
 };
 
 struct Request<I, O, E, X> {
-    input: I,
+    input: Payload<I>,
     context: Context<X>,
     runtime: Arc<dyn Runtime>,
     reply: oneshot::Sender<Outcome<O, E>>,
@@ -134,7 +135,7 @@ impl<I: Data, O: Data, E: Domain, X: Data + Default> Threads<I, O, E, X> {
 
     pub async fn call(
         &self,
-        input: I,
+        input: Payload<I>,
         ctx: Context<X>,
         rt: Arc<dyn Runtime>,
     ) -> Result<O, WorkerError<E>> {
