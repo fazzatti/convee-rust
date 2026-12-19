@@ -29,6 +29,23 @@ def sources():
     return paths
 
 
+def gaps(report, missing):
+    """Find the least-missed instantiation at each affected source location."""
+    groups = {}
+    for function in report.get("functions", ()):
+        paths = [Path(path).resolve() for path in function["filenames"]]
+        regions = [r for r in function["regions"] if r[7] == 0]
+        if not regions or paths[0] not in missing:
+            continue
+        key = (paths[0], *regions[0][:2])
+        groups.setdefault(key, []).append([r for r in regions if r[4] == 0])
+    for (path, line, column), candidates in groups.items():
+        for start, col, end, ec, *_ in min(candidates, key=len):
+            content = path.read_text().splitlines()[start - 1]
+            print(f"{path.relative_to(ROOT)}:{line}:{column} missed {start}:{col}-{end}:{ec} "
+                  f"{content[col - 1:col + 78]}", flush=True)
+
+
 def verify(report, expected):
     files = {}
     for item in report["files"]:
@@ -44,7 +61,12 @@ def verify(report, expected):
     for key in ("regions", "functions", "lines", "branches"):
         total = report["totals"][key]
         count = sum(row[key]["count"] for row in files.values())
-        if count != total["count"] or total["covered"] != count:
+        incomplete = {name: row[key] for name, row in files.items()
+                      if row[key]["covered"] != row[key]["count"]}
+        if incomplete or count != total["count"] or total["covered"] != count:
+            for name, details in incomplete.items():
+                print(f"{name} {key}: {details}", flush=True)
+            gaps(report, {ROOT / path for path in incomplete})
             raise ValueError(f"coverage mismatch for {key} {total} across {count} locations")
         if key != "branches" and any(row[key]["count"] == 0 for row in files.values()):
             raise ValueError(f"a source has no {key} counters")

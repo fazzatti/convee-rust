@@ -148,16 +148,22 @@ impl CatalogError {
     /// shared payload. For other errors the display message and debug details are
     /// bounded. A failing formatter produces a safe placeholder.
     pub fn from_error<E: Error + Send + Sync + 'static>(error: E) -> Self {
-        (&error as &dyn Any)
-            .downcast_ref::<Self>()
-            .cloned()
-            .unwrap_or_else(|| {
-                UNEXPECTED
-                    .create(())
-                    .with_message(bounded(format_args!("{error}")))
-                    .with_details(bounded(format_args!("{error:?}")))
-                    .with_cause(error)
-            })
+        let shared = Arc::new(error);
+        Self::normalize(shared.clone(), shared)
+    }
+
+    fn normalize(value: Arc<dyn Any + Send + Sync>, error: Arc<dyn Error + Send + Sync>) -> Self {
+        if let Some(existing) = error.downcast_ref::<Self>() {
+            return existing.clone();
+        }
+        let mut wrapped = UNEXPECTED
+            .create(())
+            .with_message(bounded(format_args!("{error}")))
+            .with_details(bounded(format_args!("{error:?}")));
+        let data = Arc::make_mut(&mut wrapped.data);
+        data.source = Some(error);
+        data.value = Some(value);
+        wrapped
     }
 }
 

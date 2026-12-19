@@ -170,7 +170,7 @@ impl<T: 'static> Component<T> {
         let invalid = || Fault::new("WASM_CONFIG", "expected 64 lowercase hexadecimal digits");
         let bytes: &[u8; 64] = text.as_bytes().try_into().map_err(|_| invalid())?;
         let mut digest = [0; 32];
-        for (pair, slot) in bytes.chunks_exact(2).zip(&mut digest) {
+        for (pair, slot) in bytes.as_chunks::<2>().0.iter().zip(&mut digest) {
             *slot = crate::core::hex_pair(pair[0], pair[1]).ok_or_else(invalid)?;
         }
         Ok(self.sha256(digest))
