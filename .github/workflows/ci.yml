@@ -301,6 +301,10 @@ jobs:
         run: cargo +stable test --locked --workspace --all-features
       - if: matrix.toolchain != 'stable'
         run: cargo +${{ matrix.toolchain }} test --locked --workspace --features parallel,wasm,tokio,smol,serde
+      - name: Check portable lessons on the minimum Rust version
+        if: matrix.toolchain != 'stable'
+        run: cargo +${{ matrix.toolchain }} check --locked --manifest-path examples/Cargo.toml --bins --features async,alternate,threads,reports,bindings
+
   advisories:
     runs-on: ubuntu-latest
     timeout-minutes: 12
@@ -342,6 +346,10 @@ jobs:
       - run: python3 -B verification/examples.py
       - run: cargo clippy --manifest-path examples/Cargo.toml --locked --all-targets --all-features -- -D warnings
       - run: cargo run --manifest-path examples/Cargo.toml --locked --no-default-features --bin first-step
+      - name: Check all lessons on the minimum Rust version for Wasmtime
+        run: |
+          rustup toolchain install 1.95.0 --profile minimal
+          cargo +1.95.0 check --locked --manifest-path examples/Cargo.toml --bins --all-features
 
   test:
     runs-on: ubuntu-latest

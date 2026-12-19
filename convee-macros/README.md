@@ -1,6 +1,6 @@
 # Convee attribute macros
 
-Use the `convee` crate's default `macros` feature. Its prelude re-exports the attributes alongside the ordinary constructors. Keep the dependency named `convee` so the generated paths resolve.
+Use the `convee` crate's default `macros` feature. Its prelude re-exports the attributes alongside the ordinary constructors. Generated paths use `::convee`. Keep the dependency named `convee` or expose a renamed dependency with `extern crate my_alias as convee;` at the crate root.
 
 ```rust
 use convee::prelude::*;

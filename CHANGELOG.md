@@ -1,5 +1,7 @@
 # Convee Rust release notes
 
+Release notes are prepared before publication. An entry is a candidate until the corresponding version is published and tagged.
+
 ## 1.0.0
 
 The first Rust SDK pairs `convee` and `convee-macros` at version 1.0.0. Add `convee = "1"` to a Rust application. The SDK re-exports the matching attributes. The core needs Rust 1.88 or newer. The optional Wasmtime component host needs Rust 1.95 or newer.

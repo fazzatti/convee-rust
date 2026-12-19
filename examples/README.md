@@ -9,6 +9,12 @@ cargo run --locked --quiet --bin first-step
 
 You should see `7 pages need 4 sheets. Empty job needs 0.` The lesson asserts the result before printing it. The first build may take longer while Cargo fetches dependencies.
 
+## Three ways to start
+
+1. **Learn the call syntax.** After [first-step](steps/README.md#first-step), add [one plugin](plugins/README.md#one-plugin), then [change a named child](pipelines/README.md#named-child). Compare the original and derived results. The unmodified pipeline still produces `2 words`.
+2. **Handle a partial failure.** Follow [hook order](plugins/README.md#hook-order), [typed recovery](errors/README.md#typed-recovery) and [collected results](concurrent/README.md#settled-results). Then run the [inventory import](composition/README.md#import-review). Identify which rows reached the join and which policy made that possible.
+3. **Choose an execution model.** Start with a [mixed async pipeline](asynchronous/README.md#mixed-pipeline), limit [concurrent lookups](concurrent/README.md#bounded-lookups) and compare [independent worker groups](workers/README.md#independent-groups). The [processing line](composition/README.md#processing-line) combines those ideas with a WebAssembly component. Look for the point where the guest returns 28 and the caller receives 20.
+
 ## Pick a route
 
 - [Callable steps](steps/README.md) — Start with a function you could test on its own. Wrap it once, add a failure type, then let borrowed parameters express how a document moves through a process.
@@ -83,6 +89,13 @@ Use Rust 1.88 or later for the core examples. The Wasmtime lessons need Rust 1.9
 | `components` | Tokio with Convee `wasmtime` |
 
 Each source file contains all the application logic. Read the comments before each block, run it, then try the change in its topic guide. None of the Rust binaries requires an account, network service or credentials. After Cargo has cached dependencies you can add `--offline`.
+
+## If a command fails
+
+- **Cargo cannot find the binary.** The lessons have their own workspace. From the repository root, run `cargo run --manifest-path examples/Cargo.toml --locked --quiet --bin first-step`. Inside `examples/`, omit the manifest path.
+- **Cargo says a feature is required.** Copy the full command from the table, including `--features`. For instance, `import-review` needs `async`. To try the ordinary step constructor without attribute macros, use `cargo run --locked --no-default-features --bin first-step`.
+- **The first build seems slow.** Remove `--quiet` to see progress. Wasmtime compiles a larger dependency tree. Start with `first-step` or `mixed-pipeline` if you want to explore the API before building the component host.
+- **An assertion fails after an experiment.** Compare the new result with the guide. Update the assertion only when you understand which hook, input or resource lifetime changed the result.
 
 ## Check every lesson
 

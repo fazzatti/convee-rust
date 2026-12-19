@@ -105,7 +105,7 @@ debug = 0
         for crate in CRATES:
             package, = [x for x in lock["package"] if x["name"] == crate]
             require(package["version"] == version and package.get("checksum"), f"unexpected {crate} package")
-            require((registry or CRATES_IO) in package["source"], f"unexpected {crate} source")
+            require(package["source"] == (registry or "registry+" + CRATES_IO), f"unexpected {crate} source")
             print(f"Installed {crate} {version} from {package['source']}")
 
         # Generated paths also work for consumers that re-export a renamed

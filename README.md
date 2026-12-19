@@ -26,7 +26,7 @@ convee = "1"
 # convee = { path = "../convee-rust/convee" }
 ```
 
-The SDK re-exports its attribute macros. Keep the dependency named `convee` so generated paths resolve. You do not need a second dependency on `convee-macros`.
+The SDK re-exports its attribute macros. Keep the dependency named `convee` so generated paths resolve. If your manifest gives the dependency another name, for example `my_alias`, put `extern crate my_alias as convee;` at the root of the consuming crate. You do not need a second dependency on `convee-macros`.
 
 ## A pipeline you can call
 

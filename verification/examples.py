@@ -31,8 +31,13 @@ def main():
         cmd.extend(["--bin", name])
         command = " ".join(cmd)
         guide = (path.parent / "README.md").read_text()
-        section = guide.split(f'<a id="{name}"></a>')[-1].split('<a id="')[0]
-        check(f"]({item['path']})" in index and command in index, f"Missing index entry for {name}")
+        anchor = f'<a id="{name}"></a>'
+        check(guide.count(anchor) == 1, f"Missing or duplicate lesson anchor for {name}")
+        section = guide.split(anchor)[1].split('<a id="')[0]
+        link = f"]({path.parent.name}/README.md#{name})"
+        rows = [line for line in index.splitlines() if line.startswith("| ") and link in line]
+        check(len(rows) == 1 and f"]({item['path']})" in rows[0] and f"`{command}`" in rows[0],
+              f"Missing or inconsistent index entry for {name}")
         check(command in path.read_text() and f"]({path.name})" in section, f"Missing source link for {name}")
         check(f"```sh\n{command}\n```" in section, f"Wrong command for {name}")
         expected, = re.findall(r"^```text\n(.*?)^```", section, re.M | re.S)

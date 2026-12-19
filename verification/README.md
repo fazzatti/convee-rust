@@ -21,6 +21,22 @@ For example, Rust rejects an invalid named child selection at compile time. A pa
 
 Both CI package checks run without publishing. The Rust workflow enforces complete instrumented coverage, including changed code, and retains local reports. Codecov uploads and PR comments are disabled. Publishing, tagging and public verification are isolated in the [manually dispatched workflow](../.github/workflows/release.yml).
 
+## Run a release rehearsal
+
+The [lessons check](examples.py) pairs each executable with its source, topic guide, index entry and exact terminal output. It builds each program with the flags readers see and runs it offline after that build. The compiler matrix checks the 36 portable lessons with Rust 1.88 and all 40 with Rust 1.95, including the four that use Wasmtime. The [cross-language guest](../examples/document/README.md) has a separate build.
+
+To test installation from a checkout, run these commands in order from the repository root with Python 3.11 or newer and a current stable Rust toolchain.
+
+```sh
+python3 -B verification/consumer.py
+python3 -B verification/registry_consumer.py
+cargo publish --workspace --locked --registry crates-io --dry-run
+```
+
+The first command packages the workspace and checks an independent application against its files. The second serves Cargo’s two archives on a temporary loopback registry. A new application installs them by version with no path overrides. It runs both README programs and checks that a renamed dependency works when the consumer supplies the canonical name. Third-party dependencies still come from crates.io. The final command asks Cargo to verify the intended uploads and stop before sending them.
+
+Only the [manual workflow](../.github/workflows/release.yml) runs the public installation and docs.rs checks. It requires the requested tag to match the version on the current `main` commit. A successful rehearsal alone cannot establish that a public installation works or that docs.rs built both crates.
+
 ## Test parity
 
 [Cases](parity/cases.tsv) records the file, line, title and multiplicity of each declaration in 68 TypeScript test files. [Routes](parity/routes.tsv) links those declarations to Rust tests and tools. A parameterized test can exercise many inputs. The counts below refer to the 1,032 individual BDD cases registered by 495 declarations.
