@@ -1,0 +1,182 @@
+//! One consumer program for both revisions. Allocation instrumentation is a separate build.
+use convee::prelude::*;
+use convee::wasm::{Bindings, Fault, Session};
+use futures::executor::block_on;
+use std::hint::black_box;
+
+#[cfg(feature = "allocations")]
+#[global_allocator]
+static ALLOCATOR: &stats_alloc::StatsAlloc<std::alloc::System> = &stats_alloc::INSTRUMENTED_SYSTEM;
+
+fn run(mut call: impl FnMut() -> u32, count: usize) -> u32 {
+    let mut result = 0;
+    for _ in 0..count {
+        result = black_box(call());
+    }
+    result
+}
+
+#[cfg(feature = "allocations")]
+fn measure(label: &str, expected: u32, mut call: impl FnMut() -> u32) {
+    assert_eq!(run(&mut call, 3), expected, "{label}");
+    let count = 64;
+    let region = stats_alloc::Region::new(ALLOCATOR);
+    let result = run(call, count);
+    let stats = region.change();
+    assert_eq!(result, expected, "{label}");
+    println!(
+        "{label}\t{count}\t{}\t{}\t{}",
+        stats.allocations, stats.reallocations, stats.bytes_allocated
+    );
+}
+
+#[cfg(not(feature = "allocations"))]
+fn measure(label: &str, expected: u32, mut call: impl FnMut() -> u32) {
+    use std::time::Instant;
+
+    let mut count = 16;
+    loop {
+        let start = Instant::now();
+        let result = run(&mut call, count);
+        let elapsed = start.elapsed();
+        assert_eq!(result, expected, "{label}");
+        if elapsed.as_millis() >= 4 || count >= 1 << 24 {
+            break;
+        }
+        count *= 2;
+    }
+    let mut samples = [0u128; 9];
+    for sample in &mut samples {
+        let start = Instant::now();
+        let result = run(&mut call, count);
+        *sample = start.elapsed().as_nanos();
+        assert_eq!(result, expected, "{label}");
+    }
+    print!("{label}\t{count}");
+    for sample in samples {
+        print!("\t{sample}");
+    }
+    println!();
+}
+
+fn inc(x: u32) -> u32 {
+    x + 1
+}
+
+fn payloads() {
+    let small = step(inc);
+    let large = step(std::convert::identity::<Vec<u8>>);
+    for (capture, label) in [
+        (Capture::None, "none"),
+        (Capture::Outputs, "outputs"),
+        (Capture::All, "all"),
+    ] {
+        let ctx = Context::with_capture((), capture);
+        measure(&format!("scalar {label}"), 2, || {
+            small.run_with(&ctx, black_box(1)).unwrap()
+        });
+        // Reuse the caller's allocation. Any copies here come from execution or history.
+        let mut bytes = vec![7; 65536];
+        measure(&format!("64 KiB {label}"), 7, || {
+            let input = black_box(std::mem::take(&mut bytes));
+            bytes = black_box(large.run_with(&ctx, input).unwrap());
+            u32::from(bytes[0])
+        });
+    }
+}
+
+fn pipelines() {
+    let unit = step(inc);
+    let ctx = Context::new(());
+    measure("step clone", 1, || {
+        u32::from(black_box(unit.clone()).is_sync())
+    });
+    measure("fresh context", 2, || unit(black_box(1)).unwrap());
+    let hooks = unit
+        .with_plugin(plugin().on_output(inc))
+        .with_plugin(plugin().on_output(inc))
+        .with_plugin(plugin().on_output(inc))
+        .with_plugin(plugin().on_output(inc))
+        .with_plugin(plugin().on_output(inc));
+    measure("five hooks", 6, || {
+        hooks.run_with(&ctx, black_box(1)).unwrap()
+    });
+    let recovery = try_step(|v: u32| v.checked_sub(1).ok_or(0u32))
+        .with_plugin(plugin().on_error(|_: u32| Ok::<u32, ()>(2)));
+    measure("recovery success", 2, || recovery(black_box(3)).unwrap());
+    measure("recovery failure", 2, || recovery(black_box(0)).unwrap());
+    let ten = chain!(
+        step(inc),
+        step(inc),
+        step(inc),
+        step(inc),
+        step(inc),
+        step(inc),
+        step(inc),
+        step(inc),
+        step(inc),
+        step(inc),
+    );
+    measure("validate ten", 1, || {
+        u32::from(black_box(&ten).validate().is_ok())
+    });
+    measure("ten steps", 11, || ten(black_box(1)).unwrap());
+    let store = convee::Store::default();
+    store.set("incoming-request", 5u32);
+    measure("typed read", 5, || {
+        *store.get::<u32>(black_box("incoming-request")).unwrap()
+    });
+    measure("typed miss", 1, || {
+        u32::from(!store.contains_key::<u16>(black_box("incoming-request")))
+    });
+    let batch = concurrent(step(inc))
+        .supervision(false)
+        .concurrency(8)
+        .split(|h, n: u32| (0..n).map(|i| h.job(i)).collect::<Vec<_>>())
+        .join(|results| results.into_iter().sum::<u32>());
+    measure("64 concurrent jobs", 2080, || {
+        block_on(batch(black_box(64))).unwrap()
+    });
+}
+
+// Measure just the SDK-side session and dispatch cost, with no engine or guest work.
+struct Adapter;
+
+impl Session for Adapter {
+    fn dispose(self) -> Result<(), Fault> {
+        Ok(())
+    }
+}
+
+impl Bindings for Adapter {
+    type Prepared = ();
+    type Guest = Self;
+
+    fn prepare(&self) -> Result<(), Fault> {
+        Ok(())
+    }
+
+    fn instantiate(&self, _: &()) -> Result<Self, Fault> {
+        Ok(Self)
+    }
+}
+
+fn bridge() {
+    let module = wasm(Adapter);
+    block_on(module.preload()).unwrap();
+    measure("warm preload", 1, || {
+        u32::from(block_on(module.preload()).is_ok())
+    });
+    let owner = module.persistent(Policy::default());
+    let bound = owner.step::<u32, u32, ()>("increment", |_, x| Ok(x + 1));
+    measure("persistent binding", 2, || {
+        block_on(bound(black_box(1))).unwrap()
+    });
+    block_on(owner.close()).unwrap();
+}
+
+fn main() {
+    payloads();
+    pipelines();
+    bridge();
+}

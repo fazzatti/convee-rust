@@ -32,6 +32,32 @@ async fn isolated_steps_copy_only_the_payloads_selected_for_history() {
     }
 }
 
+#[tokio::test]
+async fn callback_modes_preserve_values_and_failures_with_the_same_signature() {
+    let ctx = Context::with_capture(3u32, Capture::All);
+    let increment = |v: u8| v.checked_add(1).ok_or("overflow");
+    let sync = try_step(increment);
+    let deferred = async_step(move |v| std::future::ready(increment(v)));
+    let contextual = try_step_with(move |v, c: &Context<u32>| {
+        assert_eq!(c.state(), &3);
+        increment(v)
+    });
+    let owned = async_step_with(move |v, c: Context<u32>| async move {
+        assert_eq!(c.state(), &3);
+        increment(v)
+    });
+    for input in [1, u8::MAX] {
+        for result in [
+            sync.run_with(&ctx, input),
+            deferred.run_with(&ctx, input).await,
+            contextual.run_with(&ctx, input),
+            owned.run_with(&ctx, input).await,
+        ] {
+            assert_eq!(result.map_err(|e| *e.domain().unwrap()), increment(input));
+        }
+    }
+}
+
 #[test]
 fn live_observers_see_effective_payloads_even_without_history() {
     let ctx = Context::with_capture((), Capture::None);

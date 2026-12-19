@@ -459,9 +459,15 @@ impl<I: Data, O: Data, E: Domain, M: Mode> Unit for Function<I, O, E, M> {
 impl<I: Data, O: Data, E: Domain, M: Mode> Base for Function<I, O, E, M> {}
 impl<I: Data, O: Data, E: Domain, M: Mode, S: State> Process<S> for Function<I, O, E, M> {
     fn plan(&self) -> Plan<I, O, E, S> {
-        match self.body.clone() {
-            Callback::Immediate(f) => Plan::function(self.id(), move |v| std::future::ready(f(v))),
-            Callback::Async(f) => Plan::function(self.id(), move |v| f(v)),
+        self.body.function_plan(self.id())
+    }
+}
+
+impl<I: Data, O: Data, E: Domain> Callback<I, O, E> {
+    fn function_plan<S: State>(&self, id: Arc<str>) -> Plan<I, O, E, S> {
+        match self.clone() {
+            Callback::Immediate(f) => Plan::function(id, move |v| std::future::ready(f(v))),
+            Callback::Async(f) => Plan::function(id, move |v| f(v)),
         }
     }
 }

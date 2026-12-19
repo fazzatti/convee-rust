@@ -1,0 +1,18 @@
+[package]
+name = "convee-profile"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[features]
+allocations = ["dep:stats_alloc"]
+
+[dependencies]
+convee = { path = "../../convee", features = ["wasm"] }
+futures = "0.3"
+stats_alloc = { version = "=0.1.10", optional = true }
+
+[lints.rust]
+unsafe_code = "forbid"

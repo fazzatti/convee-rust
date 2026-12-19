@@ -125,6 +125,8 @@ python3 -B verification/benchmarks.py
 
 The [comparison](benchmarks.py) requires valid timings for the same 16 workload names. The `benchmark-trends` artifact contains both raw samples and `trends.json`. Compare Rust medians or Deno means over time on comparable machines. The sampling procedures differ, so their ratio cannot establish a speedup.
 
+For a same-machine Rust comparison, run `python3 -B verification/profile.py /path/to/baseline` with a trusted, clean checkout. CI uses [the pre-optimization SDK](https://github.com/fazzatti/convee-rust/commit/cbda0021665751bc43ebdc788c14324bc0b2ee0e). The [consumer](profile/src/main.rs) compiles against each tree with the same lockfile. Runs alternate in ABBA order with nine timed samples per run. Each operation is warmed up and its result checked. Separate builds use [stats_alloc](https://docs.rs/stats_alloc/0.1.10/stats_alloc/) over 64 iterations. Bytes describe heap allocation traffic, including positive resizes. They do not measure peak memory or retained memory. The 64 KiB case reuses a caller-owned vector. The batch runs ready futures on one thread with supervision disabled. The binding case measures the SDK adapter with an in-process stand-in and excludes engine work. Inspect raw samples in `target/profile.json` alongside the existing trends. Timing differences are diagnostic only.
+
 ## Formal scope
 
 [Kani harnesses](../convee/src/proofs) compile [the production decision functions and lifecycle drivers](../convee/src/core.rs) as their verification target. They use nondeterministic inputs, immediate futures for callback outcomes and explicit bounds for finite collections. [Dafny specifications](models) cover corresponding mathematical properties across sequences and state transitions.

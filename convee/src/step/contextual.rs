@@ -39,11 +39,17 @@ impl<I: Data, O: Data, E: Domain, S: State, M: Mode> Unit for Contextual<I, O, E
 impl<I: Data, O: Data, E: Domain, S: State, M: Mode> Base for Contextual<I, O, E, S, M> {}
 impl<I: Data, O: Data, E: Domain, S: State, M: Mode> Process<S> for Contextual<I, O, E, S, M> {
     fn plan(&self) -> Plan<I, O, E, S> {
-        match self.body.clone() {
+        self.body.context_plan(self.id())
+    }
+}
+
+impl<I: Data, O: Data, E: Domain, S: State> Callback<(I, Context<S>), O, E> {
+    fn context_plan(&self, id: Arc<str>) -> Plan<I, O, E, S> {
+        match self.clone() {
             Callback::Immediate(f) => {
-                Plan::domain(self.id(), move |v, ctx| std::future::ready(f((v, ctx))))
+                Plan::domain(id, move |v, ctx| std::future::ready(f((v, ctx))))
             }
-            Callback::Async(f) => Plan::domain(self.id(), move |v, ctx| f((v, ctx))),
+            Callback::Async(f) => Plan::domain(id, move |v, ctx| f((v, ctx))),
         }
     }
 }

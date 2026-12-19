@@ -544,14 +544,15 @@ async fn transform<T: Data, S: State, E: Domain, G: Gates>(
     phase: Phase,
     mut value: T,
     hooks: Vec<Transform<T, S, G>>,
-    snapshot: bool,
+    copy_value: bool,
 ) -> Outcome<T, G::Combined<E>> {
-    if !snapshot {
-        return Ok(value);
-    }
-    let record = |v: &T| match phase {
-        Phase::Input => ctx.input(Arc::new(v.clone())),
-        _ => ctx.output(Arc::new(v.clone())),
+    let record = |v: &T| {
+        if copy_value {
+            match phase {
+                Phase::Input => ctx.input(Arc::new(v.clone())),
+                _ => ctx.output(Arc::new(v.clone())),
+            }
+        }
     };
     record(&value);
     for (id, hook) in hooks {

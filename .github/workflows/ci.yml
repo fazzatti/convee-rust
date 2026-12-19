@@ -365,6 +365,14 @@ jobs:
         run: |
           cp examples/document/reference/.artifacts/bench.json target/typescript-bench.json
           python3 -B verification/benchmarks.py
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: fazzatti/convee-rust
+          ref: cbda0021665751bc43ebdc788c14324bc0b2ee0e
+          path: target/profile-baseline
+          persist-credentials: false
+      - name: Compare Rust time and allocations on the same runner
+        run: python3 -B verification/profile.py target/profile-baseline
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
@@ -373,6 +381,7 @@ jobs:
             target/bench.json
             target/typescript-bench.json
             target/trends.json
+            target/profile.json
           if-no-files-found: error
   branch-coverage:
     runs-on: ubuntu-latest
