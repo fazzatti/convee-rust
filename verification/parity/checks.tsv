@@ -16,7 +16,7 @@ task	coverage	coverage,branch-coverage,reference	both	Complete project totals, b
 task	bench	benchmarks	both	Require matching names and valid timings for all original workloads. Retain both raw reports.
 task	package:check	test,reference	both	Verify both Cargo packages and the original dry run without publication.
 task	verify	test,coverage,branch-coverage,models,proofs,reference	both	Combine test, coverage, static checks and proofs through the workflow.
-task	docs:examples	test,reference	both	Run documentation tests, external examples and TypeScript README checks.
+task	docs:examples	test,reference,lessons	both	Run documentation tests and the standalone lessons with exact output checks as well as TypeScript README checks.
 task	test:consumer	test,reference,deno-minimum	both	Check archives in an independent Cargo application and exercise the pinned isolated Deno consumer.
 task	test:resources	test,reference,deno-minimum	both	Native drop and retention assertions plus the original exposed-GC checks at both Deno versions.
 task	test:workers	test,compatibility,hosts,reference	both	Exercise native threads plus the original dedicated-worker suites and JS transports.

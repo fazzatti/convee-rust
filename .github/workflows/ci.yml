@@ -318,11 +318,30 @@ jobs:
           echo "4f01c74ed84b2dffd0b1d37012a62cdf2a92c96e25bdf8eec7fcc0d4d3eb7811  $RUNNER_TEMP/audit.tgz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/audit.tgz" -C "$RUNNER_TEMP" "$bundle/cargo-audit"
           export PATH="$RUNNER_TEMP/$bundle:$PATH"
-          cargo audit --deny unsound --file Cargo.lock
+          git ls-files -z Cargo.lock '*/Cargo.lock' > "$RUNNER_TEMP/manifests"
           while IFS= read -r -d '' file; do
             echo "Checking $file"
-            cargo audit --deny unsound --no-fetch --file "$file"
-          done < <(git ls-files -z '*/Cargo.lock')
+            cargo audit --deny unsound --deny yanked --file "$file" 2>&1 | tee "$RUNNER_TEMP/audit.log"
+            if grep -q '^error:' "$RUNNER_TEMP/audit.log"; then
+              echo "::error::Incomplete advisory or registry check for $file"
+              exit 1
+            fi
+          done < "$RUNNER_TEMP/manifests"
+
+  lessons:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          workspaces: examples
+          cache-on-failure: true
+      - run: python3 -B verification/examples.py
+      - run: cargo clippy --manifest-path examples/Cargo.toml --locked --all-targets --all-features -- -D warnings
+      - run: cargo run --manifest-path examples/Cargo.toml --locked --no-default-features --bin first-step
 
   test:
     runs-on: ubuntu-latest

@@ -1,6 +1,6 @@
 [workspace]
 members = ["convee", "convee-macros"]
-exclude = ["examples/document", "examples/document/reference/examples/rust-abi", "verification", "verification/abi"]
+exclude = ["examples", "examples/document", "examples/document/reference/examples/rust-abi", "verification", "verification/abi"]
 resolver = "3"
 
 [workspace.package]
