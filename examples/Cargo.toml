@@ -77,3 +77,59 @@ path = "errors/cleanup-trace.rs"
 name = "catalog-report"
 path = "errors/catalog-report.rs"
 required-features = ["reports"]
+
+[[bin]]
+name = "capability"
+path = "context/capability.rs"
+
+[[bin]]
+name = "capture-history"
+path = "context/capture-history.rs"
+
+[[bin]]
+name = "scoped-state"
+path = "context/scoped-state.rs"
+
+[[bin]]
+name = "shared-snapshot"
+path = "context/shared-snapshot.rs"
+
+[[bin]]
+name = "mixed-pipeline"
+path = "asynchronous/mixed-pipeline.rs"
+required-features = ["async"]
+
+[[bin]]
+name = "async-policy"
+path = "asynchronous/async-policy.rs"
+required-features = ["async"]
+
+[[bin]]
+name = "cancel-and-drain"
+path = "asynchronous/cancel-and-drain.rs"
+required-features = ["async"]
+
+[[bin]]
+name = "smol-adapter"
+path = "asynchronous/smol-adapter.rs"
+required-features = ["alternate"]
+
+[[bin]]
+name = "bounded-lookups"
+path = "concurrent/bounded-lookups.rs"
+required-features = ["async"]
+
+[[bin]]
+name = "settled-results"
+path = "concurrent/settled-results.rs"
+required-features = ["async"]
+
+[[bin]]
+name = "shared-budget"
+path = "concurrent/shared-budget.rs"
+required-features = ["async"]
+
+[[bin]]
+name = "shared-document"
+path = "concurrent/shared-document.rs"
+required-features = ["async"]

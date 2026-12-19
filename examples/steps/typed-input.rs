@@ -20,7 +20,9 @@ fn main() {
     // A bad size is an expected domain outcome. Inspect it without parsing
     // a display message or trying to allocate an image of that size.
     let failure = area((u32::MAX, 2)).unwrap_err();
-    let reason = failure.domain().expect("the checked multiply rejected this");
+    let reason = failure
+        .domain()
+        .expect("the checked multiply rejected this");
     assert_eq!(*reason, "image too large");
     println!("{pixels} pixels. Oversize request rejected with {reason}.");
 }

@@ -7,7 +7,7 @@ use convee::prelude::*;
 
 // A small, reusable input hook edits the current value for every printer.
 #[plugin(input)]
-fn lowercase(text: &mut String) {
+fn lowercase(text: &mut str) {
     text.make_ascii_lowercase();
 }
 

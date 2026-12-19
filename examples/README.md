@@ -15,6 +15,9 @@ You should see `7 pages need 4 sheets. Empty job needs 0.` The lesson asserts th
 - [Plugins and hook order](plugins/README.md) — Keep the body reusable. These examples change behavior for one caller, follow a recovery through every hook, and turn configuration into a reusable Rust type.
 - [Building and editing pipelines](pipelines/README.md) — Choose a builder for closures or named declarations for selectors. Each example compares an original call with a derived one so the scope of a change is visible.
 - [Failure handling and diagnostics](errors/README.md) — Work backwards from the caller’s decision. Distinguish rejection from recovery, preserve two failures from one invocation, then produce a logging projection.
+- [State, history and sharing](context/README.md) — Make a step’s dependencies explicit and choose which values survive its invocation. An application can keep snapshots without forcing every reader to copy a document.
+- [Async steps and runtime services](asynchronous/README.md) — One async child changes how the whole chain is called. These examples cover a mixed pipeline, asynchronous policies, supervised cancellation, and a second executor.
+- [Bounded concurrent work](concurrent/README.md) — Use futures for independent operations that spend time waiting. A split describes the jobs for this call. A join rebuilds one typed result.
 - [Rust guest and TypeScript host](document/README.md) — build a WIT component and exercise the same functions in two languages.
 
 ## Find a lesson
@@ -33,6 +36,18 @@ You should see `7 pages need 4 sheets. Empty job needs 0.` The lesson asserts th
 | [Tell input rejection from a body failure](errors/README.md#typed-recovery) | [typed-recovery.rs](errors/typed-recovery.rs) | `cargo run --locked --quiet --bin typed-recovery` |
 | [Preserve a primary failure and a cleanup failure](errors/README.md#cleanup-trace) | [cleanup-trace.rs](errors/cleanup-trace.rs) | `cargo run --locked --quiet --bin cleanup-trace` |
 | [Identify an error and serialize a report](errors/README.md#catalog-report) | [catalog-report.rs](errors/catalog-report.rs) | `cargo run --locked --quiet --features reports --bin catalog-report` |
+| [Supply a capability through a trait](context/README.md#capability) | [capability.rs](context/capability.rs) | `cargo run --locked --quiet --bin capability` |
+| [Choose what to remember](context/README.md#capture-history) | [capture-history.rs](context/capture-history.rs) | `cargo run --locked --quiet --bin capture-history` |
+| [Separate invocation data from plugin state](context/README.md#scoped-state) | [scoped-state.rs](context/scoped-state.rs) | `cargo run --locked --quiet --bin scoped-state` |
+| [Retain a version without copying it twice](context/README.md#shared-snapshot) | [shared-snapshot.rs](context/shared-snapshot.rs) | `cargo run --locked --quiet --bin shared-snapshot` |
+| [Add an async step to a synchronous pipeline](asynchronous/README.md#mixed-pipeline) | [mixed-pipeline.rs](asynchronous/mixed-pipeline.rs) | `cargo run --locked --quiet --features async --bin mixed-pipeline` |
+| [Recover asynchronously with context](asynchronous/README.md#async-policy) | [async-policy.rs](asynchronous/async-policy.rs) | `cargo run --locked --quiet --features async --bin async-policy` |
+| [Cancel work and wait for cleanup](asynchronous/README.md#cancel-and-drain) | [cancel-and-drain.rs](asynchronous/cancel-and-drain.rs) | `cargo run --locked --quiet --features async --bin cancel-and-drain` |
+| [Choose a runtime explicitly](asynchronous/README.md#smol-adapter) | [smol-adapter.rs](asynchronous/smol-adapter.rs) | `cargo run --locked --quiet --features alternate --bin smol-adapter` |
+| [Overlap I/O and preserve request order](concurrent/README.md#bounded-lookups) | [bounded-lookups.rs](concurrent/bounded-lookups.rs) | `cargo run --locked --quiet --features async --bin bounded-lookups` |
+| [Choose whether a join sees failures](concurrent/README.md#settled-results) | [settled-results.rs](concurrent/settled-results.rs) | `cargo run --locked --quiet --features async --bin settled-results` |
+| [Share an admission limit between requests](concurrent/README.md#shared-budget) | [shared-budget.rs](concurrent/shared-budget.rs) | `cargo run --locked --quiet --features async --bin shared-budget` |
+| [Split one document into differently typed jobs](concurrent/README.md#shared-document) | [shared-document.rs](concurrent/shared-document.rs) | `cargo run --locked --quiet --features async --bin shared-document` |
 
 ## Toolchains and features
 
@@ -51,4 +66,4 @@ Each source file contains all the application logic. Read the comments before ea
 
 ## Check every lesson
 
-From this directory on Rust 1.95 or later, run `python3 ../verification/examples.py` with Python 3.11 or later. It checks the commands, runs all 12 binaries and compares their output with the guides. The cross-language guest has a [separate setup](document/README.md).
+From this directory on Rust 1.95 or later, run `python3 ../verification/examples.py` with Python 3.11 or later. It checks the commands, runs all 24 binaries and compares their output with the guides. The cross-language guest has a [separate setup](document/README.md).

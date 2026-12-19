@@ -14,9 +14,8 @@ const MISSING: ErrorKind<u64> = ORDERS.define("MISSING", "Order unavailable");
 fn main() {
     // Keep structured metadata for the caller. A support screen can change
     // the wording without forcing callers to parse that wording.
-    let read = try_step(|id: u64| {
-        Err::<String, _>(MISSING.create(id).with_message("Order expired"))
-    });
+    let read =
+        try_step(|id: u64| Err::<String, _>(MISSING.create(id).with_message("Order expired")));
     let error = read(42).unwrap_err();
     let cause = error.domain().unwrap();
     assert!(MISSING.matches(cause));
