@@ -184,13 +184,11 @@ fn readers_and_editors(label: &str, capture: Capture) {
         .with_plugin(inspect_result)
         .with_plugin(inspect_result);
     let flow = pipe(pipe(inspect)).then(observe.clone());
-    let recovered = try_step(|bytes: Vec<u8>| {
-        if bytes[0] == 7 {
-            Ok(7u32)
-        } else {
-            Err(0u8)
-        }
-    })
+    let recovered = try_step(
+        |bytes: Vec<u8>| {
+            if bytes[0] == 7 { Ok(7u32) } else { Err(0u8) }
+        },
+    )
     .with_plugin(plugin().recover(|_: u8| 1u32))
     .with_plugin(plugin().on_finally(|| {}));
     let source = vec![7; 65536];
@@ -479,7 +477,13 @@ fn main() {
         (Capture::Outputs, "outputs"),
         (Capture::All, "all"),
     ] {
-        for kind in ["readers", "editors", "validators", "cleanup", "nested readers"] {
+        for kind in [
+            "readers",
+            "editors",
+            "validators",
+            "cleanup",
+            "nested readers",
+        ] {
             readers_and_editors(&format!("64 KiB {kind} {label}"), capture);
         }
     }
