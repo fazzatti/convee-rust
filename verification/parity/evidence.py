@@ -22,6 +22,21 @@ def targets():
     }
     hits = Counter()
     required = {"abi": set(), "sdk": set()}
+
+    def check_links(key, links):
+        for link in links:
+            if link.startswith("reject:"):
+                require(link.removeprefix("reject:") in negatives, (key, link))
+            elif link.startswith("rust:"):
+                require(link.removeprefix("rust:") in rust, (key, link))
+            elif link.startswith("tool:"):
+                name = link.removeprefix("tool:")
+                require(name in tools and (SDK / tools[name]).is_file(), (key, link))
+            else:
+                suite, _, name = link.partition("/")
+                require(suite in required and re.fullmatch(r"\w+", name), (key, link))
+                required[suite].add(name)
+
     for case, row in zip(cases, rows, strict=True):
         key, kind = case["source"], case["kind"]
         route, scope = row["route"], row["scope"]
@@ -42,18 +57,15 @@ def targets():
         require((links == ["-"]) == (route == "reference"), key)
         if route == "reference":
             continue
-        for link in links:
-            if link.startswith("reject:"):
-                require(link.removeprefix("reject:") in negatives, (key, link))
-            elif link.startswith("rust:"):
-                require(link.removeprefix("rust:") in rust, (key, link))
-            elif link.startswith("tool:"):
-                name = link.removeprefix("tool:")
-                require(name in tools and (SDK / tools[name]).is_file(), (key, link))
-            else:
-                suite, _, name = link.partition("/")
-                require(suite in required and re.fullmatch(r"\w+", name), (key, link))
-                required[suite].add(name)
+        check_links(key, links)
+    originals = {c["source"] for c in cases if c["kind"] == "it"}
+    for row in read_table("capabilities.tsv"):
+        key, links = row["capability"], row["evidence"].split(",")
+        require(len(links) == len(set(links)), f"duplicate capability evidence {key}")
+        if row["route"] == "reference":
+            require(all(x.startswith("ts:") and x[3:] in originals for x in links), key)
+        else:
+            check_links(key, links)
     require(hits == {"native": 415, "adapted": 586, "reference": 31}, f"review routes {hits}")
     print(f"Checked {len(rows)} routes, BDD cases by scope: {dict(hits)}")
     return required

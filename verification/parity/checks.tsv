@@ -1,0 +1,51 @@
+kind	name	jobs	route	policy
+task	check	test,compatibility	adapted	Check the core, seven isolated features, complete runtime and supported toolchain matrix.
+task	lint	test,interop	adapted	Run Clippy with warnings denied for the workspace, guest and ABI tests.
+task	fmt	test,reference	adapted	Check Rust sources, TypeScript drivers and pinned formatting.
+task	docs	test	adapted	Build rustdoc with warnings denied and deny missing docs in both crates.
+task	test	test,reference	both	Run all Rust features and the complete pinned BDD suite with exact registration counts.
+task	test:unit	test,reference	both	Crate-local test modules and original BDD unit cases also run within their broader suites.
+task	test:integration	test,interop,hosts	both	Native, external consumer, guest, ABI and JavaScript runtime tests exercise real boundaries.
+task	test:types	interop,reference	both	Positive type consumers, all TypeScript rejections, expected Rust diagnostics and WIT assertions.
+task	test:tooling	reference,branch-coverage,runtime-mutations,test	both	Original tool tests plus Rust parser tests and Python negative controls.
+task	test:architecture	test,reference	both	Module boundaries, feature isolation, export snapshots and archive composition.
+task	test:depth	test,reference,deno-minimum	both	All sixteen shapes through depth 100 in each language. Reports record elapsed time.
+task	test:stress	test,interop,reference	both	Run the original seeded properties, replay their exact inputs and check independent Rust models.
+task	test:mutation	runtime-mutations,reference-mutations	both	Baseline-first fault injection, exact test failure classification and downloadable reports.
+task	coverage	coverage,branch-coverage,reference	both	Complete project totals, branch outcomes and CRAP line proxy. Complexity above 20 fails.
+task	bench	benchmarks	both	Require matching names and valid timings for all original workloads. Retain both raw reports.
+task	package:check	test,reference	both	Verify both Cargo packages and the original dry run without publication.
+task	verify	test,coverage,branch-coverage,models,proofs,reference	both	Combine test, coverage, static checks and proofs through the workflow.
+task	docs:examples	test,reference	both	Run documentation tests, external examples and TypeScript README checks.
+task	test:consumer	test,reference,deno-minimum	both	Check archives in an independent Cargo application and exercise the pinned isolated Deno consumer.
+task	test:resources	test,reference,deno-minimum	both	Native drop and retention assertions plus the original exposed-GC checks at both Deno versions.
+task	test:workers	test,compatibility,hosts,reference	both	Exercise native threads plus the original dedicated-worker suites and JS transports.
+task	test:runtime	hosts,compatibility	both	Exercise native targets, JS consumers, actual Rust guest and dedicated JS workers.
+task	test:wasm	interop,test,reference,reference-components	both	Rebuild WIT fixtures, exercise custom bindings, Wasmtime and Jco.
+task	wasm:build	interop,reference-components	both	Build the Rust document guest, ABI guest and original text, host, ABI and component-pair fixtures.
+task	formal:setup	proofs,models,reference	both	Pinned solver bundles, Kani and the original LemmaScript setup.
+task	verify:formal	models,proofs,reference	both	Prove native decisions, models, original contracts and shared laws.
+task	formal:audit	proofs,models,reference	both	Inventory checked functions, models, proof controls and translated contracts.
+task	test:formal	proofs,models,reference	both	Require intended counterexamples across Rust, models and the pinned TypeScript workflow.
+task	test:verify	test,proofs,models,reference	both	Runtime suites and formal tasks are independent required checks.
+task	verify:quality	test,coverage,branch-coverage,reference	both	Each constituent quality task has a Rust or reference check.
+task	package:release	test,reference	adapted	Cargo package archives are inspected byte for byte. Only the dry run of the reference command executes.
+task	package:publish	-	external	JSR is specific to the JS package. No credentials, release, registry write or tag operation.
+task	package:prepare	test	adapted	Cargo archives omit proof suites and integration fixtures. Private cfg(test) modules stay in the Rust source.
+ci	formal	proofs,models,reference	both	Reproduce the LemmaScript translations, all original fault controls, Rust harnesses and model proofs.
+ci	tests	test,reference,deno-minimum	both	Deno 2.6.0 and 2.9.6, Rust stable and minimum portable toolchain via compatibility.
+ci	rust-wasm	interop,reference-components	both	Independent component rebuilds and generated bindings run against real hosts.
+ci	quality	test,coverage,branch-coverage,reference	both	Static analysis, docs, depth, dependencies, package and local coverage gates. External reporting is separate.
+ci	stress	test,reference,interop	both	Original 60000 inputs plus native differential replay and model checks.
+ci	mutation	runtime-mutations,reference-mutations	both	Keep the original runtime mutations and a Rust-specific mutation campaign.
+ci	resources	reference,deno-minimum,test	both	Two Deno configurations, native drop probes and external compiler-depth reports.
+ci	benchmarks	benchmarks	both	Both raw timing reports and a matched table of trends.
+ci	node	hosts	both	Run original ESM consumers and rebuilt Rust guest on Node 22.12.0 and 24.1.0.
+ci	bun	hosts	both	Run original ESM consumers and rebuilt Rust guest on Bun 1.4.3.
+ci	browsers	hosts	both	Use Vite development and production builds with Chromium, Firefox and WebKit. Check original consumers and rebuilt guest.
+publish	quality	test,coverage,branch-coverage,reference	adapted	The quality workflow runs on pushes and pull requests. It cannot write to the registry.
+publish	detect-version	test	adapted	Verify workspace version lockstep and normalized manifests. Version selection and tag deduplication remain release decisions.
+publish	publish	-	external	No registry, tag or GitHub release automation is enabled.
+policy	project	coverage,branch-coverage	adapted	Every included production file must be present. The local project gate permits zero uncovered lines.
+policy	patch	coverage,branch-coverage	adapted	Full instrumentation gates include every measured changed line. There is no external diff calculation.
+policy	upload	-	external	CI archives LCOV, HTML and JSON. No data is sent to Codecov and no PR comment is posted.

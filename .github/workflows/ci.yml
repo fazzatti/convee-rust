@@ -30,8 +30,16 @@ jobs:
         working-directory: examples/document/reference
         run: |
           deno check --config=deno.json ../../../verification/parity/surface.ts
-          deno run --config=deno.json --allow-env --allow-read=src,deno.json ../../../verification/parity/surface.ts > "$RUNNER_TEMP/surface.json"
-          jq -c '.declarations[] | select(.members | length > 0) | [.name, .members]' "$RUNNER_TEMP/surface.json"
+          deno run --config=deno.json --allow-env=TSC_WATCHFILE,TSC_WATCHDIRECTORY,TSC_NONPOLLING_WATCHER,NODE_INSPECTOR_IPC,VSCODE_INSPECTOR_OPTIONS,NODE_ENV,TSC_WATCH_POLLINGINTERVAL_LOW,TSC_WATCH_POLLINGINTERVAL_MEDIUM,TSC_WATCH_POLLINGINTERVAL_HIGH,TSC_WATCH_POLLINGCHUNKSIZE_LOW,TSC_WATCH_POLLINGCHUNKSIZE_MEDIUM,TSC_WATCH_POLLINGCHUNKSIZE_HIGH,TSC_WATCH_UNCHANGEDPOLLTHRESHOLDS_LOW,TSC_WATCH_UNCHANGEDPOLLTHRESHOLDS_MEDIUM,TSC_WATCH_UNCHANGEDPOLLTHRESHOLDS_HIGH --allow-read=src,deno.json ../../../verification/parity/surface.ts > "$RUNNER_TEMP/surface.json"
+          python3 -B ../../../verification/parity/surface.py "$RUNNER_TEMP/surface.json"
+          python3 -B ../../../verification/parity/surface_unit_test.py "$RUNNER_TEMP/surface.json"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: sdk-parity
+          path: |
+            target/parity/
+            verification/parity/*.tsv
+          if-no-files-found: error
       - run: git ls-files -z '*.ts' '*.mjs' | xargs -0 deno fmt --check
       - name: Verify TypeScript formatting, lint, API docs and package dry run
         working-directory: examples/document/reference
@@ -109,6 +117,7 @@ jobs:
           test -s generated/document.component.wasm
           node build-abi.mjs
           node reference-imports.mjs
+          cp reference/examples/JCO-LICENSE generated/JCO-LICENSE
       - working-directory: examples/document
         run: |
           deno test --config=deno.json --allow-read=generated --allow-env=JCO_DEBUG document.integration.test.ts
@@ -130,6 +139,7 @@ jobs:
         with:
           name: rebuilt-wasm
           path: |
+            examples/document/generated/JCO-LICENSE
             examples/document/generated/*.wasm
             examples/document/generated/*.js
             examples/document/generated/modules.ts
@@ -217,6 +227,53 @@ jobs:
           deno task test:types
           deno task test
           deno task test:consumer
+          deno task test:resources
+          deno task test:depth
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: deno-2.6.0-depth-and-consumer
+          include-hidden-files: true
+          path: |
+            examples/document/reference/.artifacts/type-depth/report.json
+            examples/document/reference/.artifacts/package-consumer/report.json
+          if-no-files-found: error
+  reference-components:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      RUSTUP_TOOLCHAIN: "1.96.0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: fazzatti/convee
+          ref: 8309494b229c7e74bc932cfe20e8bf6e3bc59e59
+          path: examples/document/reference
+          persist-credentials: false
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
+        with:
+          deno-version: "2.9.6"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: "24.1.0"
+      - run: rustup toolchain install 1.96.0 --profile minimal --target wasm32-unknown-unknown
+      - working-directory: examples/document/reference
+        run: |
+          deno task wasm:build
+          deno task test:wasm
+          deno task test:types
+          deno task test:consumer
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: typescript-rebuilt-components
+          include-hidden-files: true
+          path: |
+            examples/document/reference/examples/*/generated/
+            examples/document/reference/examples/JCO-LICENSE
+            examples/document/reference/.artifacts/package-consumer/report.json
+          if-no-files-found: error
   compatibility:
     strategy:
       fail-fast: false

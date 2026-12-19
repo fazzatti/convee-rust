@@ -1,0 +1,50 @@
+source	route	task	jobs	scope
+.codecov.yml	reference	coverage	coverage,branch-coverage	The project gate covers all instrumented lines, including changes. External upload and PR comments stay disabled.
+.gitattributes	reference	wasm:build	reference-components	Generated guest assets stay outside Git in Rust.
+.github/workflows/ci.yml	adapted	verify	test	The checks inventory maps every quality job.
+.github/workflows/publish.yml	external	package:publish	-	No automatic release or registry writes.
+.gitignore	adapted	package:check	test	Cargo, generated guests, environment files and local reports are excluded.
+.vscode/settings.json	reference	check	reference	Deno editor activation is specific to the TypeScript workspace.
+examples/JCO-LICENSE	reference	wasm:build	reference-components	Carry the reference toolchain notice alongside generated interoperability artifacts.
+examples/component-pair/generated/modules.ts	reference	wasm:build	reference-components,interop	Linked core modules. Regenerated in the pinned host toolchain and exercised by the original consumers.
+examples/component-pair/generated/pair.core.wasm	reference	wasm:build	reference-components,interop	Linked core modules. Regenerated in the pinned host toolchain and exercised by the original consumers.
+examples/component-pair/generated/pair.core2.wasm	reference	wasm:build	reference-components,interop	Linked core modules. Regenerated in the pinned host toolchain and exercised by the original consumers.
+examples/component-pair/generated/pair.d.ts	reference	wasm:build	reference-components,interop	Linked core modules. Regenerated in the pinned host toolchain and exercised by the original consumers.
+examples/component-pair/generated/pair.js	reference	wasm:build	reference-components,interop	Linked core modules. Regenerated in the pinned host toolchain and exercised by the original consumers.
+examples/component-pair/pair.wat	both	wasm:build	reference-components,interop	Linked core modules. The native interoperability suite checks the corresponding behavior.
+examples/rust-abi/.gitignore	both	wasm:build	reference-components,interop	Canonical ABI profile. The native interoperability suite checks the corresponding behavior.
+examples/rust-abi/Cargo.lock	both	wasm:build	reference-components,interop	Canonical ABI profile. The native interoperability suite checks the corresponding behavior.
+examples/rust-abi/Cargo.toml	both	wasm:build	reference-components,interop	Canonical ABI profile. The native interoperability suite checks the corresponding behavior.
+examples/rust-abi/bindings.ts	both	wasm:build	reference-components,interop	Canonical ABI profile. The native interoperability suite checks the corresponding behavior.
+examples/rust-abi/generated/abi.core.wasm	reference	wasm:build	reference-components,interop	Canonical ABI profile. Regenerated in the pinned host toolchain and exercised by the original consumers.
+examples/rust-abi/generated/abi.core2.wasm	reference	wasm:build	reference-components,interop	Canonical ABI profile. Regenerated in the pinned host toolchain and exercised by the original consumers.
+examples/rust-abi/generated/abi.core3.wasm	reference	wasm:build	reference-components,interop	Canonical ABI profile. Regenerated in the pinned host toolchain and exercised by the original consumers.
+examples/rust-abi/generated/abi.d.ts	reference	wasm:build	reference-components,interop	Canonical ABI profile. Regenerated in the pinned host toolchain and exercised by the original consumers.
+examples/rust-abi/generated/abi.js	reference	wasm:build	reference-components,interop	Canonical ABI profile. Regenerated in the pinned host toolchain and exercised by the original consumers.
+examples/rust-abi/generated/modules.ts	reference	wasm:build	reference-components,interop	Canonical ABI profile. Regenerated in the pinned host toolchain and exercised by the original consumers.
+examples/rust-abi/src/lib.rs	both	wasm:build	reference-components,interop	Canonical ABI profile. The native interoperability suite checks the corresponding behavior.
+examples/rust-abi/wit/world.wit	both	wasm:build	reference-components,interop	Canonical ABI profile. The native interoperability suite checks the corresponding behavior.
+examples/rust-host/.gitignore	both	wasm:build	reference-components,interop	Imported host callbacks. The native interoperability suite checks the corresponding behavior.
+examples/rust-host/Cargo.lock	both	wasm:build	reference-components,interop	Imported host callbacks. The native interoperability suite checks the corresponding behavior.
+examples/rust-host/Cargo.toml	both	wasm:build	reference-components,interop	Imported host callbacks. The native interoperability suite checks the corresponding behavior.
+examples/rust-host/generated/host.core.wasm	reference	wasm:build	reference-components,interop	Imported host callbacks. Regenerated in the pinned host toolchain and exercised by the original consumers.
+examples/rust-host/generated/host.d.ts	reference	wasm:build	reference-components,interop	Imported host callbacks. Regenerated in the pinned host toolchain and exercised by the original consumers.
+examples/rust-host/generated/host.js	reference	wasm:build	reference-components,interop	Imported host callbacks. Regenerated in the pinned host toolchain and exercised by the original consumers.
+examples/rust-host/generated/modules.ts	reference	wasm:build	reference-components,interop	Imported host callbacks. Regenerated in the pinned host toolchain and exercised by the original consumers.
+examples/rust-host/src/lib.rs	both	wasm:build	reference-components,interop	Imported host callbacks. The native interoperability suite checks the corresponding behavior.
+examples/rust-host/wit/world.wit	both	wasm:build	reference-components,interop	Imported host callbacks. The native interoperability suite checks the corresponding behavior.
+examples/rust-text/.gitignore	both	wasm:build	reference-components,interop	Rust text, worker and Jco example. The native interoperability suite checks the corresponding behavior.
+examples/rust-text/Cargo.lock	both	wasm:build	reference-components,interop	Rust text, worker and Jco example. The native interoperability suite checks the corresponding behavior.
+examples/rust-text/Cargo.toml	both	wasm:build	reference-components,interop	Rust text, worker and Jco example. The native interoperability suite checks the corresponding behavior.
+examples/rust-text/bindings.ts	both	wasm:build	reference-components,interop	Rust text, worker and Jco example. The native interoperability suite checks the corresponding behavior.
+examples/rust-text/build.mjs	both	wasm:build	reference-components,interop	Rust text, worker and Jco example. The native interoperability suite checks the corresponding behavior.
+examples/rust-text/document.worker.ts	both	wasm:build	reference-components,interop	Rust text, worker and Jco example. The native interoperability suite checks the corresponding behavior.
+examples/rust-text/generated/modules.ts	reference	wasm:build	reference-components,interop	Rust text, worker and Jco example. Regenerated in the pinned host toolchain and exercised by the original consumers.
+examples/rust-text/generated/text.core.wasm	reference	wasm:build	reference-components,interop	Rust text, worker and Jco example. Regenerated in the pinned host toolchain and exercised by the original consumers.
+examples/rust-text/generated/text.d.ts	reference	wasm:build	reference-components,interop	Rust text, worker and Jco example. Regenerated in the pinned host toolchain and exercised by the original consumers.
+examples/rust-text/generated/text.js	reference	wasm:build	reference-components,interop	Rust text, worker and Jco example. Regenerated in the pinned host toolchain and exercised by the original consumers.
+examples/rust-text/main.ts	both	wasm:build	reference-components,interop	Rust text, worker and Jco example. The native interoperability suite checks the corresponding behavior.
+examples/rust-text/package-lock.json	both	wasm:build	reference-components,interop	Rust text, worker and Jco example. The native interoperability suite checks the corresponding behavior.
+examples/rust-text/package.json	both	wasm:build	reference-components,interop	Rust text, worker and Jco example. The native interoperability suite checks the corresponding behavior.
+examples/rust-text/src/lib.rs	both	wasm:build	reference-components,interop	Rust text, worker and Jco example. The native interoperability suite checks the corresponding behavior.
+examples/rust-text/wit/world.wit	both	wasm:build	reference-components,interop	Rust text, worker and Jco example. The native interoperability suite checks the corresponding behavior.
