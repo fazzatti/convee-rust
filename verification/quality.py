@@ -87,7 +87,7 @@ def build(data, files, functions):
         summary = by_file[path]
         misses = [line for line, hits in lines.items() if not hits]
         check(len(lines) == summary["lines"]["count"] and
-              len(lines) - len(misses) == summary["lines"]["covered"], f"stale LCOV for {path}")
+              len(lines) - len(misses) == summary["lines"]["covered"], f"stale LCOV for {path}: {len(lines)} lines, {len(misses)} missed vs {summary['lines']}")
         rows.append(dict(file=str(path), lines=len(lines), covered=len(lines) - len(misses),
                          missing=misses, branches=summary["branches"]["count"],
                          coveredBranches=summary["branches"]["covered"],
@@ -142,6 +142,9 @@ def main(llvm_json, lcov, output):
     [data] = json.loads(llvm_json.read_text())["data"]
     files = read_lines(lcov.read_text(), expected)
     functions, imports = scan(expected)
+    print(f"Inspected {len(functions)} Rust definitions using syn", flush=True)
+    for f in sorted(functions, key=lambda f: -f["complexity"])[:10]:
+        print(f"{f['file']}:{f['line']} {f['name']} complexity={f['complexity']}", flush=True)
     report = build(data, files, functions)
     report["imports"] = {path: sorted(names) for path, names in sorted(imports.items())}
     publish(report, output)

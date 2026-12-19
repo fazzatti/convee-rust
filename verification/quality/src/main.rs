@@ -157,6 +157,10 @@ impl<'ast> Visit<'ast> for Inventory {
     fn visit_macro(&mut self, node: &'ast Macro) {
         let name = node.path.segments.last().unwrap().ident.to_string();
         match name.as_str() {
+            "thread_local" => {
+                let items: syn::File = node.parse_body().expect("thread-local declarations");
+                self.visit_file(&items);
+            }
             "matches" => {
                 let Matches(value, guard) = node.parse_body().expect("matches! arguments");
                 self.decisions(1);

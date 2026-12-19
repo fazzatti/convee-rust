@@ -39,6 +39,7 @@ fn nested_items_have_their_own_decisions_and_coordinates() {
 #[test]
 fn count_trait_defaults_impls_macros_and_async_await_without_text_matches() {
     let src = r#"
+        thread_local! { static LOCAL: T = new(|| 1); }
         trait P {
             fn signature();
             fn identity() { let _ = "if || while && match ?"; }
@@ -54,7 +55,7 @@ fn count_trait_defaults_impls_macros_and_async_await_without_text_matches() {
         }
         async fn finish() { async move { work().await? }.await }
     "#;
-    assert_eq!(scores(src), [1, 6, 2]);
+    assert_eq!(scores(src), [1, 1, 6, 2]);
     assert!(analyze("fn broken(").is_err());
 }
 

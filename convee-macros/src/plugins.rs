@@ -119,6 +119,176 @@ fn parse(attr: Tokens, item: Item) -> syn::Result<Hooks> {
     }
 }
 
+// Type parameters may have different local names for the same application state.
+// Accumulate their constraints before emitting one Install implementation.
+#[derive(Default)]
+struct Requirements {
+    params: std::collections::BTreeMap<String, Tokens>,
+    bounds: Vec<Tokens>,
+    state: Option<Type>,
+}
+
+impl Requirements {
+    fn collect(&mut self, sig: &Signature) -> syn::Result<()> {
+        for parameter in &sig.generics.params {
+            let syn::GenericParam::Type(t) = parameter else {
+                return Err(Error::new_spanned(
+                    parameter,
+                    "expected a state type parameter",
+                ));
+            };
+            let name = &t.ident;
+            let bounds = &t.bounds;
+            self.params.insert(name.to_string(), quote!(#name));
+            if !bounds.is_empty() {
+                self.bounds.push(quote!(#name: #bounds));
+            }
+        }
+        if let Some(clause) = &sig.generics.where_clause {
+            self.bounds
+                .extend(clause.predicates.iter().map(|p| quote!(#p)));
+        }
+        Ok(())
+    }
+}
+
+fn value_argument(
+    kind: &str,
+    parameter: &syn::PatType,
+    first: bool,
+    unit: bool,
+) -> syn::Result<Tokens> {
+    let x = if first { quote!(__v) } else { quote!(__i) };
+    let borrow = borrowed(&parameter.ty);
+    if kind == "error" && !first && borrow.is_none_or(|r| r.mutability.is_some()) {
+        return Err(Error::new_spanned(
+            parameter,
+            "borrow the effective input as &T in an error hook",
+        ));
+    }
+    Ok(match borrow {
+        Some(r) if r.mutability.is_some() => quote!(&mut #x),
+        Some(_) => quote!(&#x),
+        None if unit && matches!(kind, "input" | "output") => {
+            quote!(::std::clone::Clone::clone(&#x))
+        }
+        None => x,
+    })
+}
+
+struct Invocation {
+    values: Vec<Type>,
+    call: Tokens,
+    output: Type,
+    next: Type,
+    fallible: bool,
+    unit: bool,
+}
+
+fn invocation(
+    kind: &str,
+    sig: &Signature,
+    method: Tokens,
+    requirements: &mut Requirements,
+) -> syn::Result<Invocation> {
+    let (output, next, fallible) = result(&sig.output);
+    let unit = matches!(&output,Type::Tuple(t) if t.elems.is_empty());
+    let mut injected = false;
+    let mut args = vec![];
+    let mut values = vec![];
+    for arg in &sig.inputs {
+        let FnArg::Typed(p) = arg else { continue };
+        let t = payload(&p.ty);
+        if let Some(ctx) = params(&t, "Context") {
+            if injected {
+                return Err(Error::new_spanned(
+                    p,
+                    "only one context can be injected per hook",
+                ));
+            }
+            injected = true;
+            requirements.state = Some(ctx.into_iter().next().unwrap_or_else(|| parse_quote!(())));
+            args.push(inject_context(&p.ty)?);
+        } else {
+            args.push(value_argument(kind, p, values.is_empty(), unit)?);
+            values.push(t);
+        }
+    }
+    let max_values = match kind {
+        "finally" => 0,
+        "error" => 2,
+        _ => 1,
+    };
+    if values.len() > max_values {
+        return Err(Error::new_spanned(
+            sig,
+            "too many value parameters for this hook",
+        ));
+    }
+    let wait = sig.asyncness.map(|_| quote!(.await));
+    Ok(Invocation {
+        values,
+        call: quote!(#method(#(#args),*) #wait),
+        output,
+        next,
+        fallible,
+        unit,
+    })
+}
+
+fn gate(kind: &str, id: &Tokens, hook: Invocation, gates: &mut Tokens) -> Tokens {
+    let Invocation {
+        call,
+        next,
+        fallible,
+        unit,
+        ..
+    } = hook;
+    if fallible {
+        *gates = quote!(::convee::Either<#next,#gates>);
+        let attach = format_ident!("try_{}", kind);
+        let out = if unit {
+            quote!(#call.map(|()|__v))
+        } else {
+            call
+        };
+        quote! {
+            let __config=self.clone();
+            let mut __plan=__plan.#attach(#id.into(),move |mut __v, __ctx|async move{#out});
+        }
+    } else {
+        let add = format_ident!("add_{}", kind);
+        let out = if unit { quote!(#call;__v) } else { call };
+        quote! {
+            let __config=self.clone();
+            __plan.#add(#id.into(),move |mut __v, __ctx|async move { #out });
+        }
+    }
+}
+
+fn finalizer(id: &Tokens, hook: Invocation) -> Tokens {
+    let call = hook.call;
+    let out = if hook.fallible {
+        quote!(#call.map_err(|e|__ctx.failure(e)))
+    } else {
+        quote!(Ok(#call))
+    };
+    quote! {
+        let __config=self.clone();
+        __plan.add_finally(#id.into(),move |__ctx|async move{#out});
+    }
+}
+
+fn recover(id: &Tokens, call: Tokens, fallible: bool) -> Tokens {
+    let call = if fallible { call } else { quote!(Ok(#call)) };
+    quote!({
+        let __config=self.clone();
+        __plan.recover(#id.into(),Box::new(move |(__err,__i),__ctx|Box::pin(async move {
+            ::convee::plugin::replace_async(__err,|mut __v|async move{#call}).await
+        })))
+    })
+}
+
 pub(crate) fn expand(attr: Tokens, item: Item) -> syn::Result<Tokens> {
     let Hooks {
         def,
@@ -142,162 +312,48 @@ pub(crate) fn expand(attr: Tokens, item: Item) -> syn::Result<Tokens> {
     let mut gates = quote!(__D::Gates);
     let mut recovery = quote!(__plan);
     let mut seen = std::collections::HashSet::new();
-    let mut state = None;
-    let mut extra_params = std::collections::BTreeMap::new();
-    let mut requirements = Vec::new();
+    let mut requirements = Requirements::default();
     for (kind, mut sig, method) in methods {
         normalize_state(&mut sig);
         if !seen.insert(kind.clone()) {
             return Err(Error::new_spanned(sig, "duplicate hook"));
         }
-        for parameter in &sig.generics.params {
-            let syn::GenericParam::Type(t) = parameter else {
-                return Err(Error::new_spanned(
-                    parameter,
-                    "expected a state type parameter",
-                ));
-            };
-            let name = &t.ident;
-            let bounds = &t.bounds;
-            extra_params.insert(name.to_string(), quote!(#name));
-            if !bounds.is_empty() {
-                requirements.push(quote!(#name: #bounds));
-            }
-        }
-        if let Some(clause) = &sig.generics.where_clause {
-            requirements.extend(clause.predicates.iter().map(|p| quote!(#p)));
-        }
-        let (output, next, fallible) = result(&sig.output);
-        let unit = matches!(&output,Type::Tuple(t) if t.elems.is_empty());
-        let mut injected = false;
-        let mut args = vec![];
-        let mut values = vec![];
-        for arg in &sig.inputs {
-            if let FnArg::Typed(p) = arg {
-                let t = payload(&p.ty);
-                if let Some(ctx) = params(&t, "Context") {
-                    if injected {
-                        return Err(Error::new_spanned(
-                            p,
-                            "only one context can be injected per hook",
-                        ));
-                    }
-                    injected = true;
-                    state = Some(ctx.into_iter().next().unwrap_or_else(|| parse_quote!(())));
-                    args.push(inject_context(&p.ty)?);
-                } else {
-                    let x = if values.is_empty() {
-                        quote!(__v)
-                    } else {
-                        quote!(__i)
-                    };
-                    let borrow = borrowed(&p.ty);
-                    if kind == "error"
-                        && !values.is_empty()
-                        && borrow.is_none_or(|r| r.mutability.is_some())
-                    {
-                        return Err(Error::new_spanned(
-                            p,
-                            "borrow the effective input as &T in an error hook",
-                        ));
-                    }
-                    args.push(match borrow {
-                        Some(r) if r.mutability.is_some() => quote!(&mut #x),
-                        Some(_) => quote!(&#x),
-                        None if unit && matches!(kind.as_str(), "input" | "output") => {
-                            quote!(::std::clone::Clone::clone(&#x))
-                        }
-                        None => x,
-                    });
-                    values.push(t);
-                }
-            }
-        }
-        let max_values = match kind.as_str() {
-            "finally" => 0,
-            "error" => 2,
-            _ => 1,
-        };
-        if values.len() > max_values {
-            return Err(Error::new_spanned(
-                &sig,
-                "too many value parameters for this hook",
-            ));
-        }
-        let wait = if sig.asyncness.is_some() {
-            async_hook = true;
-            quote!(.await)
-        } else {
-            quote!()
-        };
-        let call = quote!(#method(#(#args),*) #wait);
+        requirements.collect(&sig)?;
+        let hook = invocation(&kind, &sig, method, &mut requirements)?;
+        async_hook |= sig.asyncness.is_some();
         match kind.as_str() {
-            "input" | "output" | "finally" => {
-                let add = format_ident!("add_{}", kind);
-                let arg = if kind == "finally" {
-                    phases.push(quote!(::convee::Phase::Finally));
-                    quote!()
+            "input" | "output" => {
+                let t = hook
+                    .values
+                    .first()
+                    .ok_or_else(|| Error::new_spanned(&sig, "expected a value"))?;
+                if kind == "input" {
+                    input_type = Some(t.clone());
+                    phases.push(quote!(::convee::Phase::Input));
                 } else {
-                    let t = values
-                        .first()
-                        .ok_or_else(|| Error::new_spanned(&sig, "expected a value"))?;
-                    if kind == "input" {
-                        input_type = Some(t.clone());
-                        phases.push(quote!(::convee::Phase::Input));
-                    } else {
-                        output_type = Some(t.clone());
-                        phases.push(quote!(::convee::Phase::Output));
-                    }
-                    quote!(mut __v,)
-                };
-                if kind == "finally" {
-                    let out = if fallible {
-                        quote!(#call.map_err(|e|__ctx.failure(e)))
-                    } else {
-                        quote!(Ok(#call))
-                    };
-                    callbacks.push(quote! {
-                        let __config=self.clone();
-                        __plan.#add(#id.into(),move |__ctx|async move{#out});
-                    });
-                } else if fallible {
-                    gates = quote!(::convee::Either<#next,#gates>);
-                    let attach = format_ident!("try_{}", kind);
-                    let out = if unit {
-                        quote!(#call.map(|()|__v))
-                    } else {
-                        call
-                    };
-                    callbacks.push(quote! {
-                        let __config=self.clone();
-                        let mut __plan=__plan.#attach(#id.into(),move |#arg __ctx|async move{#out});
-                    });
-                } else {
-                    let out = if unit { quote!(#call;__v) } else { call };
-                    callbacks.push(quote! {
-                        let __config=self.clone();
-                        __plan.#add(#id.into(),move |#arg __ctx|async move { #out });
-                    });
+                    output_type = Some(t.clone());
+                    phases.push(quote!(::convee::Phase::Output));
                 }
+                callbacks.push(gate(&kind, &id, hook, &mut gates));
+            }
+            "finally" => {
+                phases.push(quote!(::convee::Phase::Finally));
+                callbacks.push(finalizer(&id, hook));
             }
             "error" => {
-                let t = values
+                let t = hook
+                    .values
                     .first()
                     .ok_or_else(|| Error::new_spanned(&sig, "expected an error"))?;
                 constraints.push(quote!(BodyError=#t));
-                output_type = Some(output);
-                if let Some(i) = values.get(1) {
+                output_type = Some(hook.output);
+                if let Some(i) = hook.values.get(1) {
                     input_type = Some(i.clone())
                 }
+                let next = hook.next;
                 error = quote!(#next);
                 phases.push(quote!(::convee::Phase::Error));
-                let call = if fallible { call } else { quote!(Ok(#call)) };
-                recovery = quote!({
-                    let __config=self.clone();
-                    __plan.recover(#id.into(),Box::new(move |(__err,__i),__ctx|Box::pin(async move {
-                        ::convee::plugin::replace_async(__err,|mut __v|async move{#call}).await
-                    })))
-                });
+                recovery = recover(&id, hook.call, hook.fallible);
             }
             _ => {
                 return Err(Error::new_spanned(
@@ -316,11 +372,12 @@ pub(crate) fn expand(attr: Tokens, item: Item) -> syn::Result<Tokens> {
     if let Some(t) = output_type {
         constraints.push(quote!(Output=#t))
     }
-    let (state, extra) = match state {
+    let (state, extra) = match requirements.state {
         Some(s) => (quote!(#s), quote!()),
         None => (quote!(__S), quote!(,__S: ::convee::State)),
     };
-    let extra_params = extra_params.into_values();
+    let extra_params = requirements.params.into_values();
+    let requirements = requirements.bounds;
     let bound = quote!(__D: ::convee::Unit<#(#constraints),*>);
     Ok(quote! {
         #def
