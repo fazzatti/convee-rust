@@ -49,6 +49,25 @@ module Context {
     history[id := Project(s,level)]
   }
 
+  // A live observer can retain a context. A child can retain shared history
+  // without seeing its parent's live data. Either can outlive a direct call.
+  function Complete(h: map<nat,View>, id: nat, s: View, level: Level,
+                    privateCall: bool, observed: bool, child: bool): map<nat,View> {
+    if observed || child || !privateCall
+    then Finish(h, id, Record(s, level, observed), level)
+    else h
+  }
+
+  lemma ReachableHistory(h: map<nat,View>, id: nat, s: View, level: Level,
+                         privateCall: bool, observed: bool, child: bool)
+    ensures !privateCall ==> Complete(h,id,s,level,privateCall,observed,child) == Finish(h,id,s,level)
+    ensures observed ==> Complete(h,id,s,level,privateCall,observed,child) == Finish(h,id,s,level)
+    ensures child ==> Complete(h,id,s,level,privateCall,observed,child) == Finish(h,id,s,level)
+    ensures privateCall && !observed && !child ==> Complete(h,id,s,level,privateCall,observed,child) == h
+  {
+    VisiblePayloads(s, level, observed);
+  }
+
   lemma HistoryKey(h: map<nat,View>, id: nat, x: View, level: Level)
     ensures Finish(h,id,x,level).Keys == h.Keys + {id}
   {}

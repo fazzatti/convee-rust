@@ -61,6 +61,29 @@ A pipe's context must meet all child and plugin bounds. `fork` starts a new run 
 
 `Capture::None` retains metadata. `Capture::Outputs` is the default. `Capture::All` also retains effective inputs and error text. Retained snapshots and caller-held `Arc` values can extend data lifetimes. Choose the least capture needed and avoid sharing a long-lived context across unrelated requests.
 
-For a plain function step without a context or plugins, `unit(input)` and `unit.run(input)` move the values without keeping a private history. Pass a context with `run_with` to inspect results. Its default policy copies only the output and `Capture::None` copies neither value. A hook-free WASM export follows the same rules. Pipelines and batches also honor the run’s capture policy on direct calls, since a child can retain the shared history. Each child has its own capture decision. Context-aware bodies and hooks still see live values under every policy. For large shared payloads, use `Arc<T>` so that a snapshot can share data. Keep `Clone` free of side effects.
+For a plain function step without a context or plugins, `unit(input)` and `unit.run(input)` move the values without keeping a private history. Pass a context with `run_with` to inspect results. Its default policy copies only the output and `Capture::None` copies neither value. A hook-free WASM export follows the same rules. Pipelines and batches also honor the run’s capture policy on direct calls, since a child can retain the shared history. Each child has its own capture decision. Context-aware bodies and hooks still see live values under every policy. Keep `Clone` free of side effects.
 
 With `Capture::All`, a recovered step can have both an output and an error. Its error records the last failure, including a caught panic. A failed hook's snapshot records the hook's own diagnostic. Every finalizer sees the outcome from before cleanup, even if an earlier finalizer failed. Check the returned error's `cleanup` list for every cleanup failure.
+
+## Keep full history for large immutable inputs
+
+With `Capture::All`, an owned `Vec<u8>` copies its contents for each input and output snapshot. When several steps read the same bytes, use `Arc<[u8]>` to share one buffer across calls and snapshots.
+
+```rust
+use convee::prelude::*;
+use std::sync::Arc;
+
+let bytes: Arc<[u8]> = vec![7; 65_536].into();
+let check = step(|data: Arc<[u8]>| {
+    assert_eq!(data[0], 7);
+    data
+});
+let size = step(|data: Arc<[u8]>| data.len());
+let inspect = pipe(check.clone()).then(size);
+let ctx = Context::with_capture((), Capture::All);
+assert_eq!(inspect.run_with(&ctx, bytes.clone()).unwrap(), 65_536);
+let saved = ctx.get(&check.id()).unwrap();
+assert!(Arc::ptr_eq(&bytes, saved.output::<Arc<[u8]>>().unwrap()));
+```
+
+If one stage needs to edit the buffer, `Arc::make_mut` copies it when other handles still exist. Shared interior mutability can change what earlier snapshots see.

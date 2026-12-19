@@ -135,7 +135,7 @@ For a same-machine Rust comparison, run `python3 -B verification/profile.py /pat
 | --- | --- | --- |
 | Invocation | Input and output barriers, typed recovery with pending cleanup, finalizer order and error precedence | [Lifecycle](models/lifecycle.dfy) |
 | Composition | Chaining, short-circuiting, first conflicting child identity, derivation and stable filtering | [Composition](models/composition.dfy) |
-| Run history | Capture policy, per-hook failure history, independent IDs and last completion | [Context](models/context.dfy) |
+| Run history | Capture policy, private calls and reachable snapshots, per-hook failures, independent IDs and last completion | [Context](models/context.dfy) |
 | Batches | Positions and independent completion order | [Batch](models/batch.dfy) |
 | Admission | Warmup validation, both capacity bounds, FIFO eligibility, cancellation and release | [Scheduling](models/scheduling.dfy) |
 | Supervision | Independent calls with a shared context, inherited cleanup for structural children, stop precedence and descendant cancellation | [Supervision](models/supervision.dfy) |
@@ -154,7 +154,7 @@ python3 verification/mutations.py
 
 The [structural audit](audit.py) inventories the proof families, checks for disabled verification, and requires negative controls for every Kani harness. The 42 Kani harnesses call 44 production functions. Three assumptions express the preconditions for releasing a live lease or removing a queued job from a valid capacity state. The audit also checks local links in the guides. It runs at the start of `verify.sh`.
 
-The Dafny runner checks the archive hash before running the solver. CI verifies the Kani bundle digest too. After the clean proof runs, [Kani controls](mutations.py) change one production decision at a time and require counterexamples for 126 changes. [Dafny controls](model_mutations.py) verify the affected properties and their dependencies against [37 altered definitions](model-mutants.tsv) across all ten families. Timeouts and tool failures do not qualify as counterexamples.
+The Dafny runner checks the archive hash before running the solver. CI verifies the Kani bundle digest too. After the clean proof runs, [Kani controls](mutations.py) change one production decision at a time and require counterexamples for 126 changes. [Dafny controls](model_mutations.py) verify the affected properties and their dependencies against [41 altered definitions](model-mutants.tsv) across all ten families. Timeouts and tool failures do not qualify as counterexamples.
 
 [Translated contracts](parity/proofs.tsv) and [composition properties](parity/composition.tsv) list the 40 original contracts and 20 composition declarations, with the applicable Rust harness or model and the shared law where one exists. A dash marks an inapplicable check. For instance, the Rust worker has no Vite source transformation. [The comparison](parity/bridge.py) loads 18 original translations and seven composition suites into separate namespaces. [Agreement proofs](parity/bridge.dfy) compare decisions including recovery traces, the exact stopping prefix of a scalar pipeline, join positions, dispatch and close. The reference job regenerates the translations, checks the original proofs and negative controls and rejects changes to tracked verification files.
 

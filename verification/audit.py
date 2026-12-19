@@ -17,7 +17,7 @@ FAMILIES = {
     "worker": {"Startup", "Step", "Progress", "NoReplay", "Reachable"},
     "batch": {"PairOrder", "RoundTripAt", "Positions", "ExactJoin", "IndependentCompletions"},
     "composition": {"FilterOne", "StrictOrder", "ExactSelection", "Append", "FirstFailureWins", "ComposedFilters", "StableConcatenation", "Derivation", "LookupConflict"},
-    "context": {"HistoryKey", "VisiblePayloads", "CloseFrame", "HookHistory", "IndependentCompletions", "Retention", "LatestCompletionWins"},
+    "context": {"HistoryKey", "VisiblePayloads", "ReachableHistory", "CloseFrame", "HookHistory", "IndependentCompletions", "Retention", "LatestCompletionWins"},
     "guest": {"AssetByte", "LoadPolicy", "Invariant", "BoundedNoReplay", "CleanupFailureIsTerminal"},
     "lifecycle": {"ExitTrace", "PreserveCleanup", "FailureOrder", "ErrorLane", "HookOrder"},
     "ownership": {"CloseBeforeReservation", "Invariant", "AnySchedule", "TimerCannotCrossAdmission", "ReplacementBudget"},
