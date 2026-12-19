@@ -166,9 +166,15 @@ async fn three_hundred_seeded_guest_transitions_match_the_reference_owner() {
         };
         let actual = match action {
             1 => owner.ready().await.map(|()| 0).map_err(|e| e.code),
-            2 => trap(()).await.map(|v| v.0).map_err(|e| e.domain().unwrap().code()),
+            2 => trap(())
+                .await
+                .map(|v| v.0)
+                .map_err(|e| e.domain().unwrap().code()),
             3 => divide((1, 0)).await.map_err(|e| e.domain().unwrap().code()),
-            _ => inc(()).await.map(|v| v.0).map_err(|e| e.domain().unwrap().code()),
+            _ => inc(())
+                .await
+                .map(|v| v.0)
+                .map_err(|e| e.domain().unwrap().code()),
         };
         assert_eq!(actual, expected, "transition {i}, action {action}");
     }
@@ -206,12 +212,18 @@ async fn two_linked_core_modules_retire_each_malformed_lift_before_recovery() {
 
     for (i, name) in ["bad-utf8", "bad-string-pointer"].into_iter().enumerate() {
         let bad = owner.function::<(), (String,)>(name);
-        assert_eq!(bad(()).await.unwrap_err().domain().unwrap().code(), "WASM_TRAP");
+        assert_eq!(
+            bad(()).await.unwrap_err().domain().unwrap().code(),
+            "WASM_TRAP"
+        );
         assert_eq!(count.load(Ordering::SeqCst), i + 2);
         assert_eq!(add(25).await.unwrap(), 42);
     }
     let bad = owner.function::<(), (Vec<u8>,)>("out-of-bounds-list");
-    assert_eq!(bad(()).await.unwrap_err().domain().unwrap().code(), "WASM_TRAP");
+    assert_eq!(
+        bad(()).await.unwrap_err().domain().unwrap().code(),
+        "WASM_TRAP"
+    );
     assert_eq!(count.load(Ordering::SeqCst), 4);
     assert_eq!(add(25).await.unwrap(), 42);
     owner.dispose().await.unwrap();

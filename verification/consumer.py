@@ -50,6 +50,35 @@ def rejected(source, code):
     return True
 
 
+def depth():
+    """Check the same flat and single-child nesting depths as tools/type-depth.ts."""
+    cases = ['#![recursion_limit = "1024"]', 'use convee::prelude::*;']
+    for size in (10, 25, 50, 100):
+        for mode in ("sync", "async"):
+            for shape in ("flat", "nested"):
+                start = "step(|x: u32| x + 1)" if shape == "flat" else "step(|x: u32| x)"
+                if mode == "async":
+                    start += ".as_async()"
+                modifier = "async " if mode == "async" else ""
+                suffix = ".await" if mode == "async" else ""
+                cases.append(f"{modifier}fn {shape}_{size}_{mode}() {{")
+                cases.append(f"let node = {start};")
+                cases.append("let graph = pipe(node.clone());")
+                for _ in range(1, size):
+                    graph = "graph.then(node.clone())" if shape == "flat" else "pipe(graph)"
+                    cases.append(f"let graph = {graph};")
+                cases.append(f"let output: u32 = graph(1){suffix}.unwrap();")
+                expected = size + 1 if shape == "flat" else 1
+                cases.append(f"assert_eq!(output, {expected});")
+                cases.append("}")
+    cases.append("fn main() {}")
+    Path("src/main.rs").write_text("\n".join(cases))
+    run("cargo", "check", "--offline", "--quiet", env={
+        **os.environ, "RUST_MIN_STACK": "33554432", "RUSTFLAGS": "-A dead_code",
+    })
+    print("Checked 16 external consumer graphs through depth 100", flush=True)
+
+
 if __name__ == "__main__":
     os.chdir(ROOT)
     run("cargo", "package", "--workspace", "--locked", "--no-verify")
@@ -79,6 +108,7 @@ convee-macros = {{ path = "../{macros.name}" }}
             (app / "examples" / f"{name}.rs").write_text(example)
             run("cargo", "run", "--offline", "--example", name)
         run("cargo", "check", "--offline")
+        depth()
         results = []
         for source, code in [
             ("let _ = pipe(step(|x: u8| x)).then(step(|x: String| x));", "E0271"),

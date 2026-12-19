@@ -52,7 +52,16 @@ async fn canonical_abi_round_trips_on_both_sides_of_an_import() {
 }
 
 const CHARS: [char; 10] = [
-    '\0', '\u{7f}', '\u{80}', '\u{7ff}', '\u{800}', '\u{d7ff}', '\u{e000}', '\u{ffff}', '🌍', char::MAX,
+    '\0',
+    '\u{7f}',
+    '\u{80}',
+    '\u{7ff}',
+    '\u{800}',
+    '\u{d7ff}',
+    '\u{e000}',
+    '\u{ffff}',
+    '🌍',
+    char::MAX,
 ];
 const NAMES: [&str; 6] = ["", "\0", "a\0b", "Olá 世界 🌍", "e\u{301}", "\u{feff}start"];
 
@@ -78,8 +87,16 @@ async fn matrix(owner: &convee::wasm::Exports<Component>) {
     scalar!("s16", i16, [i16::MIN, -32767, -1, 0, 1, i16::MAX]);
     scalar!("u32", u32, [0, 1, 65536, 1 << 31, u32::MAX]);
     scalar!("s32", i32, [i32::MIN, -2147483647, -1, 0, 1, i32::MAX]);
-    scalar!("u64", u64, [0, 1, (1 << 53) - 1, 1 << 53, (1 << 53) + 1, u64::MAX]);
-    scalar!("s64", i64, [i64::MIN, -(1 << 53) - 1, -1, 0, 1, (1 << 53) + 1, i64::MAX]);
+    scalar!(
+        "u64",
+        u64,
+        [0, 1, (1 << 53) - 1, 1 << 53, (1 << 53) + 1, u64::MAX]
+    );
+    scalar!(
+        "s64",
+        i64,
+        [i64::MIN, -(1 << 53) - 1, -1, 0, 1, (1 << 53) + 1, i64::MAX]
+    );
     scalar!("char", char, CHARS);
     let mut strings = NAMES.map(String::from).to_vec();
     strings.push("x".repeat(65536));
@@ -94,10 +111,20 @@ async fn matrix(owner: &convee::wasm::Exports<Component>) {
             let bits = owner.unary::<$ty, $bits>(concat!("bits-", $kind));
             let reverse = owner.unary::<Vec<$ty>, Vec<$ty>>(concat!("list-", $kind));
             let values = vec![
-                0., -0., 1., -1., 1. / 3., <$ty>::from_bits(1),
-                <$ty>::MIN_POSITIVE, <$ty>::MAX, <$ty>::MIN,
-                -9007199254740991., 9007199254740991.,
-                <$ty>::INFINITY, <$ty>::NEG_INFINITY, <$ty>::NAN,
+                0.,
+                -0.,
+                1.,
+                -1.,
+                1. / 3.,
+                <$ty>::from_bits(1),
+                <$ty>::MIN_POSITIVE,
+                <$ty>::MAX,
+                <$ty>::MIN,
+                -9007199254740991.,
+                9007199254740991.,
+                <$ty>::INFINITY,
+                <$ty>::NEG_INFINITY,
+                <$ty>::NAN,
             ];
             for &x in &values {
                 let v = echo(x).await.unwrap();
@@ -235,14 +262,22 @@ async fn matrix(owner: &convee::wasm::Exports<Component>) {
         (i64, String, bool, Vec<u16>),
         (i64::MIN, "tuple".into(), true, vec![0, 256, u16::MAX])
     );
-    let point = |x, label: &str| Point { x, label: label.into() };
+    let point = |x, label: &str| Point {
+        x,
+        label: label.into(),
+    };
     same!("echo-nested", Vec<Vec<Point>>, Vec::new());
     same!(
         "echo-nested",
         Vec<Vec<Point>>,
         vec![vec![], vec![point(1, "one")], packet.values.clone()]
     );
-    for n in [None, Some(None), Some(Some(String::new())), Some(Some("present".into()))] {
+    for n in [
+        None,
+        Some(None),
+        Some(Some(String::new())),
+        Some(Some("present".into())),
+    ] {
         same!("echo-option", Option<Option<String>>, n);
     }
     let result =
@@ -419,7 +454,13 @@ async fn a_failing_host_import_retires_the_guest_and_never_replays_the_packet() 
     assert_eq!(disposed.load(Ordering::SeqCst), 1);
     assert_eq!(calls.load(Ordering::SeqCst), 1);
     let packet = observe(abi_packet()).await.unwrap();
-    assert_eq!(packet, Packet { name: "second".into(), ..abi_packet() });
+    assert_eq!(
+        packet,
+        Packet {
+            name: "second".into(),
+            ..abi_packet()
+        }
+    );
     owner.dispose().await.unwrap();
     assert_eq!(created.load(Ordering::SeqCst), 2);
     assert_eq!(disposed.load(Ordering::SeqCst), 2);
