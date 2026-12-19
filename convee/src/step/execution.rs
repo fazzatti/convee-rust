@@ -640,6 +640,43 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
         input: Payload<I>,
         fresh: bool,
     ) -> BoxFuture<'static, Outcome<R::Output, G::Combined<E>>> {
+        let inputs = self.inputs.len();
+        let outputs = self.outputs.len();
+        let finalizers = self.finally.len();
+        let (read, write, history) = crate::core::snapshot_needs(
+            parent.capture() as u8,
+            self.access,
+            fresh,
+            inputs,
+            outputs,
+            finalizers,
+        );
+        if crate::core::direct_call(
+            inputs,
+            outputs,
+            finalizers,
+            self.invalid.is_some(),
+            self.enter.is_some(),
+            self.release.is_some(),
+        ) {
+            // Select before boxing. A hook-free future never reserves space for a
+            // suspended plugin, a finalizer loop or a release callback.
+            return async move {
+                let ctx = parent.enter(self.id, self.kind);
+                let _scope = ctx.scope();
+                let task = async {
+                    let input = input.record(&ctx, Phase::Input, exposure(read, self.borrows));
+                    let output = (self.body)(input, &ctx)
+                        .await
+                        .map_err(|e| e.map(|v| G::combine(Ok(v))))?;
+                    let value = output.record(&ctx, Phase::Output, exposure(write, R::BORROWS));
+                    Ok(R::finish(value))
+                };
+                let result = invoke(&ctx, task).await;
+                finish(&ctx, history, result)
+            }
+            .boxed();
+        }
         async move {
             let ctx = parent.enter(self.id, self.kind);
             if let Some(id) = self.invalid {
@@ -650,15 +687,6 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
                 )));
             }
             let _scope = ctx.scope();
-            let finalizers = self.finally.len();
-            let (read, write, history) = crate::core::snapshot_needs(
-                ctx.capture() as u8,
-                self.access,
-                fresh,
-                self.inputs.len(),
-                self.outputs.len(),
-                finalizers,
-            );
             let lifecycle = async {
                 if let Some(enter) = self.enter {
                     enter(&ctx)
@@ -692,18 +720,7 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
                 .await
                 .map(R::finish)
             };
-            let mut result = guarded(&ctx, lifecycle)
-                .await
-                .unwrap_or_else(|d| Err(ConveeError::fault(d)));
-            if let Err(e) = &mut result {
-                if e.trace
-                    .last()
-                    .is_none_or(|frame| frame.invocation_id != ctx.frame.invocation_id)
-                {
-                    e.trace.push(ctx.frame.clone());
-                }
-                ctx.record_error(crate::error::bounded(format_args!("{}", e)));
-            }
+            let result = invoke(&ctx, lifecycle).await;
             let mut failures = vec![];
             let view = &ctx;
             crate::core::finalize(
@@ -738,13 +755,36 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
                 ctx.record_error(crate::error::bounded(format_args!("{}", error)));
                 error
             });
-            if history {
-                ctx.finish(None);
-            }
-            result
+            finish(&ctx, history, result)
         }
         .boxed()
     }
+}
+
+fn finish<S, T>(ctx: &Context<S>, history: bool, result: T) -> T {
+    if history {
+        ctx.finish(None);
+    }
+    result
+}
+
+async fn invoke<S: State, O, E: Domain>(
+    ctx: &Context<S>,
+    lifecycle: impl Future<Output = Outcome<O, E>>,
+) -> Outcome<O, E> {
+    let mut result = guarded(ctx, lifecycle)
+        .await
+        .unwrap_or_else(|d| Err(ConveeError::fault(d)));
+    if let Err(e) = &mut result {
+        if e.trace
+            .last()
+            .is_none_or(|frame| frame.invocation_id != ctx.frame.invocation_id)
+        {
+            e.trace.push(ctx.frame.clone());
+        }
+        ctx.record_error(crate::error::bounded(format_args!("{}", e)));
+    }
+    result
 }
 
 async fn transform<T: Data, S: State, E: Domain, G: Gates>(

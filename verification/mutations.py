@@ -14,6 +14,14 @@ import tempfile
 SUITE = Path(__file__).resolve().parent
 ROOT = SUITE.parent
 MUTATIONS = {
+    "compact_calls_never_skip_registration_or_ownership": [
+        ("(inputs, outputs, finalizers) == (0, 0, 0)", "(0, outputs, finalizers) == (0, 0, 0)"),
+        ("(inputs, outputs, finalizers) == (0, 0, 0)", "(inputs, 0, finalizers) == (0, 0, 0)"),
+        ("(inputs, outputs, finalizers) == (0, 0, 0)", "(inputs, outputs, 0) == (0, 0, 0)"),
+        ("!invalid && !enter && !release", "!enter && !release"),
+        ("!invalid && !enter && !release", "!invalid && !release"),
+        ("!invalid && !enter && !release", "!invalid && !enter"),
+    ],
     "sharing_is_decided_by_visibility_and_consumption": [
         ("if !record { Exposure::Skip", "if record { Exposure::Skip"),
         ("else if borrows { Exposure::Share", "else if !borrows { Exposure::Share"),

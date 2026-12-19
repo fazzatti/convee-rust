@@ -122,7 +122,9 @@ fn nested_pipeline_snapshots_respect_both_outer_hooks_and_child_views() {
     let outer = pipe(pipe(inner)).then(step(std::convert::identity::<Counted>));
     let ctx = Context::with_capture((), Capture::None);
     let value = outer.run_with(&ctx, Counted(Arc::default())).unwrap();
-    assert_eq!(value.0.load(Ordering::SeqCst), 2);
+    // The child needs one live input. Its output becomes unique on scope exit,
+    // so the following by-value step can take it without a snapshot copy.
+    assert_eq!(value.0.load(Ordering::SeqCst), 1);
     let observed = outer.with_plugin(plugin().on_output_with(|v: Counted, c: &Context| {
         let live = c.current();
         assert!(live.input::<Counted>().is_some());
@@ -132,7 +134,7 @@ fn nested_pipeline_snapshots_respect_both_outer_hooks_and_child_views() {
     let value = observed.run_with(&ctx, value).unwrap();
     // The parent and child share their input. One copy feeds the owned body,
     // one the owned hook, and one the caller while the parent retains its output.
-    assert_eq!(value.0.load(Ordering::SeqCst), 5);
+    assert_eq!(value.0.load(Ordering::SeqCst), 4);
     assert!(ctx.previous().unwrap().output::<Counted>().is_none());
 }
 

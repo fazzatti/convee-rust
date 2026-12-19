@@ -146,7 +146,7 @@ copy-guest-input	wasm/mod.rs	plan.access = crate::core::Access::None;	plan.acces
 copy-private-output	step/mod.rs	prepare(&self.definition, input, Entry::Fresh)	prepare(&self.definition, input, Entry::Root)	direct_calls_skip_private_history_but_caller_owned_contexts_keep_it
 forget-child-history	core.rs	observed || !fresh || access != Access::None	observed || !fresh	fresh_pipelines_and_batches_preserve_history_reachable_from_children
 forget-caller-history	core.rs	observed || input && history	observed	direct_calls_skip_private_history_but_caller_owned_contexts_keep_it
-clone-at-read	step/value.rs	let saved = value.share();	let saved = Arc::new(value.view().clone());	borrowed_nested_readers_and_gates_share_one_original_across_suspension
+clone-at-read	step/value.rs	value.share()	Arc::new(value.view().clone())	borrowed_nested_readers_and_gates_share_one_original_across_suspension
 discard-shared-job	batch/job.rs	self.describe(Payload::Shared(input.clone()))	self.job(input.as_ref().clone())	shared_fanout_clones_handles_and_isolates_mutating_siblings
 discard-input-handoff	step/execution.rs	prepare_value::<S, D, Forward>(definition, input, Entry::Child)(ctx)	prepare_value::<S, D, Forward>(definition, Payload::Owned(input.take()), Entry::Child)(ctx)	borrowed_nested_readers_and_gates_share_one_original_across_suspension
 worker-clones-reader	parallel/worker.rs	remote.threads.call(i, ctx, rt).await	remote.threads.call(Payload::Owned(i.take()), ctx, rt).await	shared_native_workers_receive_one_buffer_through_both_plugin_layers

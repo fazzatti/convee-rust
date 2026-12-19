@@ -69,6 +69,13 @@ fn history_respects_policy() {
 }
 
 #[kani::proof]
+fn compact_calls_never_skip_registration_or_ownership() {
+    let (i, o, f, invalid, enter, release) = kani::any();
+    let has_work = i > 0 || o > 0 || f > 0 || invalid || enter || release;
+    assert_ne!(direct_call(i, o, f, invalid, enter, release), has_work);
+}
+
+#[kani::proof]
 fn sharing_is_decided_by_visibility_and_consumption() {
     let (record, borrowed) = kani::any();
     let mode = exposure(record, borrowed);

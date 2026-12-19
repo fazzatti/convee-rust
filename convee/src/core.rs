@@ -115,6 +115,19 @@ pub(crate) fn exposure(record: bool, borrows: bool) -> Exposure {
     }
 }
 
+/// The compact driver is equivalent only when there are no callbacks to skip,
+/// no pending validation failure, and no resource to acquire or release.
+pub(crate) fn direct_call(
+    inputs: usize,
+    outputs: usize,
+    finalizers: usize,
+    invalid: bool,
+    enter: bool,
+    release: bool,
+) -> bool {
+    (inputs, outputs, finalizers) == (0, 0, 0) && !invalid && !enter && !release
+}
+
 /// A context-aware body or any hook may inspect live values independently
 /// of the history projection. Only unobserved values can skip those clones.
 pub(crate) fn snapshot_needs(
