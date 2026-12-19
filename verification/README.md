@@ -101,6 +101,8 @@ The [quality check](quality.py) requires 100% instrumented line, function, regio
 
 The [Rust parser](quality/src/main.rs) scores functions, implemented methods and closures separately before macro expansion. It counts Rust decisions such as `?`, short-circuit operators, guards and extra match arms. Nested spans can share instrumented lines. The source count therefore differs from LLVM's function count. The check compares LCOV coordinates and hits against LLVM segments and rejects missing measurements. Use the score to choose code to review. A score alone says little about thread interleavings or untested paths.
 
+The [cross-check](quality_reference.py) recomputes every entry in the original quality report. It also runs both tools over 261 paired functions, including partial hit rates from 0% through 100% and complexities on each side of the budget. It checks the scores and the reason each tool fails. These synthetic measurements live in temporary directories outside the production reports.
+
 CI saves `target/quality.json` and the branch LCOV in `complexity-and-branch-coverage`, the stable HTML and LCOV in `stable-coverage`, and the original Deno quality report in `typescript-quality`.
 
 ## Benchmarks
@@ -161,11 +163,12 @@ mkdir -p target
 (cd examples/document/reference && deno run --config=deno.json --allow-env --allow-read=src,deno.json ../../../verification/parity/surface.ts) > target/surface.json
 python3 -B verification/parity/surface.py target/surface.json
 python3 -B verification/parity/surface_unit_test.py target/surface.json
-(cd examples/document/reference && deno task coverage)
 (cd examples/document/reference && deno task formal:setup)
 python3 -B verification/parity/bridge.py
 (cd examples/document/reference && deno task test:formal)
 python3 -B verification/parity/reference.py
+(cd examples/document/reference && deno task coverage)
+python3 -B verification/quality_reference.py
 (cd examples/document/reference && deno task test:mutation)
 rustup target add wasm32-unknown-unknown
 cd examples/document

@@ -75,6 +75,11 @@ def read_lines(source, expected, summaries=None):
     return files
 
 
+def crap(complexity, fraction):
+    check(complexity >= 1 and 0 <= fraction <= 1, "invalid CRAP inputs")
+    return complexity ** 2 * (1 - fraction) ** 3 + complexity
+
+
 def score(function, lines):
     start, end = function["line"], function["end"]
     complexity = function["complexity"]
@@ -83,7 +88,7 @@ def score(function, lines):
     covered = sum(n > 0 for n in hits)
     fraction = covered / len(hits) if hits else 0
     return dict(function, lines=len(hits), covered=covered, lineCoverage=fraction,
-                crapLineProxy=complexity ** 2 * (1 - fraction) ** 3 + complexity)
+                crapLineProxy=crap(complexity, fraction))
 
 
 def verify_locations(items, files):

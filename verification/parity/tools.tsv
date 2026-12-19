@@ -12,7 +12,7 @@ tools/mutation-result.ts	test:mutation	verification/runtime_mutations.py
 tools/mutation.ts	test:mutation	verification/runtime_mutations.py,verification/runtime-mutants.tsv
 tools/package-consumer.ts	test:consumer	verification/consumer.py,verification/package_integration.rs
 tools/package-release.ts	package:check	verification/architecture.py,verification/consumer.py
-tools/quality.ts	coverage	verification/quality.py,verification/quality/src/main.rs
+tools/quality.ts	coverage	verification/quality.py,verification/quality/src/main.rs,verification/quality_reference.py
 tools/runtime-consumer.ts	test:runtime	verification/hosts/consumer.mjs,verification/hosts/document_integration.mjs
 tools/source.ts	test:architecture	verification/architecture.py,verification/parity/surface.ts
 tools/type-depth.ts	test:depth	verification/consumer.py
