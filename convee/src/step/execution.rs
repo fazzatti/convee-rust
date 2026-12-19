@@ -521,7 +521,8 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
         live: bool,
         hook: impl FnOnce(Payload<I>, Context<S>) -> F + Send + 'static,
     ) {
-        self.inputs.push(Transform::payload(id, borrows, live, hook));
+        self.inputs
+            .push(Transform::payload(id, borrows, live, hook));
     }
 
     /// Register an infallible output transformation.
@@ -554,7 +555,8 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
         live: bool,
         hook: impl FnOnce(Payload<O>, Context<S>) -> F + Send + 'static,
     ) {
-        self.outputs.push(Transform::payload(id, borrows, live, hook));
+        self.outputs
+            .push(Transform::payload(id, borrows, live, hook));
     }
 
     /// Register a fallible input transformation.
@@ -595,7 +597,8 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
         hook: impl FnOnce(Payload<I>, Context<S>) -> F + Send + 'static,
     ) -> Plan<I, O, E, S, Either<H, G>> {
         let mut p = self.widen();
-        p.inputs.push(Transform::try_payload(id, borrows, live, hook));
+        p.inputs
+            .push(Transform::try_payload(id, borrows, live, hook));
         p
     }
 
@@ -637,7 +640,8 @@ impl<I: Data, O: Data, E: Domain, S: State, G: Gates> Plan<I, O, E, S, G> {
         hook: impl FnOnce(Payload<O>, Context<S>) -> F + Send + 'static,
     ) -> Plan<I, O, E, S, Either<H, G>> {
         let mut p = self.widen();
-        p.outputs.push(Transform::try_payload(id, borrows, live, hook));
+        p.outputs
+            .push(Transform::try_payload(id, borrows, live, hook));
         p
     }
 

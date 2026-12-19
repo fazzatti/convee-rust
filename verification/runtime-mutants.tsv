@@ -154,3 +154,4 @@ duplicate-edit	step/value.rs	Arc::make_mut(value)	{ *value = Arc::new(value.as_r
 duplicate-shared-result	step/value.rs	result.share()	Arc::new(result.take())	borrowed_builders_keep_the_plain_types_and_return_shared_versions_on_request
 clone-unique-handoff	step/value.rs	Arc::unwrap_or_clone(value)	value.as_ref().clone()	a_single_shared_job_can_reclaim_ownership_without_cloning
 retain-pure-inputs	step/execution.rs	usize::from(self.inputs.iter().any(|hook| hook.live))	self.inputs.len()	pure_edit_gates_mutate_in_place_until_a_version_is_observable
+redundant-worker-view	parallel/worker.rs	plan.access = crate::core::Access::History;	plan.access = crate::core::Access::Live;	worker_dispatch_borrows_owned_jobs_without_a_redundant_snapshot

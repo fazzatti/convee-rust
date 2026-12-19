@@ -85,7 +85,7 @@ async fn example() {
 
 `plugins()` returns registration metadata. `without_plugin(id)` omits matching outer registrations when the error type stays the same. `without_last_plugin()` restores the previous type even when the most recent plugin changed it.
 
-Use `#[plugin(input)]` on a single hook, or `#[plugin]` on a configuration's inherent implementation. A borrowed handler can observe `&T` or modify the current `&mut T` in place. Returning a value replaces the current value.
+Use `#[plugin(input)]` on a single hook, or `#[plugin]` on a configuration's inherent implementation. A borrowed handler can observe `&T` or modify the current `&mut T` in place. Returning a value replaces the current value. A by-value handler returning `()` or `Result<(), E>` receives an independent clone and forwards the original on success. Use `&T` for read-only validation to avoid this clone.
 
 ```rust
 #[cfg(feature = "macros")]

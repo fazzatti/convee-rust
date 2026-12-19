@@ -361,13 +361,17 @@ impl<I: Data, O: Data, E: Domain, X: Data + Default> Unit for Remote<I, O, E, X>
 impl<I: Data, O: Data, E: Domain, X: Data + Default, S: State> Process<S> for Remote<I, O, E, X> {
     fn plan(&self) -> Plan<I, O, WorkerError<E>, S> {
         let remote = self.clone();
-        Plan::transport(self.id(), false, move |i, c: Context<S>| async move {
+        let mut plan = Plan::transport(self.id(), true, move |i, c: Context<S>| async move {
             let rt = c.runtime().map_err(|_| WorkerError::Runtime)?;
             let ctx = c
                 .fork(remote.seed, remote.capture)
                 .with_shared_runtime(rt.clone());
             remote.threads.call(i, ctx, rt).await
-        })
+        });
+        // A worker sees a separate run. The dispatcher only needs the runtime
+        // and cancellation signal. Caller-side plugins can still request live data.
+        plan.access = crate::core::Access::History;
+        plan
     }
 }
 

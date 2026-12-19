@@ -143,9 +143,19 @@ where
         ctx: Context<S>,
         input: A::Input,
     ) -> BoxFuture<'static, Outcome<B::Output, Self::Error>> {
-        self.sequence_value(ctx, Payload::Owned(input))
-            .map(|result| result.map(Payload::take))
-            .boxed()
+        // Materialize the final value inside the last child's panic and cleanup
+        // boundary. A user-defined Clone can unwind when a snapshot survives.
+        let first = self.0.sequence_value(ctx.clone(), Payload::Owned(input));
+        let next = self.1.clone();
+        crate::core::advance(
+            async move { first.await.map_err(|e| e.map(Either::Left)) },
+            move |value| async move {
+                crate::step::execution::child(&next, ctx, value)
+                    .await
+                    .map_err(|e| e.map(Either::Right))
+            },
+        )
+        .boxed()
     }
 
     fn sequence_value(

@@ -632,3 +632,75 @@ fn fallible_owned_transforms_skip_unreachable_live_snapshots() {
         assert_eq!(copies.load(SeqCst), expected);
     }
 }
+
+#[cfg(all(feature = "tokio", feature = "parallel"))]
+#[tokio::test]
+async fn worker_dispatch_borrows_owned_jobs_without_a_redundant_snapshot() {
+    let consume = worker(step(|doc: Document| doc.address()));
+    let transfer = parallel(consume).split(|w, doc| w.job(doc)).join_values();
+    let original = Document::new(3);
+    let copies = original.copies.clone();
+    let address = original.address();
+    let ctx = Context::with_capture((), Capture::None);
+    assert_eq!(transfer.run_with(&ctx, original).await.unwrap(), address);
+    assert_eq!(copies.load(SeqCst), 0);
+
+    let group = worker(locate);
+    let batch = parallel(group)
+        .split(|w, doc| w.job(doc))
+        .join_values()
+        .persistent(Policy::default());
+    for policy in [Capture::None, Capture::Outputs, Capture::All] {
+        let ctx = Context::with_capture((), policy);
+        let original = Document::new(7);
+        let address = original.address();
+        let copies = original.copies.clone();
+        let result = batch.step().run_with(&ctx, original).await.unwrap();
+        assert_eq!(address, result);
+        // Only the outer, consuming split may need its own saved input.
+        assert_eq!(copies.load(SeqCst), usize::from(policy == Capture::All));
+        let remote = ctx.get("@worker/locate").unwrap();
+        assert_eq!(
+            remote.input::<Document>().map(Document::address),
+            (policy == Capture::All).then_some(address)
+        );
+        assert_eq!(
+            remote.output::<usize>().copied(),
+            (policy != Capture::None).then_some(address)
+        );
+    }
+    batch.close().await.unwrap();
+}
+
+#[tokio::test]
+async fn custom_chain_materializes_inside_the_last_child_cleanup_boundary() {
+    use convee::pipe::Execute;
+
+    #[derive(Debug)]
+    struct Fragile;
+
+    impl Clone for Fragile {
+        fn clone(&self) -> Self {
+            panic!("materialization failed");
+        }
+    }
+
+    #[step(pass)]
+    fn inspect_fragile(_: &Fragile) {}
+
+    let cleanups = Arc::new(AtomicUsize::new(0));
+    let counter = cleanups.clone();
+    let last = inspect_fragile.with_plugin(plugin().on_finally(move || {
+        counter.fetch_add(1, SeqCst);
+    }));
+    let flow = pipe(step(|()| Fragile)).then(last.clone());
+    let error = flow
+        .definition()
+        .chain
+        .sequence(Context::new(()), ())
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), "RT_PANIC");
+    assert_eq!(error.runtime_cause().unwrap().frame.step, last.id());
+    assert_eq!(cleanups.load(SeqCst), 1);
+}
