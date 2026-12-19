@@ -38,6 +38,21 @@ jobs:
           test -z "$(git status --porcelain --untracked-files=all -- verification)"
       - name: Run the pinned TypeScript test inventory, consumers and stress tests
         run: python3 verification/parity/reference.py
+      - name: Run the original CRAP and coverage policy against the pinned source
+        working-directory: examples/document/reference
+        run: |
+          deno task coverage
+          jq '{linePercent, branchPercent, functionPercent, mostComplex: .functions[0:8]}' .artifacts/quality.json
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: typescript-quality
+          include-hidden-files: true
+          path: |
+            examples/document/reference/.artifacts/quality.json
+            examples/document/reference/.artifacts/type-depth/report.json
+            examples/document/reference/.artifacts/package-consumer/report.json
+          if-no-files-found: error
   interop:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -160,7 +175,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - run: rustup toolchain install nightly-2026-08-21 --profile minimal --component llvm-tools-preview
+      - run: rustup toolchain install nightly-2026-08-21 --profile minimal --component llvm-tools-preview --component clippy
       - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df
         with:
           tool: cargo-llvm-cov@0.9.4
@@ -169,12 +184,32 @@ jobs:
           workspaces: ". -> target/llvm-cov-target"
           key: branches
           cache-on-failure: true
+      - name: Check the Rust syntax analysis and quality policy
+        run: |
+          cargo test --locked --manifest-path verification/quality/Cargo.toml
+          cargo clippy --locked --manifest-path verification/quality/Cargo.toml --all-targets -- -D warnings
+          python3 -B verification/quality_unit_test.py
       - run: cargo llvm-cov --workspace --all-features --branch --no-report
-      - run: |
+      - id: profile
+        run: |
           cargo llvm-cov report --branch --json --output-path /tmp/branch-report.json
+          cargo llvm-cov report --branch --lcov --output-path target/branches.lcov
+      - name: Score functions and closures with the TypeScript complexity budget
+        run: python3 -B verification/quality.py /tmp/branch-report.json target/branches.lcov target/quality.json
+      - name: Require complete branch, function, region and line coverage
+        if: always() && steps.profile.outcome == 'success'
+        run: |
           python3 verification/branches.py /tmp/branch-report.json
           python3 verification/inventory.py /tmp/branch-report.json
           cargo llvm-cov report --branch --fail-under-regions 100 --fail-under-lines 100 --fail-uncovered-functions 0
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: complexity-and-branch-coverage
+          path: |
+            target/quality.json
+            target/branches.lcov
+          if-no-files-found: error
   models:
     runs-on: ubuntu-latest
     timeout-minutes: 10
