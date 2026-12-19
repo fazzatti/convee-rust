@@ -67,7 +67,7 @@ drop-trace	error/report.rs	self\n                .trace\n                .iter()
 shared-default	batch/mod.rs	CapacityScope::Invocation	CapacityScope::Shared	clones_share_only_explicit_budgets_and_new_definitions_are_independent
 shared-scope	batch/mod.rs	c.capacity == CapacityScope::Shared	false	clones_share_only_explicit_budgets_and_new_definitions_are_independent
 pending-limit	batch/mod.rs	self.config.pending = count;	self.config.pending = count + 1;	complete_admission_and_split_ownership
-omitted-path	batch/job.rs	v.path.clone()	vec![]	all_and_collect_retain_actual_errors_in_logical_order
+omitted-path	batch/job.rs	JobPath::from(v.path.as_slice())	JobPath::Nested(vec![])	all_and_collect_retain_actual_errors_in_logical_order
 suppress-job-error	batch/job.rs	failures.push(e.into())	drop(e)	all_and_collect_retain_actual_errors_in_logical_order
 missing-ownership	batch/job.rs	occurrence(v.split, self.split, v.leaves.len(), v.limit)	occurrence(v.split, v.split, v.leaves.len(), v.limit)	complete_admission_and_split_ownership
 rollback-unsafe	core.rs	SetupFailure::Rollback	SetupFailure::Initial	failed_startup_rollback_prevents_every_future_generation
@@ -138,3 +138,5 @@ reset-step-store	context/mod.rs	lock(&self.root.history)\n            .step_stor
 unneeded-clone	step/execution.rs	plan.isolated = true;	plan.isolated = false;	isolated_steps_copy_only_the_payloads_selected_for_history
 skip-output-observer	step/execution.rs	self.outputs.len()	0	live_observers_see_effective_payloads_even_without_history
 omit-borrowed-lookup	context/store.rs	lock(&self.0).get(&lookup as &dyn Key).cloned()	None	borrowed_store_keys_match_owned_names_and_types
+ready-cancelled	batch/scheduler.rs	return token.check().is_ok();	return true;	cancellation_after_dispatch_still_rejects_an_immediate_permit
+skip-first-job	batch/job.rs	inputs.into_iter().map(|input| self.job(input)).collect()	inputs.into_iter().skip(1).map(|input| self.job(input)).collect()	iterator_jobs_and_identity_join_keep_order_and_admission_atomic

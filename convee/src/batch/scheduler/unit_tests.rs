@@ -24,7 +24,7 @@ fn cancelled_tickets_wake_outside_the_scheduler_lock_and_skip_no_siblings() {
     let leaves = (0..3)
         .map(|n| Leaf {
             group: 0,
-            path: vec![n],
+            path: [n].as_slice().into(),
         })
         .collect();
     let owner = Pool::new(|| unreachable!(), 1, None);
@@ -77,7 +77,7 @@ fn reservation_checks_close_before_capacity_and_group_availability() {
         scheduler.admit(
             vec![Leaf {
                 group: 0,
-                path: vec![],
+                path: [].as_slice().into(),
             }],
             &owner,
         )
@@ -97,6 +97,32 @@ fn reservation_checks_close_before_capacity_and_group_availability() {
 }
 
 #[test]
+fn cancellation_after_dispatch_still_rejects_an_immediate_permit() {
+    let scheduler = Arc::new(Scheduler::new(Limits {
+        global: 1,
+        pending: 1,
+        engine: Engine::Concurrent,
+        groups: super::super::Generation::register(&crate::step(|n: u8| n)),
+    }));
+    let owner = Pool::new(|| unreachable!(), 1, None);
+    let leaf = Leaf {
+        group: 0,
+        path: [].as_slice().into(),
+    };
+    let mut tickets = scheduler.admit(vec![leaf], &owner).unwrap();
+    let token = Cancellation::default();
+    token.cancel();
+    let mut ticket = tickets.pop_front().unwrap();
+    let mut cx = Context::from_waker(Waker::noop());
+    assert_eq!(
+        std::pin::pin!(ticket.acquire(&token)).poll(&mut cx),
+        std::task::Poll::Ready(false)
+    );
+    drop(ticket);
+    assert!(lock(&scheduler.queue).running.is_empty());
+}
+
+#[test]
 fn release_debits_one_running_job_and_never_the_whole_group() {
     let mut groups = super::super::Generation::register(&crate::step(|n: u8| n));
     Arc::get_mut(&mut groups).unwrap()[0].limit = 2;
@@ -110,7 +136,7 @@ fn release_debits_one_running_job_and_never_the_whole_group() {
     let leaves = (0..4)
         .map(|n| Leaf {
             group: 0,
-            path: vec![n],
+            path: [n].as_slice().into(),
         })
         .collect();
     let mut tickets = scheduler.admit(leaves, &owner).unwrap();

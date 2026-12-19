@@ -16,7 +16,7 @@ async fn run() {
                 (count.job(text.clone()), title.job(text))
             }).collect::<Vec<_>>()
         })
-        .join(|rows| rows);
+        .join_values();
 
     let docs = vec!["Red\nGreen".into(), "Blue".into()];
     assert_eq!(analyze(docs).await.unwrap(), vec![(2, "Red".into()), (1, "Blue".into())]);

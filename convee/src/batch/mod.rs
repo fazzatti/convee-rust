@@ -447,6 +447,18 @@ struct Definition<G: Groups<K>, K, M: Resolution<B>, I, B: Shape, O> {
 }
 
 impl<G: Groups<K>, K: 'static, M: Resolution<B>, I: Data, B: Shape> Partition<G, K, M, I, B> {
+    /// Return the ordered results without an extra transformation.
+    ///
+    /// Equivalent to `.join(std::convert::identity)`. In the default mode, failures
+    /// reject the batch. With `.collect()`, each leaf is a [`Settled`] result. The
+    /// complete shape must be a valid step output.
+    pub fn join_values(self) -> Step<Operation<G, K, M, I, B, M::Joined>>
+    where
+        M::Joined: Data,
+    {
+        self.join(std::convert::identity)
+    }
+
     /// Assemble successful results in the original nested shape.
     ///
     /// The callback consumes the resolved shape and returns the step output. In the default

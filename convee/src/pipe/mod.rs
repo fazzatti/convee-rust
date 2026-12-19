@@ -49,6 +49,7 @@ pub fn pipe<D: Unit>(first: Step<D>) -> Step<Pipe<First<D>>> {
 /// A nonempty sequence whose output becomes the next child's input.
 #[doc(hidden)]
 pub trait Chain: Data {
+    const LEN: usize = 0;
     type Input: Data;
     type Output: Data;
     type Error: Domain;
@@ -67,6 +68,7 @@ pub trait Execute<S: State>: Chain {
 }
 
 impl<D: Unit> Chain for First<D> {
+    const LEN: usize = 1;
     type Input = D::Input;
     type Output = D::Output;
     type Error = D::Error;
@@ -93,6 +95,7 @@ impl<A: Chain, B: Unit<Input = A::Output>> Chain for Then<A, B>
 where
     A::Mode: Merge<B::Mode>,
 {
+    const LEN: usize = A::LEN + 1;
     type Input = A::Input;
     type Output = B::Output;
     type Error = Either<A::Error, B::Error>;

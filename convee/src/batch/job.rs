@@ -52,6 +52,15 @@ impl<T: Target> Handle<T> {
         }
     }
 
+    /// Describe a batch of inputs for this group in iteration order.
+    ///
+    /// The returned vector is equivalent to calling [`Self::job`] for each input.
+    /// Empty iterators produce no jobs. Admission checks the complete split before
+    /// starting work, including its pending limit and any jobs from other groups.
+    pub fn jobs(&self, inputs: impl IntoIterator<Item = T::Input>) -> Vec<Job<T>> {
+        inputs.into_iter().map(|input| self.job(input)).collect()
+    }
+
     /// The invocation signal. Pass a clone to operations supporting cancellation.
     ///
     /// The token observes the invocation's parent and deadline. Cancelling this token
@@ -87,8 +96,32 @@ impl<T: Target> Clone for Job<T> {
     }
 }
 
+// A flat batch needs only an index until a failure has to escape into a report.
+pub(super) enum JobPath {
+    Index(usize),
+    Nested(Vec<usize>),
+}
+
+impl From<&[usize]> for JobPath {
+    fn from(path: &[usize]) -> Self {
+        match path {
+            [index] => Self::Index(*index),
+            _ => Self::Nested(path.to_vec()),
+        }
+    }
+}
+
+impl JobPath {
+    fn take(&mut self) -> Vec<usize> {
+        match self {
+            Self::Index(i) => vec![*i],
+            Self::Nested(path) => std::mem::take(path),
+        }
+    }
+}
+
 pub(super) struct Leaf {
-    pub path: Vec<usize>,
+    pub path: JobPath,
     pub group: usize,
 }
 
@@ -146,7 +179,7 @@ impl<T: Target> Shape for Job<T> {
         }
         v.leaves.push(Leaf {
             group: self.group,
-            path: v.path.clone(),
+            path: JobPath::from(v.path.as_slice()),
         });
         Ok(())
     }
@@ -158,9 +191,10 @@ impl<T: Target> Shape for Job<T> {
 impl<T: Launch<S>, S: State> Run<S> for Job<T> {
     fn dispatch(self, state: &mut Dispatch<S>) -> BoxFuture<'static, Self::Collected> {
         let mut ticket = state.tickets.pop_front().expect("validated occurrence");
-        let group = state.groups[self.group].clone();
+        let groups = state.groups.clone();
         let ctx = state.ctx.clone();
         async move {
+            let group = &groups[self.group];
             let target = group
                 .target
                 .downcast_ref::<T>()
@@ -183,8 +217,8 @@ impl<T: Launch<S>, S: State> Run<S> for Job<T> {
             };
             result.map_err(|error| {
                 Arc::new(Rejection {
-                    group: group.name,
-                    path: std::mem::take(&mut ticket.leaf.path),
+                    group: group.name.clone(),
+                    path: ticket.leaf.path.take(),
                     error,
                 })
             })
@@ -232,7 +266,7 @@ impl<T: Shape, const N: usize> Shape for [T; N] {
 
 impl<S: State, T: Run<S>, const N: usize> Run<S> for [T; N] {
     fn dispatch(self, state: &mut Dispatch<S>) -> BoxFuture<'static, Self::Collected> {
-        let items = Vec::from(self).dispatch(state);
+        let items = join_all(self.into_iter().map(|item| item.dispatch(state)));
         async move { items.await.try_into().ok().expect("fixed job count") }.boxed()
     }
 }

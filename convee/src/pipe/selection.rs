@@ -14,17 +14,18 @@ pub trait Inspect: Unit {
     fn direct(&self) -> Vec<(Arc<str>, String)>;
 
     fn check_ids(&self) -> Result<(), DuplicateId> {
+        let parent = self.id();
+        let children = self.direct();
+        let pairs = children.iter().map(|(id, key)| (id, key.as_str()));
         let mut seen = std::collections::BTreeMap::new();
-        crate::core::check_children(&self.id(), self.direct(), |id, key| {
-            seen.insert(id.clone(), key.clone())
-        })
-        .map_err(DuplicateId)
+        crate::core::check_children(&&parent, pairs, |id, key| seen.insert(*id, *key))
+            .map_err(|id| DuplicateId(id.clone()))
     }
 }
 
 impl<C: Chain> Inspect for Pipe<C> {
     fn direct(&self) -> Vec<(Arc<str>, String)> {
-        let mut ids = vec![];
+        let mut ids = Vec::with_capacity(C::LEN);
         self.chain.children(&mut ids);
         ids
     }

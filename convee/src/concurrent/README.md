@@ -14,10 +14,8 @@ async fn run() {
         .concurrency(8)
         .max_pending(64)
         .capacity_scope(CapacityScope::Shared)
-        .split(|read, keys: Vec<u32>| {
-            keys.into_iter().map(|key| read.job(key)).collect::<Vec<_>>()
-        })
-        .join(|records| records);
+        .split(|read, keys: Vec<u32>| read.jobs(keys))
+        .join_values();
 
     let values = fetch(vec![4, 2, 9]).await.unwrap();
     assert_eq!(values, ["record-4", "record-2", "record-9"]);

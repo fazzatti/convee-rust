@@ -98,7 +98,7 @@ fn pipelines() {
         .with_plugin(plugin().on_output(inc))
         .with_plugin(plugin().on_output(inc))
         .with_plugin(plugin().on_output(inc));
-    measure("five hooks", 6, || {
+    measure("five hooks", 7, || {
         hooks.run_with(&ctx, black_box(1)).unwrap()
     });
     let recovery = try_step(|v: u32| v.checked_sub(1).ok_or(0u32))

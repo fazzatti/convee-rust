@@ -10,6 +10,45 @@ use std::{
 };
 
 #[tokio::test]
+async fn iterator_jobs_and_identity_join_keep_order_and_admission_atomic() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let seen = calls.clone();
+    let unit = step(move |n: u32| {
+        seen.fetch_add(1, Ordering::SeqCst);
+        n + 1
+    });
+    let batch = concurrent(unit)
+        .concurrency(2)
+        .max_pending(4)
+        .split(|group, count: u32| group.jobs((0..count).rev()))
+        .join_values();
+    assert_eq!(batch(0).await.unwrap(), Vec::<u32>::new());
+    assert_eq!(batch(4).await.unwrap(), [4, 3, 2, 1]);
+    let error = batch(5).await.unwrap_err();
+    assert_eq!(error.domain().unwrap().code, "CNC_CAPACITY");
+    assert_eq!(calls.load(Ordering::SeqCst), 4);
+}
+
+#[tokio::test]
+async fn collected_identity_join_preserves_nested_types_and_exact_failure_paths() {
+    #[derive(Debug)]
+    struct Odd(u8);
+    let odd = try_step(|n: u8| if n & 1 == 0 { Ok(n) } else { Err(Odd(n)) });
+    let batch = concurrent((odd, step(|v: &str| v.len())))
+        .collect()
+        .split(|(numbers, text), ()| (numbers.jobs([2, 1, 3]), text.job("rust")))
+        .join_values();
+    let (values, length) = batch(()).await.unwrap();
+    assert_eq!(length.unwrap(), 4);
+    assert_eq!(values[0].as_ref().unwrap(), &2);
+    for (idx, n) in [(1, 1), (2, 3)] {
+        let rejected = values[idx].as_ref().unwrap_err();
+        assert_eq!(rejected.path, [0, idx]);
+        assert_eq!(rejected.error.domain().unwrap().0, n);
+    }
+}
+
+#[tokio::test]
 async fn typed_nested_records_preserve_shape_and_share_parent_state() {
     let count = step(|s: String| s.split_whitespace().count()).named("words");
     let title = async_step(|s: String| async move {

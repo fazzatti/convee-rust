@@ -11,6 +11,16 @@ use std::{
 };
 
 #[tokio::test]
+async fn worker_batches_use_the_same_ordered_iterator_and_join_as_local_tasks() {
+    let workers = worker(step(|n: u32| n * n)).count(2);
+    let squares = parallel(workers)
+        .split(|group, values: Vec<u32>| group.jobs(values))
+        .join_values();
+    assert_eq!(squares(vec![3, 2, 3, 1]).await.unwrap(), [9, 4, 9, 1]);
+    assert!(squares(Vec::new()).await.unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn worker_state_is_private_and_fresh_per_invocation() {
     let caller = thread::current().id();
     let start = Arc::new(AtomicUsize::new(0));

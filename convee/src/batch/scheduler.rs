@@ -78,6 +78,11 @@ pub(super) struct Ticket {
 
 impl Ticket {
     pub async fn acquire(&mut self, token: &Cancellation) -> bool {
+        // A permit granted before the first poll needs no cancellation future.
+        // Cancellation must still win if it raced with dispatch.
+        if self.ready.try_recv() == Ok(Some(())) {
+            return token.check().is_ok();
+        }
         matches!(
             future::select(&mut self.ready, token.cancelled()).await,
             Either::Left(_)
@@ -140,7 +145,8 @@ impl Scheduler {
                 return Err(BatchError::unavailable(spec.name.clone()));
             }
         }
-        let mut tickets = VecDeque::new();
+        let mut tickets = VecDeque::with_capacity(leaves.len());
+        queue.waiting.reserve(leaves.len());
         for leaf in leaves {
             let id = unique();
             let (send, ready) = oneshot::channel();

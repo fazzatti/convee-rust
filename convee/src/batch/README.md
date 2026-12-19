@@ -18,7 +18,7 @@ async fn summarize() {
                 .map(|s| (words.job(s.clone()), heading.job(s)))
                 .collect::<Vec<_>>()
         })
-        .join(|rows| rows);
+        .join_values();
 
     let rows: Vec<(usize, String)> = analyze(vec!["One\nTwo".into(), "Three".into()])
         .await.unwrap();
@@ -29,6 +29,8 @@ async fn summarize() {
 tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap()
     .block_on(summarize());
 ```
+
+Use `group.jobs(inputs)` for one group and an iterator of inputs. It builds the same ordered vector as `inputs.into_iter().map(|v| group.job(v)).collect::<Vec<_>>()`. Use `group.job(input)` for individual positions or custom worker seeds. `join_values()` returns the resolved shape as-is. Use `join(f)` for a reduction or a different output type.
 
 A handle belongs to one split. `.job(input)` builds an inert description. Return a job, a tuple of one to eight elements, a vector, an array or a nested combination. Each occurrence runs once, even when cloned. An empty vector reaches join as an empty vector. A retained job from a previous split is rejected before any task starts.
 

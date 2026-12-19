@@ -192,7 +192,7 @@ pub struct Step<D: Unit> {
 enum Cache<D: Unit> {
     // Named definitions can share the same callable without global mutations.
     Static(fn() -> &'static OnceLock<Arc<Callable<D>>>),
-    Owned(Box<OnceLock<Arc<Callable<D>>>>),
+    Owned(OnceLock<Arc<Callable<D>>>),
 }
 
 impl<D: Unit> Clone for Step<D> {
@@ -209,7 +209,7 @@ impl<D: Unit> Step<D> {
     pub fn new(definition: D) -> Self {
         Self {
             definition,
-            call: Cache::Owned(Box::default()),
+            call: Cache::Owned(OnceLock::new()),
         }
     }
 
