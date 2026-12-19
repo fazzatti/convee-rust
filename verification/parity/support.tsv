@@ -1,5 +1,5 @@
 source	route	task	jobs	scope
-.codecov.yml	reference	coverage	coverage,branch-coverage	The project gate covers all instrumented lines, including changes. External upload and PR comments stay disabled.
+.codecov.yml	adapted	coverage	coverage,branch-coverage	Local project and patch checks require 100% coverage. External upload and PR comments stay disabled.
 .gitattributes	reference	wasm:build	reference-components	Generated guest assets stay outside Git in Rust.
 .github/workflows/ci.yml	adapted	verify	test	The checks inventory maps every quality job.
 .github/workflows/publish.yml	external	package:publish	-	No automatic release or registry writes.

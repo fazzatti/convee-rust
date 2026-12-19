@@ -88,12 +88,16 @@ cargo llvm-cov report --branch --lcov --output-path target/branches.lcov
 cargo test --locked --manifest-path verification/quality/Cargo.toml
 python3 -B verification/quality_unit_test.py
 python3 -B verification/quality.py target/branches.json target/branches.lcov target/quality.json
+python3 -B verification/patch_coverage_unit_test.py
+python3 -B verification/patch_coverage.py target/branches.lcov target/patch-coverage.json
 unset RUSTUP_TOOLCHAIN
 ```
 
 Both reports pass a [source inventory check](inventory.py). Each production file must have function, line and region counters. Their sums must match the workspace totals. Unit tests live in separate files so running a test cannot inflate the production counts. The `convee` root only declares and re-exports modules and types. Adding definitions there requires reviewing the inventory.
 
 The [branch gate](branches.py) requires a nonempty branch count and every reported outcome covered. LLVM coverage measures compiler-instrumented locations. It cannot establish correctness for every input, execution path or thread schedule.
+
+The [patch check](patch_coverage.py) compares the tested commit with the merge base of the target branch. On pushes to the default branch it uses the previous commit from the event. Locally it uses `origin/main` unless you set `PATCH_BASE`. Run it with the relevant history available and clean production sources. Every changed line with an LLVM counter must have a hit. The report lists source lines outside instrumentation separately. A change with no measured lines is marked inapplicable. The `complexity-and-branch-coverage` artifact includes `patch-coverage.json`.
 
 ## Complexity and CRAP
 

@@ -47,5 +47,5 @@ publish	quality	test,coverage,branch-coverage,reference	adapted	The quality work
 publish	detect-version	test	adapted	Verify workspace version lockstep and normalized manifests. Version selection and tag deduplication remain release decisions.
 publish	publish	-	external	No registry, tag or GitHub release automation is enabled.
 policy	project	coverage,branch-coverage	adapted	Every included production file must be present. The local project gate permits zero uncovered lines.
-policy	patch	coverage,branch-coverage	adapted	Full instrumentation gates include every measured changed line. There is no external diff calculation.
+policy	patch	branch-coverage	adapted	Diff the merge base against the tested commit. Require 100% of changed instrumented production lines and report uninstrumented additions separately.
 policy	upload	-	external	CI archives LCOV, HTML and JSON. No data is sent to Codecov and no PR comment is posted.
