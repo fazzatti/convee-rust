@@ -187,7 +187,9 @@ async fn unresponsive_startup_loses_its_channel_and_can_never_reopen() {
         .await
         .expect("startup must settle before the initializer returns");
     assert_eq!(result.unwrap_err().code, "WRK_STARTUP");
-    tokio::time::timeout(LIMIT, entered.notified()).await.unwrap();
+    tokio::time::timeout(LIMIT, entered.notified())
+        .await
+        .unwrap();
     assert!(signal.lock().unwrap().as_ref().unwrap().check().is_err());
     let error = owner.step()(9).await.unwrap_err();
     assert_eq!(error.domain().unwrap().code, "WRK_UNAVAILABLE");
@@ -197,7 +199,9 @@ async fn unresponsive_startup_loses_its_channel_and_can_never_reopen() {
         .unwrap_err();
     assert!(shutdown.to_string().contains("unconfirmed"));
     release.send(()).unwrap();
-    tokio::time::timeout(LIMIT, dropped.notified()).await.unwrap();
+    tokio::time::timeout(LIMIT, dropped.notified())
+        .await
+        .unwrap();
     assert_eq!(owner.ready().await.unwrap_err().code, "WRK_CLEANUP");
     assert_eq!(owner.dispose().await.unwrap_err(), shutdown);
     assert_eq!(starts.load(SeqCst), 1);
@@ -269,7 +273,10 @@ async fn shutdown_attempts_all_slots_and_preserves_every_group_failure() {
     assert_eq!(owner.step()(1).await.unwrap(), (1, 1));
     let first = owner.close().await.unwrap_err();
     assert_eq!(ended.load(SeqCst), 5);
-    assert_eq!(first.to_string().matches("worker thread panicked").count(), 5);
+    assert_eq!(
+        first.to_string().matches("worker thread panicked").count(),
+        5
+    );
     assert!(first.to_string().contains("left:"));
     assert!(first.to_string().contains("right:"));
     assert_eq!(owner.dispose().await.unwrap_err(), first);

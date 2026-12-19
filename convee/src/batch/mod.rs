@@ -359,7 +359,9 @@ impl Resource for Generation {
                 if let Some(control) = &group.control
                     && let Err(error) = control.release()
                 {
-                    failures.push(OwnerError::Cleanup(format!("{}: {error}", group.name).into()));
+                    failures.push(OwnerError::Cleanup(
+                        format!("{}: {error}", group.name).into(),
+                    ));
                 }
             }
             crate::parallel::cleanup_result(failures)?;
