@@ -1,0 +1,215 @@
+[package]
+name = "convee-examples"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.88"
+publish = false
+autobins = false
+
+[workspace]
+exclude = ["document"]
+
+[features]
+default = ["convee/macros"]
+async = ["dep:tokio", "convee/tokio"]
+threads = ["async", "convee/parallel"]
+alternate = ["dep:futures", "convee/smol"]
+reports = ["convee/serde", "dep:serde_json"]
+bindings = ["convee/wasm"]
+components = ["async", "convee/wasmtime"]
+
+[dependencies]
+convee = { path = "../convee", default-features = false }
+futures = { version = "0.3", optional = true }
+serde_json = { version = "1", optional = true }
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "time", "sync"], optional = true }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[profile.dev]
+debug = 0
+
+[[bin]]
+name = "first-step"
+path = "steps/first-step.rs"
+
+[[bin]]
+name = "typed-input"
+path = "steps/typed-input.rs"
+
+[[bin]]
+name = "borrow-edit"
+path = "steps/borrow-edit.rs"
+
+[[bin]]
+name = "custom-process"
+path = "steps/custom-process.rs"
+
+[[bin]]
+name = "one-plugin"
+path = "plugins/one-plugin.rs"
+
+[[bin]]
+name = "hook-order"
+path = "plugins/hook-order.rs"
+
+[[bin]]
+name = "configured-plugin"
+path = "plugins/configured-plugin.rs"
+
+[[bin]]
+name = "compose"
+path = "pipelines/compose.rs"
+
+[[bin]]
+name = "named-child"
+path = "pipelines/named-child.rs"
+
+[[bin]]
+name = "selected-occurrence"
+path = "pipelines/selected-occurrence.rs"
+
+[[bin]]
+name = "typed-recovery"
+path = "errors/typed-recovery.rs"
+
+[[bin]]
+name = "cleanup-trace"
+path = "errors/cleanup-trace.rs"
+
+[[bin]]
+name = "catalog-report"
+path = "errors/catalog-report.rs"
+required-features = ["reports"]
+
+[[bin]]
+name = "capability"
+path = "context/capability.rs"
+
+[[bin]]
+name = "capture-history"
+path = "context/capture-history.rs"
+
+[[bin]]
+name = "scoped-state"
+path = "context/scoped-state.rs"
+
+[[bin]]
+name = "shared-snapshot"
+path = "context/shared-snapshot.rs"
+
+[[bin]]
+name = "mixed-pipeline"
+path = "asynchronous/mixed-pipeline.rs"
+required-features = ["async"]
+
+[[bin]]
+name = "async-policy"
+path = "asynchronous/async-policy.rs"
+required-features = ["async"]
+
+[[bin]]
+name = "cancel-and-drain"
+path = "asynchronous/cancel-and-drain.rs"
+required-features = ["async"]
+
+[[bin]]
+name = "smol-adapter"
+path = "asynchronous/smol-adapter.rs"
+required-features = ["alternate"]
+
+[[bin]]
+name = "custom-runtime"
+path = "asynchronous/custom-runtime.rs"
+required-features = ["async"]
+
+[[bin]]
+name = "bounded-lookups"
+path = "concurrent/bounded-lookups.rs"
+required-features = ["async"]
+
+[[bin]]
+name = "settled-results"
+path = "concurrent/settled-results.rs"
+required-features = ["async"]
+
+[[bin]]
+name = "shared-budget"
+path = "concurrent/shared-budget.rs"
+required-features = ["async"]
+
+[[bin]]
+name = "shared-document"
+path = "concurrent/shared-document.rs"
+required-features = ["async"]
+
+[[bin]]
+name = "batch-deadline"
+path = "concurrent/batch-deadline.rs"
+required-features = ["async"]
+
+[[bin]]
+name = "async-split-join"
+path = "concurrent/async-split-join.rs"
+required-features = ["async"]
+
+[[bin]]
+name = "independent-groups"
+path = "workers/independent-groups.rs"
+required-features = ["threads"]
+
+[[bin]]
+name = "plugin-scopes"
+path = "workers/plugin-scopes.rs"
+required-features = ["threads"]
+
+[[bin]]
+name = "persistent-owner"
+path = "workers/persistent-owner.rs"
+required-features = ["threads"]
+
+[[bin]]
+name = "worker-context"
+path = "workers/worker-context.rs"
+required-features = ["threads"]
+
+[[bin]]
+name = "between-exports"
+path = "wasm/between-exports.rs"
+required-features = ["components"]
+
+[[bin]]
+name = "instance-lifetime"
+path = "wasm/instance-lifetime.rs"
+required-features = ["components"]
+
+[[bin]]
+name = "component-limits"
+path = "wasm/component-limits.rs"
+required-features = ["components"]
+
+[[bin]]
+name = "binding-contract"
+path = "wasm/binding-contract.rs"
+required-features = ["async", "bindings"]
+
+[[bin]]
+name = "import-review"
+path = "composition/import-review.rs"
+required-features = ["async"]
+
+[[bin]]
+name = "dispatch-report"
+path = "composition/dispatch-report.rs"
+required-features = ["threads"]
+
+[[bin]]
+name = "processing-line"
+path = "composition/processing-line.rs"
+required-features = ["threads", "components"]
+
+[[bin]]
+name = "bounded-retry"
+path = "composition/bounded-retry.rs"
+required-features = ["async"]

@@ -1,0 +1,108 @@
+name: Publish Convee Rust
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+concurrency:
+  group: convee-production-release
+  cancel-in-progress: false
+
+jobs:
+  quality:
+    uses: ./.github/workflows/ci.yml
+
+  review:
+    needs: quality
+    if: github.repository == 'fazzatti/convee-rust' && github.ref == 'refs/heads/main' && !github.event.forced && !github.event.deleted
+    permissions:
+      contents: read
+      pull-requests: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      publish: ${{ steps.review.outputs.publish }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require a merged PR introducing a new workspace version
+        id: review
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B verification/release.py review
+
+  publish:
+    needs: review
+    if: needs.review.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      tag: ${{ steps.plan.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Recheck the commit after quality checks and any environment approval
+        id: plan
+        run: python3 -B verification/release.py plan
+      - name: Exchange GitHub identity for a short-lived token
+        if: steps.plan.outputs.sdk == 'true' && steps.plan.outputs.initial == 'false'
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9
+        id: auth
+      - name: Publish the missing crates in dependency order
+        if: steps.plan.outputs.sdk == 'true'
+        env:
+          WITH_MACROS: ${{ steps.plan.outputs.macros }}
+          CARGO_REGISTRY_TOKEN: ${{ steps.plan.outputs.initial == 'true' && secrets.CARGO_REGISTRY_TOKEN || steps.auth.outputs.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${CARGO_REGISTRY_TOKEN:?Missing publishing token. Configure CARGO_REGISTRY_TOKEN in release for the first upload or Trusted Publishing for updates.}"
+          if [[ "$WITH_MACROS" == true ]]; then
+            cargo publish --locked --workspace --registry crates-io
+          else
+            cargo publish --locked -p convee --registry crates-io
+          fi
+
+  verify:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 32
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify package origin before running the public consumer
+        run: python3 -B verification/release.py confirm
+      - name: Install from crates.io and run the examples
+        run: python3 -B verification/registry_consumer.py --public
+      - name: Check the version and rendered API for both crates on docs.rs
+        run: python3 -B verification/release.py docs
+
+  announce:
+    needs: [publish, verify]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Require the exact verified revision and two indexed crates
+        run: python3 -B verification/release.py confirm
+      - name: Create the GitHub release and tag at the verified commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.publish.outputs.tag }}
+        run: |
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "Convee Rust $TAG" \
+            --notes-file "$RUNNER_TEMP/convee-notes.md"

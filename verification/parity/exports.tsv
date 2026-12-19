@@ -1,0 +1,35 @@
+source	declarations
+convee-macros/src/lib.rs	fn:pipe fn:plugin fn:step
+convee-macros/src/pipes.rs	-
+convee-macros/src/plugins.rs	-
+convee/src/batch/error.rs	struct:BatchError struct:Failure struct:Rejection type:Settled
+convee/src/batch/job.rs	struct:Dispatch struct:Handle struct:Job struct:Validation trait:Run trait:Shape trait:Target
+convee/src/batch/mod.rs	enum:CapacityScope enum:Engine struct:All struct:Builder struct:Collect struct:Operation struct:Partition struct:Registry struct:Split trait:Groups trait:Resolution use:error::{BatchError,Failure,Rejection,Settled} use:job::{Handle,Job,Shape}
+convee/src/batch/scheduler.rs	-
+convee/src/concurrent/mod.rs	fn:concurrent fn:task struct:Local struct:Task
+convee/src/context/mod.rs	enum:Capture struct:Context struct:Snapshot type:RunContext use:store::Store
+convee/src/context/store.rs	struct:Store
+convee/src/core.rs	enum:Phase
+convee/src/error/catalog.rs	const:UNEXPECTED struct:CatalogError struct:ErrorCatalog struct:ErrorKind struct:Guidance
+convee/src/error/mod.rs	enum:Cause enum:Either enum:FrameKind enum:Phase struct:ConveeError struct:Diagnostic struct:Frame trait:Domain type:Outcome use:catalog::{CatalogError,ErrorCatalog,ErrorKind,Guidance,UNEXPECTED} use:report::{Report,ReportFailure,ReportFrame}
+convee/src/error/report.rs	struct:Report struct:ReportFailure struct:ReportFrame
+convee/src/guest/mod.rs	fn:result macro:export_steps
+convee/src/lib.rs	mod:batch mod:concurrent mod:context mod:error mod:guest mod:ownership mod:parallel mod:pipe mod:plugin mod:prelude mod:runtime mod:step mod:wasm prelude:crate::Policy prelude:crate::{BatchError,Cancellation,CapacityScope,Capture,Cause,Context,ConveeError,Either,Job,Outcome,Phase,Recovery,RunContext,Running,Runtime,Settled,Step,async_step,async_step_with,chain,concurrent,export_steps,pipe,plugin,step,step_mut,step_ref,step_with,task,try_step,try_step_mut,try_step_ref,try_step_with} prelude:crate::{WasmError,wasm} prelude:crate::{WorkerError,WorkerSlot,parallel,worker,worker_in,worker_with,worker_with_signal,worker_with_slot} use:batch::{BatchError,CapacityScope,Failure,Job,Rejection,Settled} use:concurrent::{concurrent,task} use:context::{Capture,Context,RunContext,Snapshot,Store} use:convee_macros::{pipe,plugin,step} use:error::{Cause,ConveeError,Diagnostic,Domain,Either,Frame,FrameKind,Outcome,Phase} use:ownership::Policy use:parallel::{Worker,WorkerError,WorkerSlot,parallel,worker,worker_in,worker_with,worker_with_signal,worker_with_slot} use:pipe::{Pipe,pipe} use:plugin::{Plugin,Recovery,plugin} use:runtime::{Cancellation,Cancelled,Running,Runtime,RuntimeError} use:step::{Async,Data,Immediate,Merge,Mode,Plan,Process,State,Step,Unit,async_step,async_step_with,step,step_mut,step_ref,step_with,try_step,try_step_mut,try_step_ref,try_step_with} use:wasm::{WasmError,wasm}
+convee/src/ownership/mod.rs	enum:OwnerError struct:Policy struct:Status use:crate::core::Phase
+convee/src/parallel/mod.rs	fn:parallel struct:Native struct:Persistent struct:StandardThreads struct:WorkerSlot trait:ThreadFactory use:worker::{Worker,WorkerError,worker,worker_in,worker_with,worker_with_signal,worker_with_slot}
+convee/src/parallel/threads.rs	-
+convee/src/parallel/worker.rs	enum:WorkerError fn:worker fn:worker_in fn:worker_with fn:worker_with_signal fn:worker_with_slot struct:Remote struct:Worker
+convee/src/pipe/mod.rs	fn:pipe macro:chain struct:DuplicateId struct:First struct:Pipe struct:Then trait:Chain trait:Execute use:selection::*
+convee/src/pipe/selection.rs	struct:Append struct:Cursor struct:End struct:Layer struct:Lift struct:Omit struct:Positions trait:Inspect trait:Rebuild trait:Selectable
+convee/src/plugin/gates.rs	trait:Gates
+convee/src/plugin/install.rs	fn:replace_async
+convee/src/plugin/mod.rs	fn:plugin struct:Await struct:Decorated struct:Edit struct:Empty struct:Fallback struct:Inspect struct:Map struct:Plugin struct:PluginInfo struct:Scoped struct:Try struct:Wait trait:Attach trait:Compatible trait:ErrorSlot trait:Install trait:NonEmpty trait:Present trait:Slot trait:Transform type:Recovery use:gates::Gates use:install::replace_async use:selection::{Filterable,Filtered}
+convee/src/plugin/selection.rs	struct:Filtered trait:Filterable
+convee/src/runtime/mod.rs	enum:RuntimeError struct:Cancellation struct:Cancelled struct:Running struct:Smol struct:Tokio trait:Runtime type:Task
+convee/src/step/contextual.rs	fn:async_step_with fn:step_with fn:try_step_with struct:Contextual
+convee/src/step/execution.rs	struct:Plan
+convee/src/step/execution/gates.rs	-
+convee/src/step/mod.rs	fn:async_step fn:step fn:step_mut fn:step_ref fn:try_step fn:try_step_mut fn:try_step_ref struct:AsAsync struct:Async struct:Function struct:Immediate struct:Step trait:Base trait:Data trait:Merge trait:Mode trait:Process trait:State trait:Unit type:CallResult type:Callable type:SharedResult use:contextual::{Contextual,async_step_with,step_with,try_step_with} use:execution::Plan use:value::Payload
+convee/src/step/value.rs	enum:Payload
+convee/src/wasm/component.rs	struct:Component struct:Guest use:wasmtime
+convee/src/wasm/mod.rs	enum:WasmError fn:wasm mod:component struct:Export struct:Exports struct:Fault struct:Module struct:Persistent trait:Bindings trait:Session

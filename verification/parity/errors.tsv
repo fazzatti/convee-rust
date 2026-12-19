@@ -1,0 +1,37 @@
+declaration	code	route	rust	capability	semantics
+src/concurrency/error.ts	CNC_CONFIG	native	CNC_CONFIG	batch-error	BatchError::code
+src/concurrency/error.ts	CNC_CAPACITY	native	CNC_CAPACITY	batch-error	BatchError::code
+src/concurrency/error.ts	CNC_BATCH	native	CNC_BATCH	batch-error	BatchError::code
+src/concurrency/error.ts	CNC_ABORTED	native	CNC_ABORTED	batch-error	BatchError::code
+src/concurrency/error.ts	CNC_TIMEOUT	native	CNC_TIMEOUT	batch-error	BatchError::code
+src/error/index.ts	UNEXPECTED	native	UNEXPECTED	unexpected	CatalogError::kind
+src/pipe/error.ts	PIP_000	adapted	RT_PANIC	pipe-error	Capture unwinding panics. Nested domain errors retain their own typed failures.
+src/pipe/error.ts	PIP_001	compiler	E0271	input	The argument tuple must retain its shape.
+src/pipe/error.ts	PIP_002	compiler	E0599	plugin-target	A missing target method fails at compile time.
+src/pipe/error.ts	PIP_004	compiler	E0271	mode	An async member cannot meet a sync-only bound.
+src/plugin/error.ts	PLG_000	adapted	RT_PANIC	plugin-error	The plugin ID and phase identify the failing hook.
+src/plugin/error.ts	PLG_001	compiler	E0277	hook-types	Callable and nonempty plugin bounds reject invalid definitions.
+src/runtime/error.ts	RT_000	native	RT_000	cleanup-error	ConveeError::code
+src/step/error.ts	STP_000	adapted	RT_PANIC	step-error	Panics are captured at the managed step boundary.
+src/step/error.ts	STP_001	compiler	E0271	input	The effective input type must match the body signature.
+src/wasm/error.ts	WASM_CONFIG	native	WASM_CONFIG	guest-error	WasmError::code or Fault::code
+src/wasm/error.ts	WASM_CLOSED	native	WASM_CLOSED	guest-error	WasmError::code or Fault::code
+src/wasm/error.ts	WASM_CAPACITY	native	WASM_CAPACITY	guest-error	WasmError::code or Fault::code
+src/wasm/error.ts	WASM_REENTRANT	native	WASM_REENTRANT	guest-error	WasmError::code or Fault::code
+src/wasm/error.ts	WASM_LOAD	native	WASM_LOAD	guest-error	WasmError::code or Fault::code
+src/wasm/error.ts	WASM_INTEGRITY	native	WASM_INTEGRITY	guest-error	WasmError::code or Fault::code
+src/wasm/error.ts	WASM_BINDING	native	WASM_BINDING	guest-error	WasmError::code or Fault::code
+src/wasm/error.ts	WASM_UNAVAILABLE	native	WASM_UNAVAILABLE	guest-error	WasmError::code or Fault::code
+src/wasm/error.ts	WASM_APPLICATION	native	WASM_APPLICATION	guest-error	WasmError::code or Fault::code
+src/wasm/error.ts	WASM_CLEANUP	native	WASM_CLEANUP	guest-error	WasmError::code or Fault::code
+src/workers/error.ts	WRK_CONFIG	native	WRK_CONFIG	worker-error	WorkerError::code or BatchError::code
+src/workers/error.ts	WRK_CLOSED	native	WRK_CLOSED	worker-error	WorkerError::code or BatchError::code
+src/workers/error.ts	WRK_CAPACITY	native	WRK_CAPACITY	worker-error	WorkerError::code or BatchError::code
+src/workers/error.ts	WRK_CLONE	reference	-	wire	Native messages use owned inputs. Data bounds reject unsupported payloads.
+src/workers/error.ts	WRK_STARTUP	native	WRK_STARTUP	worker-error	WorkerError::code or BatchError::code
+src/workers/error.ts	WRK_PROTOCOL	reference	-	wire	Native channels use a typed response endpoint per job.
+src/workers/error.ts	WRK_CRASH	native	WRK_CRASH	worker-error	WorkerError::code or BatchError::code
+src/workers/error.ts	WRK_TIMEOUT	native	WRK_TIMEOUT	worker-error	WorkerError::code or BatchError::code
+src/workers/error.ts	WRK_TASK	native	WRK_TASK	worker-error	WorkerError::code or BatchError::code
+src/workers/error.ts	WRK_BATCH	native	WRK_BATCH	worker-error	WorkerError::code or BatchError::code
+src/workers/error.ts	WRK_UNAVAILABLE	native	WRK_UNAVAILABLE	worker-error	WorkerError::code or BatchError::code

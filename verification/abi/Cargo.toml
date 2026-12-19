@@ -1,0 +1,16 @@
+[package]
+name = "convee-abi-suite"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+convee = { path = "../../convee", features = ["wasmtime", "tokio", "parallel", "serde"] }
+futures = { version = "0.3", default-features = false, features = ["std", "async-await"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+
+[profile.dev]
+debug = 0

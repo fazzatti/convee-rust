@@ -1,0 +1,11 @@
+package convee:document;
+
+world document {
+    export normalize: func(text: string) -> string;
+    export count-words: func(text: string) -> u32;
+    export summary: func(text: string) -> u32;
+    export divide: func(total: u32, count: u32) -> result<u32, string>;
+    export reverse: func(value: list<u8>) -> list<u8>;
+    export increment: func() -> u32;
+    export trap: func() -> u32;
+}

@@ -1,0 +1,646 @@
+name: Rust SDK
+# On main, release.yml calls this same suite once before it can publish.
+on:
+  push:
+    branches-ignore: [main]
+    tags: ['**']
+  pull_request:
+  workflow_call:
+permissions:
+  contents: read
+concurrency:
+  group: sdk-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  reference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: fazzatti/convee
+          ref: 8309494b229c7e74bc932cfe20e8bf6e3bc59e59
+          path: examples/document/reference
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: "24"
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
+        with:
+          deno-version: "2.9.6"
+      - run: python3 -B verification/parity/evidence.py reference
+      - name: Inventory the public TypeScript names and directly declared members
+        working-directory: examples/document/reference
+        run: |
+          deno check --config=deno.json ../../../verification/parity/surface.ts
+          deno run --config=deno.json --allow-env=TSC_WATCHFILE,TSC_WATCHDIRECTORY,TSC_NONPOLLING_WATCHER,NODE_INSPECTOR_IPC,VSCODE_INSPECTOR_OPTIONS,NODE_ENV,TSC_WATCH_POLLINGINTERVAL_LOW,TSC_WATCH_POLLINGINTERVAL_MEDIUM,TSC_WATCH_POLLINGINTERVAL_HIGH,TSC_WATCH_POLLINGCHUNKSIZE_LOW,TSC_WATCH_POLLINGCHUNKSIZE_MEDIUM,TSC_WATCH_POLLINGCHUNKSIZE_HIGH,TSC_WATCH_UNCHANGEDPOLLTHRESHOLDS_LOW,TSC_WATCH_UNCHANGEDPOLLTHRESHOLDS_MEDIUM,TSC_WATCH_UNCHANGEDPOLLTHRESHOLDS_HIGH --allow-read=src,deno.json ../../../verification/parity/surface.ts > "$RUNNER_TEMP/surface.json"
+          python3 -B ../../../verification/parity/surface.py "$RUNNER_TEMP/surface.json"
+          python3 -B ../../../verification/parity/surface_unit_test.py "$RUNNER_TEMP/surface.json"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: sdk-parity
+          path: |
+            target/parity/
+            verification/parity/*.tsv
+          if-no-files-found: error
+      - run: git ls-files -z '*.ts' '*.mjs' | xargs -0 deno fmt --check
+      - name: Verify TypeScript formatting, lint, API docs and package dry run
+        working-directory: examples/document/reference
+        run: |
+          deno fmt --check
+          deno lint
+          deno task check
+          deno task docs
+          deno task package:check
+      - name: Set up the pinned formal toolchain
+        working-directory: examples/document/reference
+        run: deno task formal:setup
+      - name: Prove shared decisions against the checked-in TypeScript translations
+        run: python3 -B verification/parity/bridge.py
+      - name: Reproduce the translations and verify the original contracts and negative controls
+        working-directory: examples/document/reference
+        run: |
+          deno task test:formal
+          test -z "$(git status --porcelain --untracked-files=all -- verification)"
+      - name: Run the pinned TypeScript test inventory, consumers and stress tests
+        run: python3 verification/parity/reference.py
+      - name: Run the original CRAP and coverage policy against the pinned source
+        working-directory: examples/document/reference
+        run: |
+          deno task coverage
+          deno coverage --include=src/ --html coverage
+          jq '{linePercent, branchPercent, functionPercent, mostComplex: .functions[0:8]}' .artifacts/quality.json
+      - name: Compare the two CRAP calculations and both failure thresholds
+        run: python3 -B verification/quality_reference.py
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: typescript-quality
+          include-hidden-files: true
+          path: |
+            examples/document/reference/.artifacts/quality.json
+            target/quality-comparison.json
+            examples/document/reference/coverage.lcov
+            examples/document/reference/coverage/html/
+            examples/document/reference/.artifacts/type-depth/report.json
+            examples/document/reference/.artifacts/package-consumer/report.json
+          if-no-files-found: error
+  interop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: fazzatti/convee
+          ref: 8309494b229c7e74bc932cfe20e8bf6e3bc59e59
+          path: examples/document/reference
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: "24"
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
+        with:
+          deno-version: "2.9.6"
+      - run: rustup target add wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          workspaces: |
+            .
+            examples/document
+            examples/document/reference/examples/rust-abi
+            verification/abi
+          key: interop
+          cache-on-failure: true
+      - run: cargo test --locked --manifest-path examples/document/Cargo.toml
+      - working-directory: examples/document
+        run: |
+          npm ci --ignore-scripts
+          npm audit --audit-level=high
+          npm run build
+          test -s generated/document.component.wasm
+          node build-abi.mjs
+          node reference-imports.mjs
+          cp reference/examples/JCO-LICENSE generated/JCO-LICENSE
+      - working-directory: examples/document
+        run: |
+          deno test --config=deno.json --allow-read=generated --allow-env=JCO_DEBUG document.integration.test.ts
+          deno test --config=reference.json --allow-read=generated --allow-env=JCO_DEBUG document.integration.test.ts
+      - run: deno run --config=examples/document/reference.json verification/abi/traces.ts > examples/document/generated/traces.txt
+      - run: deno check --config=examples/document/reference.json verification/abi/traces.ts verification/abi/batches.ts verification/abi/catalog.ts
+      - run: deno run --config=examples/document/reference.json verification/abi/catalog.ts > examples/document/generated/catalog.json
+      - run: deno run --config=examples/document/reference.json --allow-read=examples/document/reference/src,examples/document/reference/test/workers --allow-env=JCO_DEBUG verification/abi/batches.ts > examples/document/generated/batches.txt
+      - run: python3 -B verification/parity/properties.py
+      - name: Run the ABI and cross-language tests and validate the test links
+        run: |
+          set -o pipefail
+          cargo test --locked --manifest-path verification/abi/Cargo.toml --target-dir target --color never | tee "$RUNNER_TEMP/abi.log"
+          python3 -B verification/parity/evidence.py abi "$RUNNER_TEMP/abi.log"
+      - run: python3 -B verification/parity/compiler.py
+      - run: cargo clippy --locked --manifest-path examples/document/Cargo.toml --all-targets -- -D warnings
+      - run: cargo clippy --locked --manifest-path verification/abi/Cargo.toml --target-dir target --all-targets -- -D warnings
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: rebuilt-wasm
+          path: |
+            examples/document/generated/JCO-LICENSE
+            examples/document/generated/*.wasm
+            examples/document/generated/*.js
+            examples/document/generated/modules.ts
+            examples/document/generated/*.d.ts
+          if-no-files-found: error
+  hosts:
+    needs: interop
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runtime: node, node: "22.12.0" }
+          - { runtime: node, node: "24.1.0" }
+          - { runtime: bun, node: "24.1.0" }
+          - { runtime: browsers, node: "24.1.0" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: fazzatti/convee
+          ref: 8309494b229c7e74bc932cfe20e8bf6e3bc59e59
+          path: examples/document/reference
+          persist-credentials: false
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
+        with:
+          deno-version: "2.9.6"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: "${{ matrix.node }}"
+      - if: matrix.runtime == 'bun'
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: "1.4.3"
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: rebuilt-wasm
+          path: examples/document/generated
+      - if: matrix.runtime == 'browsers'
+        working-directory: examples/document/reference
+        run: |
+          npm ci --ignore-scripts --prefix test/runtime
+          test/runtime/node_modules/.bin/playwright install --with-deps chromium firefox webkit
+      - name: Run the pinned JavaScript runtime suite
+        working-directory: examples/document/reference
+        run: deno task test:runtime ${{ matrix.runtime }}
+      - name: Run the rebuilt Convee Rust guest in the same host
+        run: |
+          test -s examples/document/generated/document.js
+          if [ "${{ matrix.runtime }}" = bun ]; then
+            bun verification/hosts/consumer.mjs bun
+          else
+            node verification/hosts/consumer.mjs ${{ matrix.runtime }}
+          fi
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: host-${{ matrix.runtime }}-${{ matrix.node }}
+          include-hidden-files: true
+          path: |
+            examples/document/reference/.artifacts/runtime-consumer/*.json
+            examples/document/reference/.artifacts/runtime-consumer/*.log
+          if-no-files-found: error
+  deno-minimum:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: fazzatti/convee
+          ref: 8309494b229c7e74bc932cfe20e8bf6e3bc59e59
+          path: examples/document/reference
+          persist-credentials: false
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
+        with:
+          deno-version: "2.6.0"
+      - working-directory: examples/document/reference
+        run: |
+          deno task test:types
+          deno task test
+          deno task test:consumer
+          deno task test:resources
+          deno task test:depth
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: deno-2.6.0-depth-and-consumer
+          include-hidden-files: true
+          path: |
+            examples/document/reference/.artifacts/type-depth/report.json
+            examples/document/reference/.artifacts/package-consumer/report.json
+          if-no-files-found: error
+  reference-components:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      RUSTUP_TOOLCHAIN: "1.96.0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: fazzatti/convee
+          ref: 8309494b229c7e74bc932cfe20e8bf6e3bc59e59
+          path: examples/document/reference
+          persist-credentials: false
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
+        with:
+          deno-version: "2.9.6"
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: "24.1.0"
+      - run: rustup toolchain install 1.96.0 --profile minimal --target wasm32-unknown-unknown
+      - working-directory: examples/document/reference
+        run: |
+          deno task wasm:build
+          deno task test:wasm
+          deno task test:types
+          deno task test:consumer
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: typescript-rebuilt-components
+          include-hidden-files: true
+          path: |
+            examples/document/reference/examples/*/generated/
+            examples/document/reference/examples/JCO-LICENSE
+            examples/document/reference/.artifacts/package-consumer/report.json
+          if-no-files-found: error
+  compatibility:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, toolchain: "1.88.0" }
+          - { os: windows-latest, toolchain: stable }
+          - { os: macos-latest, toolchain: stable }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install ${{ matrix.toolchain }} --profile minimal
+      - if: matrix.toolchain == 'stable'
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          key: native-${{ matrix.os }}
+          cache-on-failure: true
+      - if: matrix.toolchain == 'stable'
+        run: cargo +stable test --locked --workspace --all-features
+      - if: matrix.toolchain != 'stable'
+        run: cargo +${{ matrix.toolchain }} test --locked --workspace --features parallel,wasm,tokio,smol,serde
+      - name: Check portable lessons on the minimum Rust version
+        if: matrix.toolchain != 'stable'
+        run: cargo +${{ matrix.toolchain }} check --locked --manifest-path examples/Cargo.toml --bins --features async,alternate,threads,reports,bindings
+
+  advisories:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check every tracked Cargo lockfile against RustSec
+        shell: bash
+        run: |
+          set -euo pipefail
+          bundle=cargo-audit-x86_64-unknown-linux-musl-v0.23.0
+          curl --proto '=https' -fsSL --retry 3 -o "$RUNNER_TEMP/audit.tgz" \
+            "https://github.com/rustsec/rustsec/releases/download/cargo-audit/v0.23.0/$bundle.tgz"
+          echo "4f01c74ed84b2dffd0b1d37012a62cdf2a92c96e25bdf8eec7fcc0d4d3eb7811  $RUNNER_TEMP/audit.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/audit.tgz" -C "$RUNNER_TEMP" "$bundle/cargo-audit"
+          export PATH="$RUNNER_TEMP/$bundle:$PATH"
+          git ls-files -z Cargo.lock '*/Cargo.lock' > "$RUNNER_TEMP/manifests"
+          while IFS= read -r -d '' file; do
+            echo "Checking $file"
+            cargo audit --deny unsound --deny yanked --file "$file" 2>&1 | tee "$RUNNER_TEMP/audit.log"
+            if grep -q '^error:' "$RUNNER_TEMP/audit.log"; then
+              echo "::error::Incomplete advisory or registry check for $file"
+              exit 1
+            fi
+          done < "$RUNNER_TEMP/manifests"
+
+  lessons:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          workspaces: examples
+          cache-on-failure: true
+      - run: python3 -B verification/examples.py
+      - run: cargo clippy --manifest-path examples/Cargo.toml --locked --all-targets --all-features -- -D warnings
+      - run: cargo run --manifest-path examples/Cargo.toml --locked --no-default-features --bin first-step
+      - name: Check all lessons on the minimum Rust version for Wasmtime
+        run: |
+          rustup toolchain install 1.95.0 --profile minimal
+          cargo +1.95.0 check --locked --manifest-path examples/Cargo.toml --bins --all-features
+
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: rustc --version && cargo --version
+      - name: Check version, publication guards and release automation
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -B verification/release.py check
+          python3 -B verification/release_unit_test.py
+          curl --proto '=https' -fsSL --retry 3 -o "$RUNNER_TEMP/actionlint.tgz" \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+          echo '8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  actionlint.tgz' | (cd "$RUNNER_TEMP" && sha256sum -c -)
+          tar -xzf "$RUNNER_TEMP/actionlint.tgz" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" .github/workflows/ci.yml .github/workflows/release.yml
+      - name: Check formatting for the SDK, verification targets and guest
+        run: |
+          cargo fmt --all -- --check
+          git ls-files -z '*.rs' | xargs -0 rustfmt --check --edition 2024 --config skip_children=true
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          cache-on-failure: true
+      - name: Check each backend without implicit dependencies
+        run: |
+          cargo check --locked -p convee --no-default-features
+          for feature in serde tokio smol parallel wasm wasmtime macros; do
+            cargo check --locked -p convee --no-default-features --features "$feature"
+          done
+      - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+      - name: Run every SDK feature and validate the test links
+        run: |
+          set -o pipefail
+          cargo test --locked --workspace --all-features --color never | tee "$RUNNER_TEMP/sdk.log"
+          python3 -B verification/parity/evidence.py sdk "$RUNNER_TEMP/sdk.log"
+      - run: RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --all-features --no-deps
+      - run: cargo test --locked --workspace --no-default-features
+      - run: cargo test --locked --workspace
+      - run: cargo test --locked --workspace --no-default-features --features parallel,smol,wasm,serde
+      - run: python3 -B verification/architecture_unit_test.py
+      - run: python3 -B verification/architecture.py
+      - run: python3 -B verification/consumer.py
+      - run: python3 -B verification/registry_consumer.py
+      - name: Rehearse both uploads without credentials or registry writes
+        run: cargo publish --workspace --locked --registry crates-io --dry-run
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: package-consumer-and-type-depth
+          path: |
+            target/consumer/depth.json
+            target/consumer/packages.json
+          if-no-files-found: error
+  benchmarks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: fazzatti/convee
+          ref: 8309494b229c7e74bc932cfe20e8bf6e3bc59e59
+          path: examples/document/reference
+          persist-credentials: false
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
+        with:
+          deno-version: "2.9.6"
+      - run: cargo bench --locked -p convee --bench runtime
+      - run: deno task bench
+        working-directory: examples/document/reference
+      - name: Compare workload names and publish trends
+        run: |
+          cp examples/document/reference/.artifacts/bench.json target/typescript-bench.json
+          python3 -B verification/benchmarks.py
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: fazzatti/convee-rust
+          ref: 18d581c76eb70d608af5fb04a85eb1f19d167b33
+          path: target/profile-baseline
+          persist-credentials: false
+      - run: python3 -B verification/profile_unit_test.py
+      - name: Compare Rust time and allocations on the same runner
+        run: python3 -B verification/profile.py target/profile-baseline
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: benchmark-trends
+          path: |
+            target/bench.json
+            target/typescript-bench.json
+            target/trends.json
+            target/profile.json
+          if-no-files-found: error
+  branch-coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      RUSTUP_TOOLCHAIN: nightly-2026-08-21
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: rustup toolchain install nightly-2026-08-21 --profile minimal --component llvm-tools-preview --component clippy
+      - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df
+        with:
+          tool: cargo-llvm-cov@0.9.4
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          workspaces: ". -> target/llvm-cov-target"
+          key: branches
+          cache-on-failure: true
+      - name: Check the Rust syntax analysis and quality policy
+        run: |
+          cargo test --locked --manifest-path verification/quality/Cargo.toml
+          cargo clippy --locked --manifest-path verification/quality/Cargo.toml --all-targets -- -D warnings
+          python3 -B verification/quality_unit_test.py
+          python3 -B verification/patch_coverage_unit_test.py
+      - run: cargo llvm-cov --workspace --all-features --branch --no-report
+      - id: profile
+        run: |
+          cargo llvm-cov report --branch --json --output-path /tmp/branch-report.json
+          cargo llvm-cov report --branch --lcov --output-path target/branches.lcov
+      - name: Score functions and closures with the TypeScript complexity budget
+        run: python3 -B verification/quality.py /tmp/branch-report.json target/branches.lcov target/quality.json
+      - name: Require 100% coverage of changed instrumented production lines
+        if: always() && steps.profile.outcome == 'success'
+        env:
+          PATCH_BASE: ${{ github.event.pull_request.base.sha || (github.ref_name == github.event.repository.default_branch && github.event.before) || format('refs/remotes/origin/{0}', github.event.repository.default_branch) }}
+        run: python3 -B verification/patch_coverage.py target/branches.lcov target/patch-coverage.json
+      - name: Require complete branch, function, region and line coverage
+        if: always() && steps.profile.outcome == 'success'
+        run: |
+          python3 verification/branches.py /tmp/branch-report.json
+          python3 verification/inventory.py /tmp/branch-report.json
+          cargo llvm-cov report --branch --fail-under-regions 100 --fail-under-lines 100 --fail-uncovered-functions 0
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: complexity-and-branch-coverage
+          path: |
+            target/quality.json
+            target/branches.lcov
+            target/patch-coverage.json
+          if-no-files-found: error
+  models:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash verification/verify.sh
+  proofs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: cargo install --locked --version 0.68.0 kani-verifier
+      - name: Verify and install the Kani bundle
+        run: |
+          bundle=kani-0.68.0-x86_64-unknown-linux-gnu.tar.gz
+          curl -fsSL --proto '=https' --retry 3 --retry-connrefused "https://github.com/model-checking/kani/releases/download/kani-0.68.0/$bundle" -o "$RUNNER_TEMP/$bundle"
+          echo "32e2b484d73ede0bbf64a2cf0879c4259422497d8aec4ee67d448de9ae7843d3  $RUNNER_TEMP/$bundle" | sha256sum --check -
+          cargo kani setup --use-local-bundle "$RUNNER_TEMP/$bundle"
+      - working-directory: verification
+        run: cargo kani --output-format terse
+      - run: python3 verification/mutations.py
+  reference-mutations:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: fazzatti/convee
+          path: examples/document/reference
+          ref: 8309494b229c7e74bc932cfe20e8bf6e3bc59e59
+          persist-credentials: false
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
+        with:
+          deno-version: "2.9.6"
+      - run: deno task test
+        working-directory: examples/document/reference
+      - name: Exercise the original TypeScript runtime faults
+        working-directory: examples/document/reference
+        run: deno task test:mutation
+      - run: python3 -B verification/parity/faults.py reference
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: typescript-mutations
+          path: examples/document/reference/.artifacts/mutation/
+          include-hidden-files: true
+          if-no-files-found: error
+  runtime-mutations:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          workspaces: ". -> target/runtime-mutants"
+          key: runtime-mutations
+          cache-on-failure: true
+      - run: python3 -B verification/runtime_mutations_unit_test.py
+      - run: python3 -B verification/runtime_mutations.py
+      - run: python3 -B verification/parity/faults.py rust
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: runtime-mutations
+          path: target/mutation/
+          if-no-files-found: error
+  coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@17db32337b3715288dea8304bf85edea507ed2df
+        with:
+          tool: cargo-llvm-cov@0.9.4
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          workspaces: ". -> target/llvm-cov-target"
+          key: coverage
+          cache-on-failure: true
+      - run: rustup component add llvm-tools-preview
+      - run: cargo llvm-cov --workspace --all-features --no-report
+      - name: Generate a browsable report and LCOV for the workspace
+        run: |
+          cargo llvm-cov report --lcov --output-path target/coverage.lcov
+          cargo llvm-cov report --html --output-dir target/review
+      - id: measure
+        run: |
+          cargo llvm-cov report --show-missing-lines --fail-under-regions 100 --fail-under-lines 100 --fail-uncovered-lines 0 --fail-uncovered-functions 0
+          cargo llvm-cov report --json --summary-only --output-path target/stable-report.json
+          python3 verification/inventory.py target/stable-report.json
+      - if: failure() && steps.measure.outcome == 'failure'
+        run: |
+          cargo llvm-cov report --json --output-path /tmp/coverage.json
+          python3 - <<'PY'
+          from collections import defaultdict
+          from pathlib import Path
+          import json
+          data=json.load(open('/tmp/coverage.json'))['data'][0]
+          groups=defaultdict(list)
+          for f in data['functions']:
+              path=Path(f['filenames'][0])
+              if not path.is_relative_to(Path.cwd()) or 'tests' in path.parts or path.name.endswith('tests.rs'):
+                  continue
+              regs=[r[:5] for r in f['regions'] if r[7]==0]
+              if not regs: continue
+              groups[path,tuple(regs[0][:2])].append(regs)
+          print('Coverage gaps')
+          for (path,(start,col)),instances in sorted(groups.items()):
+              best=max(instances,key=lambda regs:sum(1 for r in regs if r[4]))
+              total=max(map(len,instances))
+              missed=total-sum(1 for r in best if r[4])
+              if not missed: continue
+              lines=path.read_text().splitlines()
+              print(path.relative_to(Path.cwd()),start,col,missed,len(instances),lines[start-1].strip()[:60])
+              for a,b,c,d,hits in best:
+                  if hits==0: print(f'    {a}:{b}',lines[a-1][b-1:b+62])
+          print('End coverage gaps')
+          PY
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: stable-coverage
+          path: |
+            target/review/
+            target/coverage.lcov
+            target/stable-report.json
+          if-no-files-found: error

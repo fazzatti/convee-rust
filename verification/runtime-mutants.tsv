@@ -1,0 +1,159 @@
+id	file	before	after	test
+ignore-reopen-policy	core.rs	terminal || !reopen || failed	terminal || failed	ordinary_release_idle_reuse_and_terminal_paths
+capacity-boundary	core.rs	incoming <= bound - used	incoming < bound - used	admission_handles_zero_full_and_overflow
+admission-charge	core.rs	used + incoming	used	admission_and_join_include_empty_overflow_and_partial_failure
+ignore-running	core.rs	fits(queued + running, requested, bound)	fits(queued, requested, bound)	admission_and_join_include_empty_overflow_and_partial_failure
+global-slot	core.rs	active < global	active <= global	admission_handles_zero_full_and_overflow
+group-slot	core.rs	local < limit	local <= limit	admission_handles_zero_full_and_overflow
+lost-claim	core.rs	local.checked_add(1)	local.checked_add(0)	admission_and_join_include_empty_overflow_and_partial_failure
+history-capture	core.rs	(tag == 2, tag == 1 || tag == 2)	(tag != 0, tag == 2)	plugin_inspection_and_snapshots
+hook-failure	core.rs	hook.or(current)	None	hook_history_records_its_own_failure_without_leaking_it_to_sibling_finalizers
+recover-cleanup	core.rs	!has_cleanup	true	failed_finalizers_remain_visible_to_parent
+recovery-reentry	core.rs	failed && !hook_failed	failed	panicked_recovery_cannot_be_recovered_by_another_hook_of_same_unit
+cleanup-mask	core.rs	failures != 0	false	cleanup_keeps_the_first_error_and_runs_skipped_registrations
+duplicate-owner	core.rs	parent || (previous && !same)	previous && !same	duplicate_child_and_parent_names_reject_before_plugins
+filter-removed	core.rs	accepted && !removed	accepted	dynamic_removal_is_local_and_never_changes_types
+partial-result	core.rs	values.len() == total	true	admission_and_join_include_empty_overflow_and_partial_failure
+stale-owner	core.rs	owner != split	false	complete_admission_and_split_ownership
+allow-final-retry	core.rs	used >= limit	used > limit	a_failed_last_replacement_exhausts_the_budget
+swap-release-error	core.rs	combine(fault, release)	combine(release, fault)	startup_failure_cleanup_and_terminal_disposal
+parent-implicit-drain	core.rs	linked && parent_drains	parent_drains	structural_children_reuse_one_task_but_public_calls_have_their_own
+duplicate-supervision	core.rs	requested && !already_supervised	requested	structural_children_reuse_one_task_but_public_calls_have_their_own
+late-success	core.rs	resolve_batch(work.await, Some(reason))	resolve_batch(work.await, None)	late_join_is_drained_and_preserves_its_failure_over_a_timeout
+report-limit	core.rs	total.min(100)	total.min(99)	diagnostic_limits_are_inclusive_per_list_even_with_large_siblings
+omission-count	core.rs	total.saturating_sub(100)	total.saturating_sub(99)	diagnostic_limits_are_inclusive_per_list_even_with_large_siblings
+forget-orphan	core.rs	orphan || startup	startup	host_reuse_requires_a_live_attached_thread_and_drained_startup
+first-job-only	core.rs	values.push(value);	values.push(value); break;	admission_and_join_include_empty_overflow_and_partial_failure
+reuse-stopped	core.rs	SlotAction::Reject	SlotAction::Create	host_reuse_requires_a_live_attached_thread_and_drained_startup
+classify-cleanup	core.rs	"RT_000"	"DOMAIN"	the_logging_projection_is_bounded_and_keeps_utf8_intact
+duplicate-gate	step/execution.rs	!crate::core::recoverable(result.is_err(), hook_failed)	true	translation_is_ordered_recovery_short_circuits_and_output_runs_once
+recovery-phase	step/execution.rs	ctx.hook(&id, Phase::Error)	ctx.hook(&id, Phase::Input)	async_error_context_propagates_typed_replacements_and_skips_success
+recovery-loses-cleanup	step/execution.rs	error.cleanup.clone()	vec![]	unwinding_recovery_preserves_child_cleanup_and_enclosing_cleanup
+cleanup-append	step/execution.rs	error.cleanup.extend(failures);	drop(failures);	duplicate_rejecting_finalizers_drain_in_registration_then_enclosing_order
+record-gate-output	step/value.rs	ctx.output(snapshot)	()	plugin_inspection_and_snapshots
+record-hook-input	step/value.rs	ctx.input(snapshot)	()	plugin_inspection_and_snapshots
+cleanup-phase	step/execution.rs	view.hook(&id, Phase::Finally)	view.hook(&id, Phase::Run)	plugin_inspection_and_snapshots
+drop-frame	step/execution.rs	e.trace.push(ctx.frame.clone());	();	typed_causes_round_trip_as_reports_without_serializing_the_native_payload
+forget-invocation	step/execution.rs	ctx.finish(None);	();	plugin_inspection_and_snapshots
+input-capability	plugin/mod.rs	A::PRESENT	false	builder_presence_and_runtime_metadata_are_separate_from_definitions
+output-capability	plugin/mod.rs	B::PRESENT	false	plugin_inspection_and_snapshots
+error-capability	plugin/mod.rs	C::PRESENT	false	builder_presence_and_runtime_metadata_are_separate_from_definitions
+final-capability	plugin/mod.rs	D::PRESENT	false	builder_presence_and_runtime_metadata_are_separate_from_definitions
+hook-order	plugin/mod.rs	yes.then_some(p)	yes.then_some(Phase::Finally)	builder_presence_and_runtime_metadata_are_separate_from_definitions
+registration-drop	plugin/mod.rs	out.push(self.1.info());	();	plugin_inspection_and_snapshots
+include-filtered	plugin/selection.rs	include(&self.1.info().id)	true	dynamic_removal_is_local_and_never_changes_types
+snapshot-filter	plugin/selection.rs	p.id == self.1	false	dynamic_removal_is_local_and_never_changes_types
+filter-inheritance	plugin/selection.rs	include(id)	true	dynamic_removal_is_local_and_never_changes_types
+pipe-left-supervision	pipe/mod.rs	self.0.supervises() || self.1.supervises()	self.1.supervises()	first_and_later_children_propagate_supervision_to_the_same_pipeline
+pipe-validation	pipe/mod.rs	self.check_ids().err().map(|e| e.0)	None	duplicate_child_and_parent_names_reject_before_plugins
+child-list	pipe/mod.rs	self.0.children(ids);	();	duplicate_child_and_parent_names_reject_before_plugins
+identity-repeat	pipe/mod.rs	self.1.identity()	String::new()	duplicate_child_and_parent_names_reject_before_plugins
+recovery-dirty	step/execution.rs	ctx.fail_recovery();	();	panicked_recovery_cannot_be_recovered_by_another_hook_of_same_unit
+retain-request	context/mod.rs	self.input = None;	();	plugin_inspection_and_snapshots
+retain-result	context/mod.rs	self.output = None	()	plugin_inspection_and_snapshots
+fork-root	context/mod.rs	self.root_run_id()	0	child_roots_receive_only_explicit_state_and_parent_cancellation
+fork-deadline	context/mod.rs	self.cancel.child()	crate::Cancellation::default()	child_roots_receive_only_explicit_state_and_parent_cancellation
+frame-phase	context/mod.rs	frame.phase = phase;	frame.phase = Phase::Run;	plugin_inspection_and_snapshots
+forget-target	context/mod.rs	frame.plugin = Some(id.clone());	frame.plugin = None;	plugin_inspection_and_snapshots
+progress-history	context/mod.rs	h.last.replace(snap.frame.step.clone())	None	plugin_inspection_and_snapshots
+missing-frame	context/mod.rs	h.steps.insert(snap.frame.step.clone(), snap)	None	plugin_inspection_and_snapshots
+plugin-history	context/mod.rs	h.plugins.insert(id.clone(), snap)	None	plugin_inspection_and_snapshots
+forget-lease	context/mod.rs	ctx.active().store(false, Ordering::Release);	();	retained_views_and_abandoned_calls_release_payloads
+skip-clean-invocation	context/mod.rs	scoped.clear();	();	retained_views_and_abandoned_calls_release_payloads
+no-failure-retention	context/mod.rs	lock(&self.live.values).error = Some(e);	();	hook_history_records_its_own_failure_without_leaking_it_to_sibling_finalizers
+diagnostic-source	error/report.rs	extra_trace + extra_cleanup	extra_trace	diagnostic_limits_are_inclusive_per_list_even_with_large_siblings
+format-on-failure	error/report.rs	String::from("diagnostic unavailable")	String::from("missing")	failed_formatter_without_overflow_produces_a_safe_placeholder
+drop-trace	error/report.rs	self\n                .trace\n                .iter()\n                .take(trace)	self.trace.iter().take(0)	the_logging_projection_is_bounded_and_keeps_utf8_intact
+shared-default	batch/mod.rs	CapacityScope::Invocation	CapacityScope::Shared	clones_share_only_explicit_budgets_and_new_definitions_are_independent
+shared-scope	batch/mod.rs	c.capacity == CapacityScope::Shared	false	clones_share_only_explicit_budgets_and_new_definitions_are_independent
+pending-limit	batch/mod.rs	self.config.pending = count;	self.config.pending = count + 1;	complete_admission_and_split_ownership
+omitted-path	batch/job.rs	JobPath::from(v.path.as_slice())	JobPath::Nested(vec![])	all_and_collect_retain_actual_errors_in_logical_order
+suppress-job-error	batch/job.rs	failures.push(e.into())	drop(e)	all_and_collect_retain_actual_errors_in_logical_order
+missing-ownership	batch/job.rs	occurrence(v.split, self.split, v.leaves.len(), v.limit)	occurrence(v.split, v.split, v.leaves.len(), v.limit)	complete_admission_and_split_ownership
+rollback-unsafe	core.rs	SetupFailure::Rollback	SetupFailure::Initial	failed_startup_rollback_prevents_every_future_generation
+empty-admission	core.rs	fits(queued, running, bound)	false	admission_and_join_include_empty_overflow_and_partial_failure
+restart-zero	core.rs	used < limit	used + 1 < limit	persistent_guest_uses_typed_application_errors_and_finite_restart_budget
+session-cold-cache	wasm/mod.rs	code.prepared.set(prepared)	Err(prepared)	code_preparation_is_shared_but_fresh_guests_are_not
+export-metering	wasm/mod.rs	session.begin_call()?;	();	a_failed_call_budget_retires_before_entering_the_guest
+guest-blank	wasm/mod.rs	self.name.trim().is_empty() || self.binding.trim().is_empty()	false	blank_names_fail_before_loading_imports_or_claiming_an_owner
+guest-replacement-count	wasm/mod.rs	state.used = next;	state.used = next + 1;	persistent_guest_uses_typed_application_errors_and_finite_restart_budget
+guest-rollback-poison	wasm/mod.rs	state.cleanup = Some(error.clone());	();	failed_startup_rollback_prevents_every_future_generation
+guest-cleanup-kind	wasm/mod.rs	error.code == "WASM_CLEANUP"	true	startup_failure_cleanup_and_terminal_disposal
+guest-disposal-permanent	wasm/mod.rs	self.pool.close(true).await.map_err(Fault::from)	self.pool.close(false).await.map_err(Fault::from)	eager_and_cold_shutdown_never_allocate_a_session
+guest-record-start	wasm/mod.rs	state.started = true;	state.started = false;	persistent_guest_uses_typed_application_errors_and_finite_restart_budget
+worker-typed-error	parallel/worker.rs	Some(error)	None	native_worker_sources_keep_task_diagnostics
+worker-restarts	parallel/worker.rs	self.config.restarts = n;	self.config.restarts = 0;	recovery_never_replays_work_and_close_can_reopen
+worker-upper-bound	parallel/worker.rs	self.count > 1024	self.count > 1025	worker_limits_are_checked_before_creation_and_task_panics_retire_the_worker
+worker-startup-limit	parallel/worker.rs	self.startup.is_zero()	false	worker_limits_are_checked_before_creation_and_task_panics_retire_the_worker
+worker-run-limit	parallel/worker.rs	self.timeout.is_zero()	false	worker_limits_are_checked_before_creation_and_task_panics_retire_the_worker
+worker-context	parallel/worker.rs	remote.capture	Capture::None	worker_seed_and_retention_are_explicit
+task-as-crash	parallel/threads.rs	!error.runtime_cause().is_some_and(|d| d.code == "RT_PANIC")	false	typed_domain_failure_is_recoverable_without_restarting
+lost-timeout	parallel/threads.rs	WorkerError::Timeout	WorkerError::Crash	deadline_retires_worker_after_drain
+spent-budget	parallel/threads.rs	budget.used = next;	budget.used = next + 1;	failed_replacements_consume_budget_before_the_next_job
+per-slot-cleanup	parallel/threads.rs	                failures.push(e)	drop(e)	shutdown_attempts_all_slots_and_preserves_every_group_failure
+confuse-setup	parallel/threads.rs	Err(WorkerError::StartupTimeout)	Err(WorkerError::Crash)	startup_timeout_and_panics_are_terminal
+worker-disposition	parallel/mod.rs	self.pool.close(true).await	self.pool.close(false).await	shared_generation_stays_open_until_the_last_overlapping_invocation_leaves
+terminal-wins	ownership/mod.rs	life.terminal |= terminal;	();	two_releases_drain_all_waiters_and_terminal_wins
+generation-count	ownership/mod.rs	life.status.generation += 1;	life.status.generation += 2;	shared_generation_stays_open_until_the_last_overlapping_invocation_leaves
+allow-dormant	ownership/mod.rs	core::accepts(life.status.phase, life.terminal)	life.status.phase == Phase::Open	recovery_never_replays_work_and_close_can_reopen
+failure-retention	ownership/mod.rs	life.failure = result.clone().err();	life.failure = None;	shutdown_attempts_all_slots_and_preserves_every_group_failure
+supervision-off	batch/mod.rs	self.config.supervised = enabled;	self.config.supervised = false;	first_and_later_children_propagate_supervision_to_the_same_pipeline
+broken-initial-guest	core.rs	SetupFailure::Initial	SetupFailure::Exhausted	startup_failure_cleanup_and_terminal_disposal
+block-admission	core.rs	pending != 0	pending == 0	admission_and_deadlines_across_the_same_definition
+failed-recovery	core.rs	Err(Some(next))	Err(None)	translation_is_ordered_recovery_short_circuits_and_output_runs_once
+concurrency-ignored	concurrent/mod.rs	self.config.global = count;	self.config.global = 0;	admission_and_deadlines_across_the_same_definition
+task-slot-zero	concurrent/mod.rs	self.limit = limit;	self.limit = 0;	admission_and_deadlines_across_the_same_definition
+catalog-code	core.rs	actual.0 == expected.0	true	catalog_identity_uses_exact_code_source_and_domain
+catalog-domain	core.rs	actual.1 == expected.1	true	catalog_identity_uses_exact_code_source_and_domain
+catalog-source	core.rs	actual.2 == expected.2	true	catalog_identity_uses_exact_code_source_and_domain
+planning-frame	step/execution.rs	frame.finish(Some(fault.to_string()));	frame.finish(None);	direct_and_context_calls_isolate_plan_failures_and_capture_each_attempt_once
+slot-restart	parallel/threads.rs	slot.restart = next;	slot.restart = 0;	replacements_keep_the_index_and_reopening_resets_the_attempt
+slot-position	parallel/threads.rs	slot.index	0	worker_slot_metadata_matches_both_sides_of_each_launch
+group-blank	parallel/worker.rs	self.name.trim().is_empty()	false	empty_worker_names_fail_before_the_first_thread_starts
+store-presence	context/store.rs	lock(&self.0).contains_key(&lookup as &dyn Key)	false	store_membership_and_snapshots_preserve_typed_identity
+project-root	error/report.rs	f.root_run_id	f.run_id	projections_preserve_root_identity_and_distinguish_every_execution_boundary
+project-origin	error/report.rs	f.kind	FrameKind::Step	projections_preserve_root_identity_and_distinguish_every_execution_boundary
+plugin-origin	context/mod.rs	frame.kind = FrameKind::Plugin;	frame.kind = FrameKind::Step;	projections_preserve_root_identity_and_distinguish_every_execution_boundary
+skip-chain-edge	pipe/mod.rs	crate::step::execution::forward(&next, ctx, value)\n                    .await\n                    .map_err(|e| e.map(Either::Right))	Err(crate::ConveeError::fault(crate::Diagnostic::new("RT_PANIC", "skipped child", ctx.frame)))	typed_chain_and_enclosing_recovery
+release-entire-group	batch/scheduler.rs	crate::core::release(queue.counts[group])	0	release_debits_one_running_job_and_never_the_whole_group
+reverse-leaves	batch/job.rs	join_all(self.into_iter().map(|item| item.dispatch(state))).boxed()	join_all(self.into_iter().map(|item| item.dispatch(state))).map(|mut values| { values.reverse(); values }).boxed()	direct_jobs_have_the_same_four_call_paths_and_aggregate_order
+skip-session-retirement	wasm/mod.rs	crate::core::settle_guest(result, || state.retire(), Fault::cleanup)?	crate::core::settle_guest(result, || Ok(()), Fault::cleanup)?	persistent_guest_uses_typed_application_errors_and_finite_restart_budget
+retire-application-result	wasm/mod.rs	Ok(Err(domain))	Err(Fault::new("WASM_TRAP", "misclassified application failure"))	persistent_guest_uses_typed_application_errors_and_finite_restart_budget
+guest-capacity	ownership/mod.rs	core::admitted(life.status.active, 1, self.limit)	Some(life.status.active + 1)	shared_capacity_spans_outer_hooks_and_close_waits_for_finalizers
+ignore-worker-occupancy	batch/scheduler.rs	crate::core::room(\n            queue.waiting.len(),\n            queue.running.len(),\n            leaves.len(),\n            self.limits.pending,\n        )	crate::core::room(queue.waiting.len(), 0, leaves.len(), self.limits.pending)	reservation_checks_close_before_capacity_and_group_availability
+skip-finalizers	step/execution.rs	                self.finally	                self.finally.into_iter().take(0).collect::<Vec<_>>()	cleanup_keeps_the_first_error_and_runs_skipped_registrations
+stop-after-finalizer-error	core.rs	failure(e)	failure(e); break	duplicate_rejecting_finalizers_drain_in_registration_then_enclosing_order
+discard-primary-error	core.rs	attach(result.err(), failures)	attach(None, failures)	duplicate_rejecting_finalizers_drain_in_registration_then_enclosing_order
+stop-after-transform	step/execution/gates.rs	value = result?;	value = result?; break;	tuple_plugins_transform_each_effective_value_and_one_off_derivations_are_local
+omit-snapshot-entry	context/store.rs	*kind == id	false	store_membership_and_snapshots_preserve_typed_identity
+lose-step-lookup	context/mod.rs	lock(&self.root.history).steps.get(id).cloned()	None	effective_input_recovery_and_order
+lose-plugin-lookup	context/mod.rs	lock(&self.root.history).plugins.get(id).cloned()	None	repeated_plugin_id_shares_state_without_redirecting_active_frames
+always-no-current	context/mod.rs	self.active()\n            .load(Ordering::Acquire)\n            .then(|| self.current())	None	repeated_plugin_id_shares_state_without_redirecting_active_frames
+reset-plugin-store	context/mod.rs	lock(&self.root.history)\n            .plugin_stores\n            .entry(id)\n            .or_default()\n            .clone()	Store::default()	repeated_plugin_id_shares_state_without_redirecting_active_frames
+stale-gate-record	step/execution/gates.rs	Ok(value.record(ctx, phase, exposure(record, borrows)))	Ok(value)	effective_input_recovery_and_order
+skip-output-plugins	core.rs	output(result).await	Ok(result)	all_six_builder_orders_keep_the_same_effective_input_and_output
+skip-worker-middleware	parallel/worker.rs	crate::step::execution::child(&step.definition, ctx, input)	let mut plan = <D as crate::Process<S>>::plan(&step.definition); plan.inputs.clear(); plan.outputs.clear(); plan.execute(ctx, input.take())	groups_preserve_order_and_apply_three_separate_plugin_layers
+invert-gate-order	step/execution.rs	                        self.inputs	                        self.inputs.into_iter().rev().collect()	tuple_plugins_transform_each_effective_value_and_one_off_derivations_are_local
+reset-step-store	context/mod.rs	lock(&self.root.history)\n            .step_stores\n            .entry(id)\n            .or_default()\n            .clone()	Store::default()	typed_orders_share_request_metadata_between_independent_steps
+unneeded-clone	step/execution.rs	plan.access = Access::None;	plan.access = Access::Live;	isolated_steps_copy_only_the_payloads_selected_for_history
+skip-output-observer	step/execution.rs	self.outputs.len()	0	live_observers_see_effective_payloads_even_without_history
+omit-borrowed-lookup	context/store.rs	lock(&self.0).get(&lookup as &dyn Key).cloned()	None	borrowed_store_keys_match_owned_names_and_types
+ready-cancelled	batch/scheduler.rs	return token.check().is_ok();	return true;	cancellation_after_dispatch_still_rejects_an_immediate_permit
+skip-first-job	batch/job.rs	inputs.into_iter().map(|input| self.job(input)).collect()	inputs.into_iter().skip(1).map(|input| self.job(input)).collect()	iterator_jobs_and_identity_join_keep_order_and_admission_atomic
+outer-snapshot-always	pipe/mod.rs	p.access = chain_access(C::CHILD_SCOPES_ONLY);	p.access = crate::core::Access::Live;	nested_pipeline_snapshots_respect_both_outer_hooks_and_child_views
+copy-batch-input	batch/mod.rs	p.access = crate::core::Access::History;	p.access = crate::core::Access::Live;	batch_split_can_consume_the_original_payload
+copy-guest-input	wasm/mod.rs	plan.access = crate::core::Access::None;	plan.access = crate::core::Access::Live;	binding_can_move_an_owned_buffer_without_copying_into_history
+copy-private-output	step/mod.rs	prepare(&self.definition, input, Entry::Fresh)	prepare(&self.definition, input, Entry::Root)	direct_calls_skip_private_history_but_caller_owned_contexts_keep_it
+forget-child-history	core.rs	observed || !fresh || access != Access::None	observed || !fresh	fresh_pipelines_and_batches_preserve_history_reachable_from_children
+forget-caller-history	core.rs	observed || input && history	observed	direct_calls_skip_private_history_but_caller_owned_contexts_keep_it
+clone-at-read	step/value.rs	value.share()	Arc::new(value.view().clone())	borrowed_nested_readers_and_gates_share_one_original_across_suspension
+discard-shared-job	batch/job.rs	self.describe(Payload::Shared(input.clone()))	self.job(input.as_ref().clone())	shared_fanout_clones_handles_and_isolates_mutating_siblings
+discard-input-handoff	step/execution.rs	prepare_value::<S, D, Forward>(definition, input, Entry::Child)(ctx)	prepare_value::<S, D, Forward>(definition, Payload::Owned(input.take()), Entry::Child)(ctx)	borrowed_nested_readers_and_gates_share_one_original_across_suspension
+worker-clones-reader	parallel/worker.rs	remote.threads.call(i, ctx, rt).await	remote.threads.call(Payload::Owned(i.take()), ctx, rt).await	shared_native_workers_receive_one_buffer_through_both_plugin_layers
+duplicate-edit	step/value.rs	Arc::make_mut(value)	{ *value = Arc::new(value.as_ref().clone()); let original = value.clone(); let next = Arc::make_mut(value); drop(original); next }	a_mutable_step_detaches_exactly_when_an_earlier_snapshot_survives
+duplicate-shared-result	step/value.rs	result.share()	Arc::new(result.take())	borrowed_builders_keep_the_plain_types_and_return_shared_versions_on_request
+clone-unique-handoff	step/value.rs	Arc::unwrap_or_clone(value)	value.as_ref().clone()	a_single_shared_job_can_reclaim_ownership_without_cloning
+retain-pure-inputs	step/execution.rs	usize::from(self.inputs.iter().any(|hook| hook.live))	self.inputs.len()	pure_edit_gates_mutate_in_place_until_a_version_is_observable
+redundant-worker-view	parallel/worker.rs	plan.access = crate::core::Access::History;	plan.access = crate::core::Access::Live;	worker_dispatch_borrows_owned_jobs_without_a_redundant_snapshot
+force-finalizer-view	step/execution.rs	usize::from(self.finally.iter().any(|hook| hook.live))	finalizers	error_only_and_cleanup_only_handlers_leave_unobserved_edits_in_place
+forget-input-on-recovery	step/execution.rs	self.recovery(id, Access::Live, move |error, frame| {\n            hook((error, frame.current_input::<I>()), frame.clone())\n        })	self.recovery(id, Access::None, move |error, frame| { hook((error, frame.current_input::<I>()), frame.clone()) })	later_recovery_cannot_erase_an_earlier_input_requirement

@@ -1,0 +1,412 @@
+declaration	member	capability	rust
+ConcurrencyErrorMeta	failures	batch-error	BatchError::failures
+ConcurrentTask	concurrency	fanout	Task::concurrency combined with the global limit
+ConcurrentTask	run	fanout	task accepts a step or pipeline
+ConcurrentJob	__concurrentJob	descriptors	Job construction is private to a split
+ConcurrentJob	__output	descriptors	Associated output type
+ConcurrentBuilders	job	descriptors	Handle::job
+ConcurrentBuilders	signal	scope	Handle::signal
+ConcurrentOutcome	error	settled	Err contains a typed Rejection
+ConcurrentOutcome	status	settled	Result discriminant
+ConcurrentOutcome	value	settled	Ok
+ConcurrentRunOptions	signal	scope	Context::with_cancellation
+ConcurrentRunOptions	timeoutMs	scope	Context::with_timeout
+ConcurrentInstance	runWith	scope	Step::run_with
+ConcurrentOptions	capacityScope	fanout	capacity_scope defaults to Invocation
+ConcurrentOptions	concurrency	fanout	concurrency defaults to 8 globally
+ConcurrentOptions	id	fanout	Builder::named
+ConcurrentOptions	join	fanout	join, try_join or join_async
+ConcurrentOptions	maxPending	fanout	max_pending defaults to 1024 including queued and running jobs
+ConcurrentOptions	mode	settled	All mode by default. collect lets join inspect every outcome
+ConcurrentOptions	plugins	step-scope	with_plugin wraps the complete operation
+ConcurrentOptions	split	fanout	split, try_split or split_async
+ConcurrentOptions	tasks	fanout	concurrent accepts a step or a tuple of tasks
+ConcurrentOptions	timeoutMs	scope	Optional timeout as a Duration
+ContextStore	clear	store	clear
+ContextStore	delete	store	remove returns the previous Arc if present
+ContextStore	entries	store	entries::<T> returns a typed snapshot
+ContextStore	get	store	get
+ContextStore	has	store	contains_key::<T>
+ContextStore	set	store	set
+StepSnapshot	error	history	Snapshot::error retains diagnostic text
+StepSnapshot	id	history	Snapshot::frame
+StepSnapshot	input	history	Snapshot::input
+StepSnapshot	output	history	Snapshot::output
+StepSnapshot	state	history	Context::step_state or plugin_state
+PluginSnapshot	id	history	Snapshot::frame
+PluginSnapshot	state	history	Context::step_state or plugin_state
+PluginSnapshot	target	history	Snapshot::frame.step
+StepContextApi	all	history	Context::all
+StepContextApi	current	history	Context::current
+StepContextApi	get	history	Context::get
+StepContextApi	previous	history	Context::previous
+PluginContextApi	all	history	Context::plugins
+PluginContextApi	current	history	Context::current
+PluginContextApi	get	history	Context::plugin
+RunContext	capture	capture	capture defaults to Outputs
+RunContext	plugin	history	current, plugin, plugins
+RunContext	rootRunId	context	root_run_id
+RunContext	runId	context	run_id
+RunContext	state	context	state returns a shared reference to the application state
+RunContext	step	history	current, get, previous, all
+RunContextOptions	capture	capture	Context::with_capture
+RunContextOptions	parent	context	Reuse the parent Context directly to share its store and history
+RunContextOptions	seed	context	Supply typed state or merge it explicitly in application code
+StepThis	context	context	Pass a shared Context to run_with
+PluginThis	context	hook-context	Context<S>, on_input_with, async_error_with
+ConveeError	[CONVEE_ERROR_BRAND]	guard	Native type identity
+ConveeError	code	catalog	ErrorKind::code and ConveeError::code
+ConveeError	details	catalog	CatalogError::details
+ConveeError	diagnostic	catalog	Guidance
+ConveeError	domain	catalog	ErrorCatalog::domain
+ConveeError	fromUnknown	unexpected	CatalogError::from_error
+ConveeError	is	guard	Native type or downcast
+ConveeError	meta	catalog	CatalogError::meta
+ConveeError	source	catalog	ErrorCatalog::source
+ConveeError	toJSON	report	Serialize a bounded Report with serde
+ConveeError	trace	trace	ConveeError::trace
+ConveeError	unexpected	unexpected	CatalogError::unexpected
+DefinedConveeError	code	catalog	ErrorKind::code and ConveeError::code
+DefinedConveeError	domain	catalog	ErrorCatalog::domain
+DefinedConveeError	meta	catalog	CatalogError::meta
+ConveeErrorCreator	code	catalog	ErrorKind::code and ConveeError::code
+ConveeErrorCreator	domain	catalog	ErrorCatalog::domain
+ConveeErrorCreator	message	catalog	CatalogError::message
+ConveeErrorCreator	source	catalog	ErrorCatalog::source
+AnyConveeErrorCreator	code	catalog	ErrorKind::code and ConveeError::code
+AnyConveeErrorCreator	domain	catalog	ErrorCatalog::domain
+AnyConveeErrorCreator	source	catalog	ErrorCatalog::source
+Diagnostic	materials	catalog	ErrorCatalog::define, ErrorKind::create, CatalogError
+Diagnostic	rootCause	catalog	ErrorCatalog::define, ErrorKind::create, CatalogError
+Diagnostic	suggestion	catalog	ErrorCatalog::define, ErrorKind::create, CatalogError
+ConveeTraceFrame	id	trace	Frame::step or plugin
+ConveeTraceFrame	kind	trace	Frame::kind
+ConveeTraceFrame	phase	trace	Frame::phase
+ConveeTraceFrame	target	trace	Frame::step on a plugin frame
+ConveeErrorTrace	frames	trace	ConveeError::trace
+ConveeErrorTrace	rootRunId	trace	Frame::root_run_id
+ConveeErrorTrace	runId	trace	Frame::run_id
+ConveeErrorShape	cause	typed-error	Cause or CatalogError::cause
+ConveeErrorShape	code	catalog	ErrorKind::code and ConveeError::code
+ConveeErrorShape	details	catalog	CatalogError::details
+ConveeErrorShape	diagnostic	catalog	Guidance
+ConveeErrorShape	domain	catalog	ErrorCatalog::domain
+ConveeErrorShape	message	catalog	CatalogError::message
+ConveeErrorShape	meta	catalog	CatalogError::meta
+ConveeErrorShape	source	catalog	ErrorCatalog::source
+ConveeErrorShape	trace	trace	ConveeError::trace
+ConveeErrorBuild	cause	typed-error	Cause or CatalogError::cause
+ConveeErrorBuild	details	catalog	CatalogError::details
+ConveeErrorBuild	diagnostic	catalog	Guidance
+ConveeErrorBuild	message	catalog	CatalogError::message
+ConveeErrorBuild	meta	catalog	CatalogError::meta
+ConveeErrorBuild	trace	trace	ConveeError::trace
+ConveeErrorContext	message	catalog	CatalogError::message
+SerializedErrorLike	cause	report	Report::primary renders the cause without serializing it
+SerializedErrorLike	code	report	Report::code
+SerializedErrorLike	details	report	CatalogError::details stays local
+SerializedErrorLike	diagnostic	report	Cleanup diagnostics and primary message, no application Guidance
+SerializedErrorLike	message	report	Report::primary or ReportFailure::message
+SerializedErrorLike	meta	report	Application metadata stays local
+SerializedErrorLike	name	report	Native error type, omitted from the bounded report
+SerializedErrorLike	source	report	Native source remains available through the Error trait
+SerializedErrorLike	trace	report	Report::trace
+PipeUnknownThrownMeta	pipeId	trace	Frame::step
+PipeInvalidInputPluginResultMeta	inputArity	hook-types	Compile-time hook validation. No dynamic offending value is retained
+PipeInvalidInputPluginResultMeta	pipeId	trace	Frame::step
+PipeInvalidInputPluginResultMeta	pluginId	trace	Frame::plugin
+PipeInvalidInputPluginResultMeta	received	hook-types	Compile-time hook validation. No dynamic offending value is retained
+PipeUnknownPluginTargetMeta	allowedTargets	plugin-target	Rust member lookup rejects an unknown target. children lists the direct IDs
+PipeUnknownPluginTargetMeta	pipeId	trace	Frame::step
+PipeUnknownPluginTargetMeta	pluginId	trace	Frame::plugin
+PipeUnknownPluginTargetMeta	target	trace	Frame::step
+PipeNonSyncStepMeta	pipeId	trace	Frame::step
+PipeNonSyncStepMeta	stepIds	mode	The type checker rejects a sync-only constraint on an async chain
+PipeErrorCatalog	INVALID_INPUT_PLUGIN_RESULT	hook-types	Rust rejects incompatible argument shapes
+PipeErrorCatalog	NON_SYNC_STEP	mode	Enforce Unit<Mode = Immediate>
+PipeErrorCatalog	UNKNOWN_PLUGIN_TARGET	plugin-target	Only valid selections are callable
+PipeErrorCatalog	UNKNOWN_THROWN	pipe-error	RT_PANIC and Phase on the execution frame
+PipeUnknownThrownArgs	cause	typed-error	Typed Cause or runtime diagnostic
+PipeUnknownThrownArgs	diagnostic	catalog	Guidance
+PipeUnknownThrownArgs	pipeId	trace	Frame::step
+PipeUnknownThrownArgs	trace	trace	ConveeError::trace
+PipeInvalidInputPluginResultArgs	inputArity	hook-types	Compile-time hook validation. No dynamic offending value is retained
+PipeInvalidInputPluginResultArgs	pipeId	trace	Frame::step
+PipeInvalidInputPluginResultArgs	pluginId	trace	Frame::plugin
+PipeInvalidInputPluginResultArgs	received	hook-types	Compile-time hook validation. No dynamic offending value is retained
+PipeInvalidInputPluginResultArgs	trace	trace	ConveeError::trace
+PipeUnknownPluginTargetArgs	allowedTargets	plugin-target	Rust member lookup rejects an unknown target. children lists the direct IDs
+PipeUnknownPluginTargetArgs	pipeId	trace	Frame::step
+PipeUnknownPluginTargetArgs	pluginId	trace	Frame::plugin
+PipeUnknownPluginTargetArgs	target	trace	Frame::step
+PipeUnknownPluginTargetArgs	trace	trace	ConveeError::trace
+PipeNonSyncStepArgs	pipeId	trace	Frame::step
+PipeNonSyncStepArgs	stepIds	mode	The type checker rejects a sync-only constraint on an async chain
+PipeNonSyncStepArgs	trace	trace	ConveeError::trace
+PipeCompatibleStep	id	pipe-scope	named at construction, id for inspection
+PipeCompatibleStep	isSync	mode	Step::is_sync
+PipeCompatibleStep	runWith	step-scope	Step::run_with
+SyncPipeCompatibleStep	id	pipe-scope	named at construction, id for inspection
+SyncPipeCompatibleStep	isSync	mode	Step::is_sync
+SyncPipeCompatibleStep	runWith	step-scope	Step::run_with
+BarePipeFunction	id	links	Explicitly wrap raw functions as a Step for metadata and dispatch
+BarePipeFunction	isSync	links	Explicitly wrap raw functions as a Step for metadata and dispatch
+BarePipeFunction	runWith	links	Explicitly wrap raw functions as a Step for metadata and dispatch
+NestedStepView	id	links	Explicitly wrap raw functions as a Step for metadata and dispatch
+NestedStepView	isSync	links	Explicitly wrap raw functions as a Step for metadata and dispatch
+PipeOptions	id	pipe-scope	named at construction, id for inspection
+PipeOptions	plugins	step-scope	with_plugin on the definition or a per-call derivation, plugins for inspection
+PipeRunOptions	context	context	Pass a shared Context to run_with
+PipeRunOptions	plugins	step-scope	with_plugin on the definition or a per-call derivation, plugins for inspection
+SyncPipeOptions	id	pipe-scope	named at construction, id for inspection
+SyncPipeOptions	plugins	step-scope	with_plugin on the definition or a per-call derivation, plugins for inspection
+SyncPipeRunOptions	context	context	Pass a shared Context to run_with
+SyncPipeRunOptions	plugins	step-scope	with_plugin on the definition or a per-call derivation, plugins for inspection
+PluginWithId	id	hook-meta	PluginInfo::id
+PipeInstance	id	pipe-scope	named at construction, id for inspection
+PipeInstance	isSync	mode	Step::is_sync
+PipeInstance	plugins	step-scope	with_plugin on the definition or a per-call derivation, plugins for inspection
+PipeInstance	run	step	Step::run or direct call
+PipeInstance	runWith	step-scope	Step::run_with
+PipeInstance	steps	pipe-scope	children and steps
+SyncPipeInstance	id	pipe-scope	named at construction, id for inspection
+SyncPipeInstance	isSync	mode	Step::is_sync
+SyncPipeInstance	plugins	step-scope	with_plugin on the definition or a per-call derivation, plugins for inspection
+SyncPipeInstance	run	step	Step::run or direct call
+SyncPipeInstance	runWith	step-scope	Step::run_with
+SyncPipeInstance	steps	pipe-scope	children and steps
+Pipe	remove	plugin-target	without_plugin or reuse the unmodified definition
+Pipe	use	step-scope	with_plugin returns a derived definition
+SyncPipe	remove	plugin-target	without_plugin or reuse the unmodified definition
+SyncPipe	use	step-scope	with_plugin returns a derived definition
+ContextualPipeFactory	sync	ctx-capability	step_with, try_step_with, async_step_with, Process<S>
+SyncPipeFactory	withContext	ctx-capability	Typed Context<S> argument or trait requirements
+PipeFactory	sync	mode	Immediate mode
+PipeFactory	withContext	ctx-capability	Typed Context<S> argument or trait requirements
+PluginUnknownThrownMeta	pluginId	trace	Frame::plugin
+PluginUnknownThrownMeta	target	trace	Frame::step
+PluginInvalidDefinitionMeta	capability	hook-types	Compile-time hook validation. No dynamic offending value is retained
+PluginInvalidDefinitionMeta	pluginId	trace	Frame::plugin
+PluginInvalidDefinitionMeta	received	hook-types	Compile-time hook validation. No dynamic offending value is retained
+PluginInvalidDefinitionMeta	target	trace	Frame::step
+PluginErrorCatalog	INVALID_DEFINITION	hook-types	A builder must contain a valid hook before attachment
+PluginErrorCatalog	UNKNOWN_THROWN	plugin-error	RT_PANIC and Phase on the execution frame
+PluginUnknownThrownArgs	cause	typed-error	Typed Cause or runtime diagnostic
+PluginUnknownThrownArgs	diagnostic	catalog	Guidance
+PluginUnknownThrownArgs	pluginId	trace	Frame::plugin
+PluginUnknownThrownArgs	target	trace	Frame::step
+PluginUnknownThrownArgs	trace	trace	ConveeError::trace
+PluginInvalidDefinitionArgs	capability	hook-types	Compile-time hook validation. No dynamic offending value is retained
+PluginInvalidDefinitionArgs	pluginId	trace	Frame::plugin
+PluginInvalidDefinitionArgs	received	hook-types	Compile-time hook validation. No dynamic offending value is retained
+PluginInvalidDefinitionArgs	target	trace	Frame::step
+PluginInvalidDefinitionArgs	trace	trace	ConveeError::trace
+PluginEngine	create	hook-types	plugin or #[plugin]
+PluginHooks	error	recovery	Plugin::on_error
+PluginHooks	finally	finally	Plugin::on_finally
+PluginHooks	input	input	Plugin::on_input
+PluginHooks	output	output	Plugin::on_output
+SyncPluginHooks	error	recovery	Plugin::on_error
+SyncPluginHooks	finally	finally	Plugin::on_finally
+SyncPluginHooks	input	input	Plugin::on_input
+SyncPluginHooks	output	output	Plugin::on_output
+FluentMembers	onError	recovery	Plugin::on_error
+FluentMembers	onFinally	finally	Plugin::on_finally
+FluentMembers	onInput	input	Plugin::on_input
+FluentMembers	onOutput	output	Plugin::on_output
+FluentState	error	recovery	Plugin::on_error
+FluentState	finally	finally	Plugin::on_finally
+FluentState	input	input	Plugin::on_input
+FluentState	output	output	Plugin::on_output
+FluentState	supports	hook-meta	PluginInfo::supports
+FluentState	targets	plugin-target	Inspect registrations on the selected definition
+DefinitionPluginRuntimeMembers	error	recovery	Plugin::on_error
+DefinitionPluginRuntimeMembers	finally	finally	Plugin::on_finally
+DefinitionPluginRuntimeMembers	input	input	Plugin::on_input
+DefinitionPluginRuntimeMembers	output	output	Plugin::on_output
+PublicPluginBaseMembers	id	hook-meta	Plugin::named and Plugin::id
+PublicPluginBaseMembers	supports	hook-meta	PluginInfo::supports
+PublicPluginBaseMembers	target	plugin-target	Select the unit when attaching
+PublicPluginBaseMembers	targets	plugin-target	Inspect registrations on the selected definition
+AnyPlugin	error	recovery	Plugin::on_error
+AnyPlugin	finally	finally	Plugin::on_finally
+AnyPlugin	id	hook-meta	Plugin::named and Plugin::id
+AnyPlugin	input	input	Plugin::on_input
+AnyPlugin	output	output	Plugin::on_output
+AnyPlugin	supports	hook-meta	PluginInfo::supports
+AnyPlugin	target	plugin-target	Select the unit when attaching
+AnyPlugin	targets	plugin-target	Inspect registrations on the selected definition
+AnySyncPlugin	error	recovery	Plugin::on_error
+AnySyncPlugin	finally	finally	Plugin::on_finally
+AnySyncPlugin	id	hook-meta	Plugin::named and Plugin::id
+AnySyncPlugin	input	input	Plugin::on_input
+AnySyncPlugin	output	output	Plugin::on_output
+AnySyncPlugin	supports	hook-meta	PluginInfo::supports
+AnySyncPlugin	target	plugin-target	Select the unit when attaching
+AnySyncPlugin	targets	plugin-target	Inspect registrations on the selected definition
+InputPlugin	input	input	Plugin::on_input
+OutputPlugin	output	output	Plugin::on_output
+ErrorPlugin	error	recovery	Plugin::on_error
+SyncPlugin	error	recovery	Plugin::on_error
+SyncPlugin	finally	finally	Plugin::on_finally
+SyncPlugin	id	hook-meta	Plugin::named and Plugin::id
+SyncPlugin	input	input	Plugin::on_input
+SyncPlugin	output	output	Plugin::on_output
+SyncPlugin	supports	hook-meta	PluginInfo::supports
+SyncPlugin	target	plugin-target	Select the unit when attaching
+SyncPlugin	targets	plugin-target	Inspect registrations on the selected definition
+SyncInputPlugin	input	input	Plugin::on_input
+SyncOutputPlugin	output	output	Plugin::on_output
+SyncErrorPlugin	error	recovery	Plugin::on_error
+PublicBuilderDefinition	error	recovery	Plugin::on_error
+PublicBuilderDefinition	input	input	Plugin::on_input
+PublicBuilderDefinition	output	output	Plugin::on_output
+PluginFactoryOptions	id	hook-meta	Plugin::named and Plugin::id
+PluginFactoryOptions	target	plugin-target	Select the unit when attaching
+PluginIdentity	id	hook-meta	Plugin::named and Plugin::id
+PluginIdentity	target	plugin-target	Select the unit when attaching
+ContextualPluginSyncFactory	for	hook-types	Hook types checked at attachment
+ContextualPluginSyncFactory	hasError	hook-meta	Plugin::has_error
+ContextualPluginSyncFactory	hasFinally	hook-meta	Plugin::has_finally
+ContextualPluginSyncFactory	hasInput	hook-meta	Plugin::has_input
+ContextualPluginSyncFactory	hasOutput	hook-meta	Plugin::has_output
+ContextualPluginFactory	PluginEngine	hook-types	Plugin construction is internal to the builder
+ContextualPluginFactory	for	hook-types	Hook types checked at attachment
+ContextualPluginFactory	hasError	hook-meta	Plugin::has_error
+ContextualPluginFactory	hasFinally	hook-meta	Plugin::has_finally
+ContextualPluginFactory	hasInput	hook-meta	Plugin::has_input
+ContextualPluginFactory	hasOutput	hook-meta	Plugin::has_output
+ContextualPluginFactory	sync	mode	Immediate mode
+PluginSyncFactory	withContext	hook-context	Typed context argument
+PluginFactory	sync	mode	Immediate mode
+PluginFactory	withContext	hook-context	Typed context argument
+FinalizationFailure	error	cleanup-error	Diagnostic
+FinalizationFailure	trace	cleanup-error	Diagnostic::frame or ConveeError::trace
+FinalizationErrorMeta	executionError	cleanup-error	ConveeError::cause
+FinalizationErrorMeta	executionId	cleanup-error	Frame::invocation_id
+FinalizationErrorMeta	failures	cleanup-error	ConveeError::cleanup
+FinalizationErrorArgs	trace	trace	ConveeError::trace
+RuntimeErrorCatalog	FINALIZATION_FAILED	cleanup-error	RT_000 and ConveeError::cleanup
+StepUnknownThrownMeta	pluginId	trace	Frame::plugin
+StepUnknownThrownMeta	stepId	trace	Frame::step
+StepInvalidInputPluginResultMeta	inputArity	hook-types	Compile-time hook validation. No dynamic offending value is retained
+StepInvalidInputPluginResultMeta	pluginId	trace	Frame::plugin
+StepInvalidInputPluginResultMeta	received	hook-types	Compile-time hook validation. No dynamic offending value is retained
+StepInvalidInputPluginResultMeta	stepId	trace	Frame::step
+StepErrorCatalog	INVALID_INPUT_PLUGIN_RESULT	hook-types	Rust rejects incompatible argument shapes
+StepErrorCatalog	UNKNOWN_THROWN	step-error	RT_PANIC and Phase on the execution frame
+StepUnknownThrownArgs	cause	typed-error	Typed Cause or runtime diagnostic
+StepUnknownThrownArgs	diagnostic	catalog	Guidance
+StepUnknownThrownArgs	pluginId	trace	Frame::plugin
+StepUnknownThrownArgs	stepId	trace	Frame::step
+StepUnknownThrownArgs	trace	trace	ConveeError::trace
+StepInvalidInputPluginResultArgs	inputArity	hook-types	Compile-time hook validation. No dynamic offending value is retained
+StepInvalidInputPluginResultArgs	pluginId	trace	Frame::plugin
+StepInvalidInputPluginResultArgs	received	hook-types	Compile-time hook validation. No dynamic offending value is retained
+StepInvalidInputPluginResultArgs	stepId	trace	Frame::step
+StepInvalidInputPluginResultArgs	trace	trace	ConveeError::trace
+StepOptions	id	step-scope	named at construction, id for inspection
+StepOptions	plugins	step-scope	with_plugin on the definition or a per-call derivation, plugins for inspection
+StepRunOptions	context	context	Pass a shared Context to run_with
+StepRunOptions	plugins	step-scope	with_plugin on the definition or a per-call derivation, plugins for inspection
+SyncStepOptions	id	step-scope	named at construction, id for inspection
+SyncStepOptions	plugins	step-scope	with_plugin on the definition or a per-call derivation, plugins for inspection
+SyncStepRunOptions	context	context	Pass a shared Context to run_with
+SyncStepRunOptions	plugins	step-scope	with_plugin on the definition or a per-call derivation, plugins for inspection
+StepIdentity	id	step-scope	named at construction, id for inspection
+StepInstance	id	step-scope	named at construction, id for inspection
+StepInstance	isSync	mode	Step::is_sync
+StepInstance	plugins	step-scope	with_plugin on the definition or a per-call derivation, plugins for inspection
+StepInstance	remove	plugin-target	without_plugin or reuse the unmodified definition
+StepInstance	run	step	Step::run or direct call
+StepInstance	runWith	step-scope	Step::run_with
+StepInstance	use	step-scope	with_plugin returns a derived definition
+SyncStepInstance	id	step-scope	named at construction, id for inspection
+SyncStepInstance	isSync	mode	Step::is_sync
+SyncStepInstance	plugins	step-scope	with_plugin on the definition or a per-call derivation, plugins for inspection
+SyncStepInstance	remove	plugin-target	without_plugin or reuse the unmodified definition
+SyncStepInstance	run	step	Step::run or direct call
+SyncStepInstance	runWith	step-scope	Step::run_with
+SyncStepInstance	use	step-scope	with_plugin returns a derived definition
+ContextualStepFactory	sync	ctx-capability	step_with, try_step_with, async_step_with, Process<S>
+SyncStepFactory	withContext	ctx-capability	Typed Context<S> argument or trait requirements
+StepFactory	sync	mode	Immediate mode
+StepFactory	withContext	ctx-capability	Typed Context<S> argument or trait requirements
+JcoModule	sha256	jco	sha256 or sha256_hex over the complete native component
+JcoModule	source	jco	Component::bytes, file or loader
+JcoOptions	disposeImports	jco	Component::on_dispose
+JcoOptions	imports	jco	Component::host
+JcoOptions	instantiate	jco	Bindings::instantiate
+JcoOptions	isApplicationError	jco	Exports::fallible lifts a WIT result
+JcoOptions	modules	jco	Component Model binary in Rust, generated core manifest in JS
+WasmSession	dispose	binding	Session::dispose
+WasmSession	exports	binding	Bindings::Guest
+WasmSession	isApplicationError	guest-error	Typed WasmError::Application
+WasmBindings	create	binding	Bindings::instantiate
+WasmBindings	preload	binding	Bindings::prepare
+WasmOptions	bindings	binding	wasm takes the typed binding
+WasmOptions	loading	wasm	Lazy by default. eager awaits preparation and returns any error
+WasmOptions	maxPending	wasm	Module::max_pending defaults to 1024
+PersistentWasmOptions	idleTimeoutMs	policy	Policy::idle_timeout is opt-in
+PersistentWasmOptions	maxRestarts	persistent-guest	Module::max_restarts defaults to 2
+PersistentWasmOptions	reopenOnUse	policy	Policy::reopen_on_use defaults to false
+WasmResource	preload	wasm	Exports::preload
+WasmResource	step	export	Exports::step or a typed Wasmtime binding
+PersistentWasm	[Symbol.asyncDispose]	persistent-guest	Await dispose for error reporting. Drop initiates retirement without an async return value
+PersistentWasm	close	persistent-guest	Persistent::close
+PersistentWasm	dispose	persistent-guest	Persistent::dispose
+PersistentWasm	ready	persistent-guest	Persistent::ready
+RemoteWorkerError	cause	worker-error	WorkerError::task_error
+RemoteWorkerError	code	worker-error	WorkerError::code or the nested task code
+RemoteWorkerError	domain	worker-error	Match the task domain error
+RemoteWorkerError	message	worker-error	Display or bounded report
+RemoteWorkerError	meta	worker-error	Typed task payload, no automatic JS object projection
+RemoteWorkerError	name	worker-error	Native error type
+RemoteWorkerError	source	worker-error	std::error::Error::source
+RemoteWorkerError	stack	wire	No JS stack on native threads
+WorkerErrorMeta	failures	worker-error	BatchError::failures
+WorkerErrorMeta	group	worker-error	Failure::group
+WorkerErrorMeta	jobId	wire	Wire IDs stay in JS. Native jobs have paths, invocation IDs and launch metadata
+WorkerErrorMeta	path	worker-error	Failure::path
+WorkerErrorMeta	remote	worker-error	WorkerError::task_error preserves the typed source
+WorkerErrorMeta	workerId	wire	Wire IDs stay in JS. Native jobs have paths, invocation IDs and launch metadata
+WorkerContext	capture	worker-context	worker_in, Job::with_context
+WorkerContext	seed	worker-context	worker_in, Job::with_context
+WorkerDefinition	__contract	worker	Typed process or handler
+WorkerDefinition	module	bootstrap	JS module URL only
+WorkerDefinition	use	worker	Worker::with_plugin
+WorkerJob	__output	descriptors	Associated output type
+WorkerJob	withContext	worker-context	Job::with_context
+WorkerGroup	count	worker	Worker::count defaults to 1, capped at 1024 native slots
+WorkerGroup	maxRestarts	worker	max_restarts defaults to 2 per group
+WorkerGroup	startupTimeoutMs	worker	startup_timeout defaults to 10 seconds
+WorkerGroup	timeoutMs	worker	timeout defaults to 30 seconds
+WorkerGroup	worker	worker	worker or worker_in
+WorkerBuilders	job	descriptors	Handle::job
+WorkerOutcome	error	settled	Err contains a typed Rejection
+WorkerOutcome	status	settled	Result discriminant
+WorkerOutcome	value	settled	Ok
+WorkerSlot	group	slot	WorkerSlot::group
+WorkerSlot	id	slot	WorkerSlot::id
+WorkerSlot	index	slot	WorkerSlot::index
+WorkerSlot	module	bootstrap	Compiled function in native workers
+WorkerSlot	restart	slot	WorkerSlot::restart
+WorkerSlot	signal	slot	WorkerSlot::signal
+WorkerTransport	postMessage	wire	Typed channels replace raw transport messages
+WorkerTransport	terminate	pool	Request cooperative cancellation and drain native threads
+ParallelOptions	createWorker	slot	Worker::thread_factory
+ParallelOptions	id	threads	Builder::named
+ParallelOptions	join	threads	join, try_join or join_async
+ParallelOptions	maxPending	threads	max_pending defaults to 1024 including queued and running jobs
+ParallelOptions	mode	settled	All mode by default. collect lets join inspect every outcome
+ParallelOptions	plugins	step-scope	with_plugin wraps the complete operation
+ParallelOptions	split	threads	split, try_split or split_async
+ParallelOptions	workers	threads	parallel takes one group or a tuple of independent groups
+PersistentOptions	idleTimeoutMs	policy	Policy::idle_timeout is opt-in
+PersistentOptions	reopenOnUse	policy	Policy::reopen_on_use defaults to false
+PersistentParallel	[Symbol.asyncDispose]	pool	Await dispose for error reporting. Drop initiates retirement without an async return value
+PersistentParallel	close	pool	Persistent::close
+PersistentParallel	dispose	pool	Persistent::dispose
+PersistentParallel	ready	pool	Persistent::ready
+PersistentParallel	step	pool	Persistent::step
+PersistentParallel	terminate	pool	Persistent::terminate

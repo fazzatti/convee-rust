@@ -1,0 +1,23 @@
+[package]
+name = "convee-macros"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Attribute macros re-exported by Convee"
+
+readme = "README.md"
+include = ["/Cargo.toml", "/README.md", "/LICENSE", "/src/**"]
+categories = ["development-tools::procedural-macro-helpers"]
+
+[lib]
+proc-macro = true
+
+[lints]
+workspace = true
+
+[dependencies]
+syn = { version = "2", features = ["full", "visit-mut"] }
+quote = "1"
+proc-macro2 = "1"

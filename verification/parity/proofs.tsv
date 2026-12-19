@@ -1,0 +1,41 @@
+source	contract	kani	agreement	scope
+verification/src/concurrency/accounting.dfy	occupancy	pending_limit_charges_queue_and_running_exactly_once	Admission	Queue occupancy includes live tickets.
+verification/src/concurrency/accounting.dfy	dispatchCounts	a_selected_group_can_claim_and_release_one_slot	Start	Claim one valid group slot.
+verification/src/concurrency/accounting.dfy	settleCounts	moving_from_queue_to_running_and_settling_conserves_occupancy	Release	Release one group slot and one running ticket.
+verification/src/context/capture.dfy	captureFields	history_respects_policy	Projection	Project all three capture fields.
+verification/src/context/capture.dfy	retainedValue	hook_history_respects_capture_and_isolates_sibling_failures	Projection	Keep the selected field value, including hook failures.
+verification/src/core/capacity.dfy	fitsCapacity	admission_matches_unbounded_sum	Admission	Use checked native arithmetic in the platform domain.
+verification/src/core/capacity.dfy	admittedOccupancy	admission_returns_the_exact_occupancy_or_nothing	Admission	Rust uses Option instead of a negative rejection sentinel.
+verification/src/core/capacity.dfy	nextRestart	repeated_faults_deplete_the_generation_budget	Budget	An exhausted generation cannot take another replacement.
+verification/src/core/eligibility.dfy	firstEligible	dispatch_is_fifo_among_eligible_jobs	First	The remaining queue is indexed relative to the starting offset.
+verification/src/core/job-tree.dfy	mapChildren	all_mode_visits_every_occurrence_even_after_a_rejection	Join	Collect every child in order even when all mode will reject.
+verification/src/core/job-tree.dfy	appendedIndex	only_fresh_occurrences_fit_in_the_plan	Join	Only an admitted occurrence receives a ticket.
+verification/src/core/job-tree.dfy	leafValue	all_mode_visits_every_occurrence_even_after_a_rejection	Join	Shape traversal projects ordered leaf results.
+verification/src/core/job-tree.dfy	branchAllowed	-	-	Owned, typed trees cannot contain a cycle or inherited array holes. The JavaScript depth limit has no Rust equivalent.
+verification/src/core/owner-phase.dfy	phaseAfterClose	last_lease_only_and_no_reopen_on_failed_release	Close	A failed native cleanup is terminal.
+verification/src/core/owner-phase.dfy	ownerAccepts	ownership_and_recovery_safety	Lease	Dormant owners reopen only on admission.
+verification/src/core/owner-phase.dfy	afterRelease	last_lease_only_and_no_reopen_on_failed_release	Lease	A release requires a live lease.
+verification/src/core/plugin-target.dfy	matchesPluginTarget	-	Target	Rust selects a direct child by typed position or accessor. String wildcard behavior is specific to the reference.
+verification/src/core/selection.dfy	retain	filtering_is_idempotent_and_never_restores_a_registration	Selection	Eliminate removed registrations while preserving all remaining occurrences.
+verification/src/core/sequences.dfy	registrationsForRun	filtering_is_idempotent_and_never_restores_a_registration	Assemble	A one-off derived graph appends registrations without changing its source.
+verification/src/core/sequences.dfy	copyArguments	chain_edges_preserve_values_and_short_circuit	Arguments	Rust transports an owned value including a tuple.
+verification/src/core/sequences.dfy	singleArgument	chain_edges_preserve_values_and_short_circuit	Arguments	One scalar occupies one typed input slot.
+verification/src/error/catalog-identity.dfy	sameCatalog	catalog_guards_require_all_three_identity_fields	Catalog	Compare code, domain and source exactly. The native catalog requires a source and a fixed metadata type.
+verification/src/error/limits.dfy	diagnosticWidth	reports_account_for_every_omitted_entry	Diagnostics	A report retains at most 100 entries and counts omitted items.
+verification/src/error/limits.dfy	mayProject	-	-	The reference bounds recursion through dynamic JavaScript objects. Rust does not recursively inspect user objects.
+verification/src/error/limits.dfy	remainingVisits	formatting_budget_never_underflows_and_stops_exactly_at_zero	Diagnostics	Native formatting consumes Unicode scalars. Reference visits consume object nodes.
+verification/src/pipe/routing.dfy	includesRegistration	-	Target	Rust binds to a statically selected child or its parent. No runtime search by target string.
+verification/src/pipe/routing.dfy	childConflicts	first_conflict_wins_and_repeated_definitions_are_valid	Collision	First conflicting direct child wins. Repeated definitions retain identity.
+verification/src/runtime/failures.dfy	orderedFailures	aggregation_preserves_prior_failure	Finish	An earlier failure precedes cleanup diagnostics.
+verification/src/runtime/outcome.dfy	completionDisposition	recovery_and_completion	Finish	Any cleanup failure rejects the invocation.
+verification/src/runtime/outcome.dfy	inputAction	-	Arguments	The typed Rust boundary has one argument. Array spreading and dynamic arity checks are reference-only.
+verification/src/runtime/outcome.dfy	afterPhase	input_body_recovery_output_order	Trace	One recovery visit and one cleanup phase on the shared domain.
+verification/src/wasm/digest.dfy	hexByte	asset_hex_accepts_exactly_two_lowercase_digits	AssetByte	TypeScript encodes each byte. Rust accepts exactly the same two lowercase characters for each byte.
+verification/src/wasm/session-policy.dfy	canClassifyGuestFailure	declared_guest_failures_are_the_only_reusable_failures	GuestFailure	Only an in-call declared application failure retains the session.
+verification/src/workers/host-phase.dfy	replyBelongs	retirement_requires_both_handshakes_to_drain	Reply	Fresh one-shot channels replace string IDs. The model checks stale reply rejection.
+verification/src/workers/host-phase.dfy	acceptsRequest	workers_cannot_reuse_unready_or_stopped_slots	Dispatch	Only a ready slot can dispatch and a failed slot needs explicit replacement.
+verification/src/workers/host-phase.dfy	afterHostWork	workers_cannot_reuse_unready_or_stopped_slots	Reply	A completed live slot returns to ready. A failed slot stays failed on a late reply.
+verification/src/workers/host-phase.dfy	mayDispatch	workers_cannot_reuse_unready_or_stopped_slots	Dispatch	A claimed native slot must be ready and free. The scheduler supplies pending work.
+verification/src/workers/source-edit.dfy	insertSource	-	-	Vite source transformation is confined to the TypeScript worker bundler.
+verification/src/workers/source-edit.dfy	freshName	-	-	Vite source transformation is confined to the TypeScript worker bundler.
+verification/src/workers/source-edit.dfy	sourceIntervals	-	-	Vite source transformation is confined to the TypeScript worker bundler.
