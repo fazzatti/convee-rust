@@ -120,3 +120,12 @@ fn an_unconfirmed_constructor_must_be_disconnected() {
         assert_eq!(after_close(false, true, orphaned), Phase::Closed);
     }
 }
+
+#[kani::proof]
+fn catalog_guards_require_all_three_identity_fields() {
+    let (actual, expected): ((u16, u16, u16), (u16, u16, u16)) = kani::any();
+    let equal = same_catalog(actual, expected);
+    assert_eq!(equal, actual == expected);
+    assert_eq!(equal, same_catalog(expected, actual));
+    assert!(same_catalog(actual, actual));
+}

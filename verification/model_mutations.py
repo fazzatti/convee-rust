@@ -29,7 +29,7 @@ def select(source, properties):
             return match[0]
         return ""
 
-    subset = re.sub(r"^  (?:lemma|method) (\w+)\b.*?^  (?:\{\}|\})$", keep, source, flags=re.S | re.M)
+    subset = re.sub(r"^  (?:lemma|method) (\w+)\b.*?^  (?:\{[^\n]*\}|\})$", keep, source, flags=re.S | re.M)
     if found != wanted:
         raise ValueError(f"unknown proof dependencies: {wanted - found}")
     return subset
@@ -39,7 +39,7 @@ def verify(solver, scratch):
     with (HERE / "model-mutants.tsv").open(newline="") as stream:
         cases = list(csv.DictReader(stream, delimiter="\t", quoting=csv.QUOTE_NONE))
     models = {file.stem: file.read_text() for file in (HERE / "models").glob("*.dfy")}
-    if set(models) != {row["model"] for row in cases} or len(cases) < 30:
+    if set(models) != {row["model"] for row in cases} or len(cases) < 34:
         raise ValueError("missing model controls")
     files = {}
     for n, case in enumerate(cases):

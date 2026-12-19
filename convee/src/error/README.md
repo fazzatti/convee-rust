@@ -24,6 +24,30 @@ let parse = try_step(|s: String| s.parse::<u16>());
 let _ = parse.with_plugin(plugin().recover(|_| "wrong type"));
 ```
 
+## Define reusable errors
+
+Use an ordinary Rust error as the domain value, or define an `ErrorCatalog` for stable codes across services. The metadata type belongs to each definition. A message override applies only to that occurrence.
+
+```rust
+use convee::{error::{ErrorCatalog, ErrorKind}, prelude::*};
+
+const ORDERS: ErrorCatalog = ErrorCatalog::new("order", "shop/checkout");
+const MISSING: ErrorKind<u64> = ORDERS.define("MISSING", "Order unavailable");
+
+let read = try_step(|id: u64| {
+    Err::<String, _>(MISSING.create(id).with_message("Order expired"))
+});
+let failed = read(42).unwrap_err();
+let cause = failed.domain().unwrap();
+assert!(MISSING.matches(cause));
+assert_eq!(cause.meta, 42);
+assert_eq!(cause.kind().code, "MISSING");
+assert_eq!(cause.message(), "Order expired");
+assert_eq!(failed.code(), "DOMAIN");
+```
+
+A definition checks the exact code, domain and source. The Rust compiler checks metadata. `CatalogError::unexpected(value)` accepts arbitrary domain values. `CatalogError::from_error(error)` preserves a native error as a source. `with_cause` attaches a native error, while `with_value` stores another typed cause. Use `cause::<T>()` to borrow it. The default logging view omits raw metadata, guidance and causes. Redact any message containing private values.
+
 ## Preserve the original failure
 
 ```rust

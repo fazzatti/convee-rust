@@ -73,7 +73,7 @@ The [TypeScript SDK](https://github.com/fazzatti/convee) and this crate share th
 
 Rust threads exchange owned values and can share explicit handles such as `Arc`. Worker cancellation requests cooperation from the running code. A task blocked in native code can delay cleanup. See the [runtime guide](convee/src/runtime/README.md) before choosing a deadline.
 
-For the precise scope of the tests, cross-language comparisons, coverage gates and formal proofs, see [verification](verification/README.md).
+The [test map](verification/README.md#test-parity) distinguishes shared behavior, Rust equivalents and JavaScript-only cases. See [verification](verification/README.md) for coverage, differential tests, formal guarantees and their limits.
 
 ## License
 

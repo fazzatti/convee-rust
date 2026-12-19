@@ -379,6 +379,11 @@ pub(crate) async fn stop_and_drain<T, E>(
     resolve_batch(work.await, Some(reason))
 }
 
+/// An occurrence may override its message, but the identity is exact.
+pub(crate) fn same_catalog<T: Eq>(actual: (T, T, T), expected: (T, T, T)) -> bool {
+    actual.0 == expected.0 && actual.1 == expected.1 && actual.2 == expected.2
+}
+
 /// Project the code without consuming or classifying arbitrary payloads.
 pub(crate) fn report_code(runtime: Option<&'static str>, dirty: bool) -> &'static str {
     if dirty {

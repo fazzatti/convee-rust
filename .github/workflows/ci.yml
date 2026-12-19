@@ -82,7 +82,8 @@ jobs:
           deno test --config=deno.json --allow-read=generated --allow-env=JCO_DEBUG document.integration.test.ts
           deno test --config=reference.json --allow-read=generated --allow-env=JCO_DEBUG document.integration.test.ts
       - run: deno run --config=examples/document/reference.json verification/abi/traces.ts > examples/document/generated/traces.txt
-      - run: deno check --config=examples/document/reference.json verification/abi/traces.ts verification/abi/batches.ts
+      - run: deno check --config=examples/document/reference.json verification/abi/traces.ts verification/abi/batches.ts verification/abi/catalog.ts
+      - run: deno run --config=examples/document/reference.json verification/abi/catalog.ts > examples/document/generated/catalog.json
       - run: deno run --config=examples/document/reference.json --allow-read=examples/document/reference/src,examples/document/reference/test/workers --allow-env=JCO_DEBUG verification/abi/batches.ts > examples/document/generated/batches.txt
       - run: python3 -B verification/parity/properties.py
       - name: Run the ABI and cross-language tests and validate the test links

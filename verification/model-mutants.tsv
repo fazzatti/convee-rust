@@ -7,6 +7,10 @@ context	save-input	if level == All then s.input else Empty	s.input	Retention
 context	omit-output	if level == None then Empty else s.output	Empty	Retention
 context	hook-failure	if failure == Empty then active.error else failure	active.error	HookHistory
 context	history-owner	history[id := Project(s,level)]	history[id+1 := Project(s,level)]	HistoryKey
+diagnostics	other-source	actual.source == expected.source	true	ExactCatalog
+diagnostics	other-domain	actual.domain == expected.domain	true	ExactCatalog
+diagnostics	other-code	actual.code == expected.code	true	ExactCatalog
+diagnostics	short-report	if n <= 100 then n else 100	if n < 100 then n else 99	Bounded
 guest	asset-limit	if size > bound then	if size >= bound then	LoadPolicy
 guest	bad-integrity	if configured && !agrees then	if configured && agrees then	LoadPolicy
 guest	trap-replay	if !trap then Move(s.(calls := s.calls+1)	if !trap then Move(s.(calls := s.calls+2)	Invariant

@@ -1,6 +1,20 @@
 # Verification
 
-The [workflow](../.github/workflows/ci.yml) checks the public SDK from four directions. Rust tests exercise actual implementations, independent consumers check type contracts, a pinned TypeScript guest and driver check interoperability, and two verification tools check selected invariants.
+The [workflow](../.github/workflows/ci.yml) tests the workspace, the packaged crates and real hosts. It runs the original [TypeScript suite at a fixed revision](https://github.com/fazzatti/convee/tree/8309494b229c7e74bc932cfe20e8bf6e3bc59e59) alongside Rust. The tables below describe what a passing run establishes.
+
+## Test parity
+
+[Cases](parity/cases.tsv) records the file, line, title and multiplicity of each declaration in 68 TypeScript test files. [Routes](parity/routes.tsv) links those declarations to Rust tests and tools. A parameterized test can exercise many inputs. The counts below refer to the 1,032 individual BDD cases registered by 495 declarations.
+
+| Cases | Route | Example |
+| ---: | --- | --- |
+| 415 | Native | Check that an output failure skips downstream work and preserves cleanup |
+| 585 | Adapted | Exercise native worker slots and typed replies for a JavaScript worker transport contract |
+| 32 | Reference only | Check Vite source rewriting, JavaScript object behavior or Deno-specific tools in the original suite |
+
+[Replay](parity/reference.py) requires every original case to pass with the expected multiplicity, including the resource, architecture and tooling suites. It also runs type checking, external consumers, depth, stress and documentation examples. [Evidence](parity/evidence.py) requires each linked Rust test to pass exactly once in its suite. The classification is a reviewed mapping. A link alone cannot prove two implementations equivalent. The [cross-language checks](#cross-language-checks) also compare actual executions.
+
+The remaining declarations cover seven type-only entry points, 147 expected TypeScript errors and 118 exact WIT signatures. The [compiler checks](parity/compiler.py) first compile a valid baseline, then require the expected Rust diagnostic on each [paired expression](parity/reject.tsv) and [31 Rust-specific cases](parity/rust-reject.tsv). The WIT assertions cover both ownership modes for every export.
 
 ## Run the SDK tests
 
@@ -8,16 +22,24 @@ From the repository root, use a stable Rust version compatible with Wasmtime for
 
 ```sh
 cargo fmt --all -- --check
-cargo test --locked --workspace --all-features
+set -o pipefail
+mkdir -p target
+cargo test --locked --workspace --all-features --color never | tee target/sdk.log
+python3 -B verification/parity/evidence.py sdk target/sdk.log
 cargo test --locked --workspace --no-default-features
 cargo test --locked --workspace
 cargo test --locked --workspace --no-default-features --features parallel,smol,wasm,serde
 cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --all-features --no-deps
-python3 verification/consumer.py
+python3 -B verification/architecture.py
+python3 -B verification/consumer.py
+python3 -B verification/runtime_mutations_unit_test.py
+python3 -B verification/runtime_mutations.py
 ```
 
-The [consumer checks](consumer.py) package both crates without publishing, unpack their archives and run the two README examples in an independent application. Negative examples must fail for their expected compiler code or precise macro diagnostic. The checks include state capabilities, incompatible steps, type-changing recovery, invalid child edits, hook signatures, non-thread-safe payloads, and split and join types. Run after the full build to populate Cargo's offline cache. The stable matrix exercises all features including native threads and Wasmtime on Linux, macOS and Windows. The Linux Rust 1.88 minimum toolchain check exercises each portable feature and omits Wasmtime.
+The [architecture check](architecture.py) compares the [public exports](parity/exports.tsv), the prelude and the dependency graph of the core and each isolated feature. The [consumer checks](consumer.py) package both crates without publishing, verify the contents of the archives and run the two README examples in an independent application. Sixteen additional consumer graphs exercise flat and nested pipelines through depth 100 with sync and async steps. Negative examples must fail for their expected compiler code or precise macro diagnostic. The checks include state capabilities, incompatible steps, type-changing recovery, invalid child edits, hook signatures, non-thread-safe payloads, and split and join types. Run after the full build to populate Cargo's offline cache. The stable matrix exercises all features including native threads and Wasmtime on Linux, macOS and Windows. The Linux Rust 1.88 minimum toolchain check exercises each portable feature and omits Wasmtime.
+
+The [runtime mutation test](runtime_mutations.py) first runs each selected test against a working baseline. It then activates one of [107 faults](runtime-mutants.tsv) at a time in a separate process. Only a failure of the intended test counts. A timeout, build error, process abort or unrelated failure fails the check. CI separately requires detection of all 80 original TypeScript runtime mutations.
 
 ## Measure coverage
 
@@ -62,7 +84,9 @@ The [branch gate](branches.py) requires a nonempty branch count and every report
 | Admission | Warmup validation, both capacity bounds, FIFO eligibility, cancellation and release | [Scheduling](models/scheduling.dfy) |
 | Supervision | Independent calls with a shared context, inherited cleanup for structural children, stop precedence and descendant cancellation | [Supervision](models/supervision.dfy) |
 | Guest sessions | Source size and integrity policy, typed return versus trap, no export replay, poisoned sessions and replacement budgets | [Guest](models/guest.dfy) |
-| Resource ownership | Close, stale timers, terminal disposal and restart budgets | [Ownership](models/ownership.dfy) |
+| Resource ownership | Admission during close, stale timers, terminal disposal and restart budgets | [Ownership](models/ownership.dfy) |
+| Diagnostics | Exact catalog identity, message overrides, bounded projections and omitted counts | [Reports](models/diagnostics.dfy) |
+| Worker slots | Reply identity, startup failure, replacement budgets, draining and at-most-once dispatch | [Worker](models/worker.dfy) |
 
 ```sh
 bash verification/verify.sh
@@ -72,9 +96,11 @@ cargo kani setup
 python3 verification/mutations.py
 ```
 
-The [structural audit](audit.py) inventories the proof families, checks for disabled verification, and requires negative controls for every Kani harness. The three Kani assumptions restrict release to nonempty queues and live leases. The audit also checks local links in the guides. It runs at the start of `verify.sh`.
+The [structural audit](audit.py) inventories the proof families, checks for disabled verification, and requires negative controls for every Kani harness. The 40 Kani harnesses call 42 production functions. Three assumptions express the preconditions for releasing a live lease or removing a queued job from a valid capacity state. The audit also checks local links in the guides. It runs at the start of `verify.sh`.
 
-The Dafny runner checks the archive hash before running the solver. CI verifies the Kani bundle digest too. [Mutation checks](mutations.py) change one production decision in an isolated copy, then require a real failed verification with a counterexample. Setup and compiler errors fail the check.
+The Dafny runner checks the archive hash before running the solver. CI verifies the Kani bundle digest too. After the clean proof runs, [Kani controls](mutations.py) change one production decision at a time and require counterexamples for 111 changes. [Dafny controls](model_mutations.py) verify the affected properties and their dependencies against [34 altered definitions](model-mutants.tsv) across all ten families. Timeouts and tool failures do not qualify as counterexamples.
+
+[Translated contracts](parity/proofs.tsv) and [composition properties](parity/composition.tsv) list the 40 original contracts and 20 composition declarations, with the applicable Rust harness or model and the shared law where one exists. A dash marks an inapplicable check. For instance, the Rust worker has no Vite source transformation. [The comparison](parity/bridge.py) loads 18 original translations and seven composition suites into separate namespaces. [Agreement proofs](parity/bridge.dfy) compare decisions including recovery traces, the exact stopping prefix of a scalar pipeline, join positions, dispatch and close. The reference job regenerates the translations, checks the original proofs and negative controls and rejects changes to tracked verification files.
 
 Dafny proves the stated model properties. Kani checks Rust code for the modeled inputs and unwind bounds. The mapping from models to the whole SDK, operating-system thread scheduling, third-party runtimes, compiler correctness, Wasmtime internals, digest computation and arbitrary user callbacks remain outside these proofs. Integration tests exercise those boundaries.
 
@@ -85,6 +111,12 @@ Use the checkout path and revision below so the guest, WIT, runtime fixtures and
 ```sh
 git clone https://github.com/fazzatti/convee.git examples/document/reference
 git -C examples/document/reference checkout --detach 8309494b229c7e74bc932cfe20e8bf6e3bc59e59
+python3 -B verification/parity/evidence.py reference
+(cd examples/document/reference && deno task formal:setup)
+python3 -B verification/parity/bridge.py
+(cd examples/document/reference && deno task test:formal)
+python3 -B verification/parity/reference.py
+(cd examples/document/reference && deno task test:mutation)
 rustup target add wasm32-unknown-unknown
 cd examples/document
 cargo test --locked
@@ -95,13 +127,21 @@ node reference-imports.mjs
 deno test --config=deno.json --allow-read=generated --allow-env=JCO_DEBUG document.integration.test.ts
 deno test --config=reference.json --allow-read=generated --allow-env=JCO_DEBUG document.integration.test.ts
 cd ../..
+deno run --config=examples/document/reference.json verification/abi/catalog.ts > examples/document/generated/catalog.json
 deno run --config=examples/document/reference.json verification/abi/traces.ts > examples/document/generated/traces.txt
 deno run --config=examples/document/reference.json --allow-read=examples/document/reference/src,examples/document/reference/test/workers --allow-env=JCO_DEBUG verification/abi/batches.ts > examples/document/generated/batches.txt
-cargo test --locked --manifest-path verification/abi/Cargo.toml --target-dir target
+python3 -B verification/parity/properties.py
+set -o pipefail
+mkdir -p target
+cargo test --locked --manifest-path verification/abi/Cargo.toml --target-dir target --color never | tee target/abi.log
+python3 -B verification/parity/evidence.py abi target/abi.log
+python3 -B verification/parity/compiler.py
 ```
 
 - The [document guest](../examples/document/README.md) runs natively and through two real hosts. The [native host test](abi/tests/component_integration.rs) also executes guest steps on separate worker groups, checks plugin scopes, preserves a typed WIT application failure through collect mode, and closes, reopens and disposes the pool.
 - The Deno example runs with the packaged JSR imports first and then with the same source tree used for the differential checks.
+- [Property capture](parity/properties.py) runs a temporary copy of the original six stress properties with their assertions intact. [Rust replay](abi/tests/properties_integration.rs) checks the same 60,000 generated inputs, including plugin registration sequences, tuple transport, concurrent runs and recovery.
+- The [catalog driver](abi/catalog.ts) and [Rust checks](abi/tests/catalog_integration.rs) compare message overrides and all eight equality combinations for 144 identities, including empty strings and distinct Unicode normalizations.
 - The [lifecycle driver](abi/traces.ts) generates four execution modes times 256 fault masks. [Rust](abi/tests/lifecycle_integration.rs) compares all 1,024 event sequences, result values or failures and checks cleanup precedence.
 - The [batch driver](abi/batches.ts) and its [Rust counterpart](abi/tests/batches_integration.rs) exercise both concurrency and native workers. They compare 256 all-or-collect outcomes with nested pairs, repeated descriptors, every subset of six failures and state boundaries on fresh, persistent and reopened workers.
 - The [ABI suite](abi/tests/abi_integration.rs) covers all 59 top-level functions of the pinned WIT world, including a host callback, Unicode, integer boundaries, composite types, error payloads and the 16-to-17 parameter transition. [The build script](abi/build.rs) generates the 256-case enum with the required one-byte representation for Wasmtime 48.0.12.

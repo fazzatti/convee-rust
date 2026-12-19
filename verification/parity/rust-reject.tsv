@@ -27,3 +27,6 @@ invalid-error-frame	sdk	E0308	fn misplaced(e:&mut ConveeError<()>) { e.trace.pus
 worker-shape	sdk	E0277	let _ = parallel(worker(step(|n:u8|n))).split(|_,_:u8| [()]);
 missing-args	sdk	E0057	let _ = step(|(x,y):(u8,u8)|x+y)(1,2);
 tuple-position	sdk	E0308	let _ = step(|(x,y):(u8,String)|(x,y))((String::new(),1));
+catalog-meta	sdk	E0308	let kind = convee::error::ErrorCatalog::new("order", "app").define::<u32>("ORDER", "Order rejected"); let _ = kind.create("wrong");
+catalog-identity	sdk	E0616	let mut err = convee::error::CatalogError::unexpected("x"); err.kind.code = "wrong";
+catalog-guard	sdk	E0308	let k = convee::error::ErrorCatalog::new("app","s").define::<u8>("A","msg"); let _ = k.matches(&convee::error::CatalogError::unexpected("x"));

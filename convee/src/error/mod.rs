@@ -2,7 +2,9 @@
 
 use std::{any::Any, fmt, sync::Arc};
 
+mod catalog;
 mod report;
+pub use catalog::{CatalogError, ErrorCatalog, ErrorKind, Guidance, UNEXPECTED};
 pub(crate) use report::bounded;
 pub use report::{Report, ReportFailure, ReportFrame};
 

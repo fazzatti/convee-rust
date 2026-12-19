@@ -103,3 +103,6 @@ block-admission	core.rs	pending != 0	pending == 0	admission_and_deadlines_across
 failed-recovery	core.rs	Err(Some(next))	Err(None)	translation_is_ordered_recovery_short_circuits_and_output_runs_once
 concurrency-ignored	concurrent/mod.rs	self.config.global = count;	self.config.global = 0;	admission_and_deadlines_across_the_same_definition
 task-slot-zero	concurrent/mod.rs	self.limit = limit;	self.limit = 0;	admission_and_deadlines_across_the_same_definition
+catalog-code	core.rs	actual.0 == expected.0	true	catalog_identity_uses_exact_code_source_and_domain
+catalog-domain	core.rs	actual.1 == expected.1	true	catalog_identity_uses_exact_code_source_and_domain
+catalog-source	core.rs	actual.2 == expected.2	true	catalog_identity_uses_exact_code_source_and_domain

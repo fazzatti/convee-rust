@@ -13,6 +13,7 @@ ROOT = SUITE.parent
 SRC = ROOT / "convee" / "src"
 
 FAMILIES = {
+    "diagnostics": {"ExactCatalog", "Override", "Bounded", "BothLists"},
     "worker": {"Startup", "Step", "Progress", "NoReplay", "Reachable"},
     "batch": {"PairOrder", "RoundTripAt", "Positions", "ExactJoin", "IndependentCompletions"},
     "composition": {"FilterOne", "StrictOrder", "ExactSelection", "Append", "FirstFailureWins", "ComposedFilters", "StableConcatenation", "Derivation", "LookupConflict"},

@@ -20,7 +20,7 @@ verification/src/core/selection.dfy	retain	filtering_is_idempotent_and_never_res
 verification/src/core/sequences.dfy	registrationsForRun	filtering_is_idempotent_and_never_restores_a_registration	Assemble	A one-off derived graph appends registrations without changing its source.
 verification/src/core/sequences.dfy	copyArguments	chain_edges_preserve_values_and_short_circuit	Arguments	Rust transports an owned value including a tuple.
 verification/src/core/sequences.dfy	singleArgument	chain_edges_preserve_values_and_short_circuit	Arguments	One scalar occupies one typed input slot.
-verification/src/error/catalog-identity.dfy	sameCatalog	-	-	The reference checks string code, domain and source. Rust retains a typed domain or runtime cause, with no user catalog lookup.
+verification/src/error/catalog-identity.dfy	sameCatalog	catalog_guards_require_all_three_identity_fields	Catalog	Compare code, domain and source exactly. The native catalog requires a source and a fixed metadata type.
 verification/src/error/limits.dfy	diagnosticWidth	reports_account_for_every_omitted_entry	Diagnostics	A report retains at most 100 entries and counts omitted items.
 verification/src/error/limits.dfy	mayProject	-	-	The reference bounds recursion through dynamic JavaScript objects. Rust does not recursively inspect user objects.
 verification/src/error/limits.dfy	remainingVisits	formatting_budget_never_underflows_and_stops_exactly_at_zero	Diagnostics	Native formatting consumes Unicode scalars. Reference visits consume object nodes.

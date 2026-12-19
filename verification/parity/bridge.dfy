@@ -20,6 +20,8 @@ module Agreement {
   import F = TSRouting
   import T = TSPluginTarget
   import E = TSLimits
+  import K = TSCatalogIdentity
+  import M = Reports
 
   lemma Totals(counts: seq<nat>)
     ensures A.Total(counts) == S.Sum(counts)
@@ -457,9 +459,15 @@ module Agreement {
       Host(W.Transition(s,W.Event.Reply(token)).state.phase) == H.afterHostWork(Host(s.phase))
   {}
 
+  lemma Catalog(a: M.Key, b: M.Key)
+    ensures M.Matches(a,b) == K.sameCatalog(
+      K.Identity(a.code,a.domain,K.Some(a.source)),
+      K.Identity(b.code,b.domain,K.Some(b.source)))
+  {}
+
   lemma Diagnostics(n: nat)
     requires n <= 4294967295
-    ensures E.diagnosticWidth(n) == (if n < 100 then n else 100)
+    ensures E.diagnosticWidth(n) == M.Width(n) == (if n < 100 then n else 100)
     ensures E.diagnosticWidth(n) + (if n > 100 then n-100 else 0) == n
     ensures n > 0 ==> E.remainingVisits(n)+1 == n
   {}

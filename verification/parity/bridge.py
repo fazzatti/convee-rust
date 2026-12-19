@@ -41,11 +41,11 @@ def reference_modules():
 
 def declaration_inventory(bridge):
     """No translated contract or composition entry point may disappear silently."""
-    laws = set(re.findall(r"\b(?:lemma|method)\s+(\w+)", bridge))
+    laws = set(re.findall(r"^  (?:lemma|method)\s+(\w+)", bridge, re.M))
     models = {
         path.stem + "." + name
         for path in MODELS.glob("*.dfy")
-        for name in re.findall(r"\b(?:lemma|method)\s+(\w+)", path.read_text())
+        for name in re.findall(r"^  (?:lemma|method)\s+(\w+)", path.read_text(), re.M)
     }
     harnesses = {
         name

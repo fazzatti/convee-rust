@@ -14,6 +14,11 @@ import tempfile
 SUITE = Path(__file__).resolve().parent
 ROOT = SUITE.parent
 MUTATIONS = {
+    "catalog_guards_require_all_three_identity_fields": [
+        ("actual.0 == expected.0", "true"),
+        ("actual.1 == expected.1", "true"),
+        ("actual.2 == expected.2", "true"),
+    ],
     "an_unconfirmed_constructor_must_be_disconnected": [
         ("launched && (expired || clock_failed)", "expired || clock_failed"),
         ("launched && (expired || clock_failed)", "launched && expired"),
