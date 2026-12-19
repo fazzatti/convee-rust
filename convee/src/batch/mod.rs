@@ -636,9 +636,7 @@ impl<G: Groups<K>, K: 'static, M: Resolution<B>, I: Data, B: Shape, O: Data>
             limit: c.pending,
         };
         jobs.validate(&mut valid)?;
-        let tickets = generation
-            .scheduler
-            .admit(valid.leaves, || owner.check())?;
+        let tickets = generation.scheduler.admit(valid.leaves, owner)?;
         let mut dispatch = Dispatch {
             ctx: ctx.clone(),
             groups: generation.groups.clone(),

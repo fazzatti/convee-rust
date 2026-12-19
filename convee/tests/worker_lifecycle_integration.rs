@@ -49,7 +49,9 @@ async fn close_before_reservation_rejects_the_entire_split_without_starting_work
                 release.fetch_add(1, SeqCst);
             }));
             let run = tokio::spawn(step(true));
-            tokio::time::timeout(LIMIT, entered.notified()).await.unwrap();
+            tokio::time::timeout(LIMIT, entered.notified())
+                .await
+                .unwrap();
             let mut closing = Box::pin(async {
                 if terminal {
                     owner.dispose().await
@@ -113,14 +115,16 @@ async fn close_after_reservation_drains_queued_jobs_join_and_outer_cleanup() {
         })
         .persistent(Policy::default());
     let (ready, blocked) = (visits.clone(), gates.clone());
-    let call = owner.step().with_plugin(plugin().async_finally(move |_: Context| {
-        let (ready, blocked) = (ready.clone(), blocked.clone());
-        async move {
-            ready[3].notify_one();
-            blocked[3].notified().await;
-            Ok::<_, ()>(())
-        }
-    }));
+    let call = owner
+        .step()
+        .with_plugin(plugin().async_finally(move |_: Context| {
+            let (ready, blocked) = (ready.clone(), blocked.clone());
+            async move {
+                ready[3].notify_one();
+                blocked[3].notified().await;
+                Ok::<_, ()>(())
+            }
+        }));
     let run = tokio::spawn(call(()));
     let mut closing = Box::pin(owner.close());
     for slot in 0..4 {

@@ -1,8 +1,9 @@
 //! Whole-batch admission and FIFO selection among jobs with available capacity.
-use super::{BatchError, Engine, GroupSpec, Leaf};
+use super::{BatchError, Engine, Generation, GroupSpec, Leaf};
 use crate::{
     Cancellation,
     context::{lock, unique},
+    ownership::Pool,
 };
 use futures::{
     channel::oneshot,
@@ -118,13 +119,13 @@ impl Scheduler {
     pub fn admit(
         self: &Arc<Self>,
         leaves: Vec<Leaf>,
-        admission: impl FnOnce() -> Result<(), crate::ownership::OwnerError>,
+        owner: &Pool<Generation>,
     ) -> Result<VecDeque<Ticket>, BatchError> {
         let mut queue = lock(&self.queue);
         // The outer lease keeps this generation alive during an async split.
         // Reserve only if it is still open at this point. Later closes drain
         // every ticket in the batch, including those waiting for a slot.
-        admission().map_err(BatchError::worker_admission)?;
+        owner.check().map_err(BatchError::worker_admission)?;
         if !crate::core::room(
             queue.waiting.len(),
             queue.running.len(),
